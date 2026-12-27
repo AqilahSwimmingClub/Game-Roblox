@@ -32,6 +32,9 @@ import {
   isWorldId,
   WORLDS,
   MODE_CODE,
+  EMOTE_MAX,
+  KEGIATAN_MS,
+  type MisiSisa,
   MODE_LIMITS,
   VEHICLE_SPEC,
   KOTA_WORLD_HALF,
@@ -636,7 +639,11 @@ export class SessionRuntime {
 
   // ───────────────────────────── adegan & gerak ─────────────────────────────
 
-  enterScene(socket: Socket, scene: SceneId): { ok: true; spawn: { x: number; y: number; z: number }; points?: ActivePoint[]; done?: string[]; vehicles?: VehicleStateMsg[]; jetpack?: boolean; dompet?: WalletMsg; offers?: ItemOffer[] } | { ok: false; error: string } {
+  /**
+   * Masuk ke sebuah adegan. `via` = id lubang dimensi antardunia yang sedang dimasuki siswa (muncul di depan portal
+   * pasangannya); `awal` = kembali ke tempat awal dunia itu. Tanpa keduanya: posisi terakhir siswa di dunia itu.
+   */
+  enterScene(socket: Socket, scene: SceneId, opts: { via?: unknown; awal?: boolean } = {}): { ok: true; spawn: { x: number; y: number; z: number; ry?: number }; sisa?: MisiSisa; points?: ActivePoint[]; done?: string[]; vehicles?: VehicleStateMsg[]; jetpack?: boolean; dompet?: WalletMsg; offers?: ItemOffer[] } | { ok: false; error: string } {
     const p = this.players.get(socket.id);
     if (!p?.student) return { ok: false, error: 'Pilih identitas dahulu.' };
     if (!p.student.approved) return { ok: false, error: 'Menunggu persetujuan guru.' };
@@ -645,13 +652,24 @@ export class SessionRuntime {
       if (!this.settings.worlds.includes(scene)) return { ok: false, error: 'Guru tidak mengaktifkan dunia ini.' };
       if (this.status !== 'berjalan' && this.status !== 'jeda') return { ok: false, error: 'Tunggu guru memulai permainan.' };
     }
+    let keluar: { x: number; y: number; z: number; ry: number } | null = null;
+    if (opts.via !== undefined) {
+      const r = isWorldId(p.scene) ? worldLayout(p.scene).living.rifts.find((x) => x.id === opts.via) : undefined;
+      const dari = p.scene;
+      if (!r?.world || r.world !== scene) return { ok: false, error: 'Lubang dimensi tidak dikenal.' };
+      if (p.vehicleId) return { ok: false, error: 'Turun dari kendaraan sebelum masuk lubang dimensi.' };
+      if (p.pending) return { ok: false, error: 'Selesaikan soal dulu.' };
+      if (Math.hypot(p.x - r.x, p.z - r.z) > 4 || Math.abs(p.y - r.y) > 4) return { ok: false, error: 'Mendekatlah ke lubang dimensi.' };
+      const pasangan = worldLayout(r.world).living.rifts.find((x) => x.world === dari);
+      if (pasangan) keluar = riftExit(pasangan);
+    }
     if (p.scene !== 'lobi' && p.scene !== 'podium') void socket.leave(this.worldRoom(p.scene));
     if (p.pending) p.pending = null;
     this.releaseVehicle(p);
     p.mode = 'jalan';
     p.riding = false;
     p.tp++;
-    const prev = p.student.lastScene === scene ? p.student.lastPos : null;
+    const prev = p.student.lastScene === scene && !opts.awal ? p.student.lastPos : null;
     p.scene = scene;
     p.known.clear();
     for (const o of this.players.values()) o.known.delete(socket.id);
@@ -661,12 +679,12 @@ export class SessionRuntime {
     let inst = 0;
     while ((counts.get(inst) ?? 0) >= LIMITS.instanceSize) inst++;
     p.instance = inst;
-    let spawn: { x: number; y: number; z: number };
+    let spawn: { x: number; y: number; z: number; ry?: number };
     if (scene === 'lobi') spawn = { ...buildLobby().spawnPoint, x: (rnd(80) - 40) / 10 };
     else if (scene === 'podium') spawn = { x: (rnd(70) - 35) / 10, y: 0.2, z: 5 + rnd(90) / 10 }; // lorong tengah di antara tribun
     else {
       const sp = worldLayout(scene).spawnPoint;
-      spawn = prev ?? { ...sp, x: sp.x + (rnd(120) - 60) / 10 };
+      spawn = keluar ?? prev ?? { ...sp, x: sp.x + (rnd(120) - 60) / 10 };
     }
     p.x = spawn.x;
     p.y = spawn.y;
@@ -678,7 +696,7 @@ export class SessionRuntime {
       void socket.join(this.worldRoom(scene));
       const w = this.ensureWorld(scene);
       setTimeout(() => this.emitVehicles(scene, p.instance), 0);
-      return { ok: true, spawn, points: this.pointList(w), done: this.doneList(p.student), vehicles: this.vehicleList(scene, p.instance), jetpack: p.hasJetpack, dompet: this.walletOf(p.student), offers: this.pendingOffersFor(p.student) };
+      return { ok: true, spawn, points: this.pointList(w), done: this.doneList(p.student), sisa: this.sisaMisi(p.student), vehicles: this.vehicleList(scene, p.instance), jetpack: p.hasJetpack, dompet: this.walletOf(p.student), offers: this.pendingOffersFor(p.student) };
     }
     return { ok: true, spawn };
   }
@@ -1222,9 +1240,9 @@ export class SessionRuntime {
 
   emote(socket: Socket, id: unknown) {
     const p = this.players.get(socket.id);
-    if (!p || typeof id !== 'number' || id < 0 || id > 5) return;
+    if (!p || typeof id !== 'number' || id < 0 || id > EMOTE_MAX) return;
     p.emote = Math.trunc(id);
-    p.emoteUntil = Date.now() + 3000;
+    p.emoteUntil = Date.now() + (id > 5 ? KEGIATAN_MS : 3000);
   }
 
   useLift(socket: Socket, liftId: unknown) {
@@ -1318,6 +1336,14 @@ export class SessionRuntime {
 
   private missionsLeft(s: Student) {
     return this.missions ? [...this.missions.keys()].filter((id) => !s.done.has(id)).length : 1;
+  }
+
+  /** Misi yang belum selesai per dunia, supaya siswa tahu lubang dimensi mana yang harus dimasuki. */
+  private sisaMisi(s: Student): MisiSisa | undefined {
+    if (!this.missions) return undefined;
+    const out: MisiSisa = {};
+    for (const m of this.missions.values()) if (!s.done.has(m.pointId)) out[m.world] = (out[m.world] ?? 0) + 1;
+    return out;
   }
 
   private playTime(s: Student) {
@@ -1919,7 +1945,7 @@ export class SessionRuntime {
       for (const p of this.players.values()) {
         if (!p.student) continue;
         const me = this.lastLb.find((r) => r.absen === p.student!.absen);
-        p.socket.emit(EV.score, { poin: p.student.score, benar: p.student.correct, dijawab: p.student.answered, rank: me?.rank ?? null, total: this.lastLb.length, streak: p.student.streak });
+        p.socket.emit(EV.score, { poin: p.student.score, benar: p.student.correct, dijawab: p.student.answered, rank: me?.rank ?? null, total: this.lastLb.length, streak: p.student.streak, sisa: this.sisaMisi(p.student) });
       }
     }
     this.pushTeacher();

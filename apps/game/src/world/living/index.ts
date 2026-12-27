@@ -4,7 +4,9 @@
  * Dibuat oleh Stage saat Dunia Kota dimuat (mode kelas & Mode Demo memakai kode yang sama).
  */
 import * as THREE from 'three';
-import type { LivingLayout } from '@eduverse/shared';
+import type { LivingLayout, WorldId } from '@eduverse/shared';
+import type { CollisionWorld } from '../../engine/collision.js';
+import { KehidupanWarga } from './life/index.js';
 import { TrafficSystem } from './traffic.js';
 import { VendorSystem } from './vendors.js';
 import { RiftSystem } from './rifts.js';
@@ -17,16 +19,21 @@ export class LivingCity {
   readonly vendors: VendorSystem;
   readonly rifts: RiftSystem;
   readonly parked: ParkedVehicles;
+  /** Kegiatan sehari-hari warga (senam, sekolah, pasar, memancing, …). */
+  readonly warga: KehidupanWarga;
   private jetStations: THREE.Group;
 
   constructor(
     scene: THREE.Scene,
     readonly layout: LivingLayout,
+    world: WorldId,
+    collision: CollisionWorld,
   ) {
     this.traffic = new TrafficSystem(scene, layout);
     this.vendors = new VendorSystem(scene, layout.vendors);
     this.rifts = new RiftSystem(scene, layout.rifts, (id) => layout.rifts.find((r) => r.id === id)?.nama ?? '');
     this.parked = new ParkedVehicles(scene);
+    this.warga = new KehidupanWarga(scene, world, collision);
     // Jetpack contoh berputar di atas tiap stasiun
     this.jetStations = new THREE.Group();
     for (const j of layout.jetpacks) {
@@ -42,15 +49,17 @@ export class LivingCity {
 
   applyQuality(p: QualityProfile) {
     this.traffic.setQuality(p.level);
+    this.warga.setQuality(p.level);
     this.vendors.viewDistance = p.level === 'rendah' ? 70 : p.level === 'sedang' ? 100 : 140;
     this.parked.viewDistance = p.level === 'rendah' ? 140 : 220;
     this.rifts.particleScale = p.particles;
   }
 
-  update(dt: number, t: number, px: number, pz: number, serverNowMs: number) {
+  update(dt: number, t: number, px: number, py: number, pz: number, serverNowMs: number) {
     this.traffic.update(dt, px, pz, serverNowMs / 1000);
     this.vendors.update(dt, px, pz, t);
     this.rifts.update(dt, px, pz);
+    this.warga.update(dt, t, px, py, pz, serverNowMs);
     this.parked.update(dt, px, pz);
     for (const g of this.jetStations.children) {
       g.rotation.y += dt * 1.2;
@@ -62,6 +71,7 @@ export class LivingCity {
     this.traffic.dispose();
     this.vendors.dispose();
     this.rifts.dispose();
+    this.warga.dispose();
     this.parked.dispose();
     this.jetStations.removeFromParent();
   }

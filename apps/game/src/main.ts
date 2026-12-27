@@ -5,7 +5,7 @@
  */
 import './ui/styles.css';
 import * as THREE from 'three';
-import { JETPACK, EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
+import { JETPACK, EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type MisiSisa, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
 import { Engine } from './engine/engine.js';
 import { Input } from './engine/input.js';
 import { FollowCamera } from './engine/camera.js';
@@ -25,6 +25,7 @@ import { PodiumShow, type PodiumMsg } from './world/podiumShow.js';
 import { Mobility, type MobilityHost, type MobilityPrompt } from './world/living/mobility.js';
 import { WalletStore } from './world/living/inventory.js';
 import { OfferStore, type OfferApi } from './world/living/offers.js';
+import { IkutKegiatan } from './world/ikut.js';
 
 // ───────────────────────── inisialisasi ─────────────────────────
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -96,7 +97,7 @@ const hud = new Hud({
       setTimeout(() => player && (player.avatar.emote = -1), 3000);
     }
   },
-  pilihDunia: () => openWorldPicker(),
+  masuk: () => void enterWorldFlow(startWorld()),
   quality: (q) => {
     engine.setQuality(q);
     notify(`Kualitas grafis: ${q}`, 'info');
@@ -107,7 +108,7 @@ const hud = new Hud({
     player?.recover();
     riding = false;
   },
-  toLobby: () => void goScene('lobi'),
+  keAwal: () => void goScene(startWorld(), { awal: true }),
   avatar: () => void changeAvatar(),
   jurnal: () => showJournal(stage && isWorldId(stage.scene) ? stage.scene : null),
 });
@@ -120,7 +121,17 @@ function pointList() {
   return (stage?.points?.list() ?? []).map((e) => ({ x: e.p.x, z: e.p.z, done: e.done, surprise: e.p.surprise }));
 }
 
-const WORLD_COLOR: Record<WorldId, string> = { kota: '#FF8A3D', hutan: '#2FBF71', laut: '#1FB6D9', angkasa: '#8B5CF6' };
+/** Tempat semua siswa memulai: Dunia Kota (atau dunia pertama yang dibuka guru). Dunia lain dimasuki lewat lubang dimensi. */
+function startWorld(): WorldId {
+  const ws = session?.worlds ?? ['kota'];
+  return ws.includes('kota') ? 'kota' : (ws[0] ?? 'kota');
+}
+let sisaMisi: MisiSisa | undefined;
+function setSisa(sisa: MisiSisa | undefined) {
+  sisaMisi = sisa;
+  hud.setSisa(sisa);
+  stage?.living?.rifts.setSisa(sisa);
+}
 
 // ───────────────────────── adegan ─────────────────────────
 function loadStage(scene: SceneId) {
@@ -131,6 +142,7 @@ function loadStage(scene: SceneId) {
   remote.clear();
   effects.clear();
   stage = new Stage(engine, scene);
+  stage.living?.rifts.setSisa(sisaMisi);
   mobility?.setCity(stage.living, stage.living ? stage.collision : null);
   if (stage.discoveries)
     stage.discoveries.onFound = (d, at) => {
@@ -153,24 +165,26 @@ function loadStage(scene: SceneId) {
 
 /** Sapaan & tips saat masuk tiap dunia. */
 const WELCOME: Record<WorldId, string> = {
-  kota: 'Selamat datang di Dunia Kota! Cari tanda tanya kuning.',
+  kota: 'Selamat datang di Dunia Kota! Cari bintang misi, atau masuk Lubang Dimensi ke Hutan, Laut, dan Luar Angkasa.',
   hutan: 'Selamat datang di Dunia Hutan! Jelajahi rimba, desa rumah pohon, danau, dan gua kristal.',
   laut: 'Selamat datang di Dunia Laut! Tahan tombol SELAM untuk menyelam — perhatikan oksigenmu. Naik perahu atau kapal selam di dermaga.',
   angkasa: 'Selamat datang di Luar Angkasa! Gravitasi rendah: lompatanmu jauh lebih tinggi. Naiki batu melayang menuju Observatorium.',
 };
 let oxygen = OXYGEN_SECONDS;
 
-async function goScene(scene: SceneId): Promise<boolean> {
+async function goScene(scene: SceneId, opts: { via?: string; awal?: boolean } = {}): Promise<boolean> {
   if (busy) return false;
   busy = true;
   riding = false;
+  ikutKegiatan.batal(player);
   lockInput('pindah', true);
   try {
-    const r = await net.enter(scene);
+    const r = await net.enter(scene, opts);
     if (!r.ok) {
       notify(r.error, 'peringatan');
       return false;
     }
+    autopilot = null;
     loadStage(scene);
     if (!player) {
       player = new LocalPlayer(engine.scene, avatarCfg, label());
@@ -183,9 +197,11 @@ async function goScene(scene: SceneId): Promise<boolean> {
     wallet.set(r.dompet);
     offerStore.apply(r.offers);
     player.frozen = false;
-    player.teleport(r.spawn.x, r.spawn.y, r.spawn.z, 0);
+    player.teleport(r.spawn.x, r.spawn.y, r.spawn.z, r.spawn.ry ?? 0);
+    if (r.spawn.ry !== undefined) cam.yaw = r.spawn.ry + Math.PI;
     stage!.view?.update(r.spawn.x, r.spawn.z, engine.clock.t, true);
     if (r.points) stage!.setPoints(r.points, r.done);
+    setSisa(r.sisa);
     cam.snap();
     orbit = false;
     hud.setMode(scene === 'lobi' ? 'lobi' : scene === 'podium' ? 'none' : 'dunia');
@@ -222,6 +238,7 @@ async function doAction() {
   if (!p) return;
   if (p.kind === 'portal' && p.world) return void enterWorldFlow(p.world);
   if (p.kind === 'soal') return void openQuestion(p.id);
+  if (p.kind === 'kegiatan' && p.ikut) return ikutKegiatan.mulai(stage, player, p.id, p.ikut, p.ke);
   if (p.kind === 'lift') {
     const r = await net.useLift(p.id);
     if (!r.ok) return notify(r.error, 'kunci');
@@ -246,6 +263,15 @@ function isMobilityPrompt(p: Prompt | MobilityPrompt): p is MobilityPrompt {
   return p.kind === 'kendaraan' || p.kind === 'turun' || p.kind === 'jetpack' || p.kind === 'pedagang';
 }
 
+const ikutKegiatan = new IkutKegiatan({
+  emote: (id) => net.emote(id),
+  notify: (teks, jenis) => notify(teks, jenis),
+  rayakan: () => {
+    if (!player) return;
+    effects.sparkle(new THREE.Vector3(player.body.x, player.body.y + 2, player.body.z));
+    effects.confetti(new THREE.Vector3(player.body.x, player.body.y + 3, player.body.z), 40);
+  },
+});
 const wallet = new WalletStore();
 /** Hadiah & tukar barang: semua keputusan di server; klien hanya menampilkan & mengirim jawaban. */
 const offerApi: OfferApi = {
@@ -295,19 +321,8 @@ const mobilityHost: MobilityHost = {
   startMission: (v: Vendor) => void openQuestion(v.id),
   missionDone: (id) => !!stage?.living?.vendors.done.has(id),
   hasMission: (id) => stage?.living?.vendors.missions?.has(id) ?? true,
-  toLobby: () => void goScene('lobi'),
-  gateWorlds: () =>
-    WORLDS.map((w) => {
-      const here = stage?.scene === w.id;
-      const open = !!session?.worlds.includes(w.id);
-      return {
-        id: w.id,
-        nama: w.nama,
-        ket: here ? 'Kamu sedang di sini' : open ? w.mapel : 'Belum dibuka gurumu',
-        color: WORLD_COLOR[w.id],
-        go: !here && open ? () => void enterWorldFlow(w.id) : null,
-      };
-    }),
+  enterWorld: (w, via) => goScene(w, { via }),
+  portalTertutup: (w) => (session?.worlds.includes(w) ? null : `${WORLDS.find((x) => x.id === w)?.nama ?? 'Dunia ini'} belum dibuka gurumu.`),
   notify: (t, k) => notify(t, k ?? 'info'),
   setBusy: (b) => lockInput('mobilitas', b),
 };
@@ -355,10 +370,6 @@ async function openQuestion(pointId: string) {
       }
     },
   );
-}
-
-function openWorldPicker() {
-  hud.pilihDunia(session?.worlds ?? ['kota'], (w) => void enterWorldFlow(w));
 }
 
 /** Masuk dunia: langsung bila permainan berjalan; bila belum → Ruang Tunggu. */
@@ -423,8 +434,9 @@ net.on<{ t: number; list: never[]; gone: string[] }>(EV.players, (m) => remote.a
 net.on<{ world: WorldId; points: ActivePoint[] }>(EV.points, (m) => {
   if (stage?.scene === m.world) stage.setPoints(m.points);
 });
-net.on<{ poin: number; benar: number; dijawab: number; rank: number | null; total: number }>(EV.score, (s) => {
+net.on<{ poin: number; benar: number; dijawab: number; rank: number | null; total: number; sisa?: MisiSisa }>(EV.score, (s) => {
   lastScore = { poin: s.poin, rank: s.rank, total: s.total, dijawab: s.dijawab };
+  setSisa(s.sisa);
   hud.setScore(s.poin, s.rank, s.total);
   hud.setProgress(s.dijawab, session?.progressTarget ?? null);
 });
@@ -453,14 +465,9 @@ net.on<{ x: number; y: number; z: number; reason: string; mode?: string }>(EV.te
   player?.teleport(m.x, m.y, m.z);
   if (m.reason === 'pulih') notify('Hup! Kamu kembali ke tempat aman.', 'info');
 });
-/** Satu-satunya dunia aktif sesi ini (mis. hanya Kota) → semua siswa di lobi masuk bersama saat guru memulai. */
-function soleWorld(): WorldId | null {
-  const ws = (session?.worlds ?? []).filter((w) => WORLDS.find((x) => x.id === w)?.tersedia);
-  return ws.length === 1 ? ws[0]! : null;
-}
 net.on<{ n: number }>(EV.countdown, (m) => {
   countdown(m.n);
-  if (m.n <= 0 && !pendingWorld && stage?.scene === 'lobi') pendingWorld = soleWorld();
+  if (m.n <= 0 && !pendingWorld && stage?.scene === 'lobi') pendingWorld = startWorld();
   if (m.n <= 0 && pendingWorld) {
     const w = pendingWorld;
     pendingWorld = null;
@@ -710,12 +717,13 @@ engine.onFrame((dt, t) => {
     cam.update(dt, ct.x, ct.y, ct.z, stage.collision);
   }
   engine.followSun(b.x, b.y, b.z);
-  stage.update(dt, t, b.x, b.z, net.serverNow());
+  ikutKegiatan.update(dt, player);
+  stage.update(dt, t, b.x, b.z, net.serverNow(), b.y);
   if (!mobility?.driving && !riding && !busy) stage.discoveries?.update(t, b.x, b.y, b.z);
   remote.update(dt, engine.camera.position);
 
   // Tombol interaksi hanya muncul saat dekat objek
-  prompt = questionOpen || ended ? null : riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility?.driving || (mobility?.prompt?.kind === 'pedagang' && stage.vendorFirst(mobility.prompt.id, b.x, b.y, b.z)) ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility?.prompt ?? null);
+  prompt = questionOpen || ended || ikutKegiatan.sedang ? null : riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility?.driving || (mobility?.prompt?.kind === 'pedagang' && stage.vendorFirst(mobility.prompt.id, b.x, b.y, b.z)) ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility?.prompt ?? null);
   const key = prompt ? `${prompt.kind}:${prompt.id}` : '';
   if (key !== lastPromptKey) {
     lastPromptKey = key;
@@ -795,6 +803,9 @@ function exposeState() {
     fps: engine.fps,
     mobility: mobility?.snapshot() ?? null,
     traffic: stage?.living?.traffic.snapshot() ?? null,
+    warga: stage?.living?.warga.snapshot() ?? null,
+    kegiatan: { sedang: ikutKegiatan.sedang, selesai: [...ikutKegiatan.selesai] },
+    sisa: sisaMisi ?? null,
     myId: net.socket.id ?? null,
     remoteModes: remote.modes(),
     giftsReceived,
@@ -880,19 +891,15 @@ async function boot() {
   // Kembali ke dunia terakhir bila permainan sedang berjalan, jika tidak ke lobi
   const last = me.lastScene;
   const running = session.status === 'berjalan' || session.status === 'jeda';
-  if (running && last && last !== 'lobi' && last !== 'podium') {
-    if (await goScene(last)) return;
+  if (running) {
+    if (last && last !== 'lobi' && last !== 'podium' && (await goScene(last))) return;
+    if (await goScene(startWorld())) return;
   }
   await goScene('lobi');
-  const only = soleWorld();
   if (session.status === 'selesai' && j.podium) void runPodium(j.podium);
   else if (session.status === 'selesai') notify('Permainan sesi ini sudah selesai. Tunggu podium dari gurumu.', 'info');
-  else if (!running && only) {
-    // Ruang tunggu langsung: begitu guru menekan Mulai, semua siswa masuk ke dunia yang sama
-    void enterWorldFlow(only);
-  } else if (!running) notify('Selamat datang di Lobi! Masuk portal oranye atau tekan PILIH DUNIA.', 'misi');
-  else if (only) void goScene(only);
-  else notify('Permainan sedang berjalan! Masuk portal oranye untuk ikut.', 'misi');
+  // Tanpa memilih dunia: ruang tunggu langsung tampil, dan begitu guru menekan Mulai semua siswa masuk bersama
+  else void enterWorldFlow(startWorld());
 }
 
 void boot();

@@ -8,6 +8,7 @@
  *  - Guru: Dashboard menampilkan peta sebaran per dunia; hasil sesi mencatat jawaban per dunia.
  *   BASE_URL, WEB_URL, TEACHER_EMAIL, TEACHER_PASSWORD, SHOTS
  */
+import { rute } from './jalan.mjs';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { io } from 'socket.io-client';
@@ -113,7 +114,7 @@ try {
     throw new Error(`tidak bisa mencapai titik soal di ${label}`);
   };
 
-  await step('Siswa A masuk lewat kode kelas, memilih karakter → Lobi', async () => {
+  await step('Siswa A masuk lewat kode kelas, memilih karakter → langsung di Dunia Kota tanpa memilih dunia', async () => {
     await page.goto(`${WEB}/?kode=${sess.code}&debug=1`);
     await page.getByRole('button', { name: 'MAIN', exact: true }).click({ force: true, timeout: 30000 });
     await page.getByText('Kamu yang mana?').waitFor({ timeout: 20000 });
@@ -123,18 +124,51 @@ try {
     await page.getByText('Pilih Karaktermu').waitFor({ timeout: 20000 });
     await page.locator('.char-card[data-karakter="6"]').click();
     await page.getByRole('button', { name: 'SIAP!' }).click();
-    await page.waitForFunction(() => window.__edu?.scene === 'lobi', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    if (await page.getByText('PILIH DUNIA').count()) throw new Error('masih ada pilihan dunia');
+    await shot(page, 'w0-kota');
   });
 
-  await step('Lobi: keempat portal dunia aktif → PILIH DUNIA → Dunia Hutan', async () => {
-    await page.getByRole('button', { name: 'PILIH DUNIA' }).click();
-    for (const n of ['Dunia Kota', 'Dunia Hutan', 'Dunia Laut', 'Dunia Luar Angkasa']) {
-      const card = page.locator('button.opt', { hasText: n });
-      if (!(await card.textContent()).includes('Ketuk untuk masuk')) throw new Error(`${n} tidak aktif`);
+  /** Berjalan masuk ke lubang dimensi menuju dunia lain (rute memutari bangunan & lubang lain). */
+  const masukPortal = async (ke) => {
+    const dari = (await edu()).scene;
+    const r = shared.worldLayout(dari).living.rifts.find((x) => x.id === shared.portalId(dari, ke));
+    const pos = (await edu()).pos;
+    const depan = shared.riftExit(r);
+    for (const { x, z } of rute(dari, pos, depan) ?? []) {
+      await page.evaluate(([x, z]) => window.__eduDebug.goTo(x, z), [x, z]);
+      await page.waitForFunction(() => !window.__eduDebug.walking(), null, { timeout: 30000 }).catch(() => undefined);
     }
-    await shot(page, 'w0-pilih-dunia');
-    await page.locator('button.opt', { hasText: 'Dunia Hutan' }).click();
-    await page.waitForFunction(() => window.__edu?.scene === 'hutan', null, { timeout: 30000 });
+    await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), r);
+    await page.waitForFunction((w) => window.__edu?.scene === w, ke, { timeout: 40000 });
+    await page.evaluate(() => window.__eduDebug.stop());
+    // muncul di depan pasangannya di dunia tujuan
+    const e = shared.riftExit(shared.worldLayout(ke).living.rifts.find((x) => x.id === shared.portalId(ke, dari)));
+    const p = (await edu()).pos;
+    if (Math.hypot(p.x - e.x, p.z - e.z) > 4) throw new Error(`muncul di (${p.x.toFixed(0)}, ${p.z.toFixed(0)}), bukan di depan lubang pasangannya`);
+  };
+
+  await step('Kehidupan warga: ada kegiatan di sekitar tempat mulai, siswa bisa ikut serta (tanpa mengubah nilai)', async () => {
+    await page.waitForFunction(() => window.__edu.warga?.orang >= 10, null, { timeout: 20000 });
+    const e = await edu();
+    if (e.warga.hilang.length) throw new Error(`kegiatan tak mendapat tempat: ${e.warga.hilang}`);
+    const pilihan = e.warga.terpasang.filter((k) => k.ikut && e.warga.aktif.includes(k.id)).sort((a, b) => Math.hypot(a.ikut.x - e.pos.x, a.ikut.z - e.pos.z) - Math.hypot(b.ikut.x - e.pos.x, b.ikut.z - e.pos.z));
+    const k = pilihan[0];
+    if (!k) throw new Error(`tidak ada kegiatan yang bisa diikuti: ${e.warga.aktif}`);
+    await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), k.ikut);
+    await page.waitForFunction(() => window.__edu.prompt === 'kegiatan', null, { timeout: 40000 });
+    await page.evaluate(() => (window.__eduDebug.stop(), window.__eduDebug.action()));
+    await page.waitForFunction(() => window.__edu.kegiatan.sedang, null, { timeout: 5000 });
+    await page.waitForTimeout(1200);
+    await shot(page, 'w0-kegiatan');
+    await page.waitForFunction(() => window.__edu.kegiatan.selesai.length === 1, null, { timeout: 30000 });
+    if ((await edu()).score !== e.score) throw new Error('kegiatan mengubah nilai');
+    return `${e.warga.orang} warga · ${e.warga.aktif.length} kegiatan · ikut "${k.label}"`;
+  });
+
+  await step('Kota → lubang dimensi → Dunia Hutan (berjalan masuk, tanpa menu)', async () => {
+    await masukPortal('hutan');
     await page.waitForTimeout(1500);
     await shot(page, 'w1-hutan');
     const e = await edu();
@@ -156,16 +190,9 @@ try {
   const C = await socketStudent(sess.code, 9, 'Citra', 'angkasa');
   sockets.push(B, C);
 
-  await step('Gerbang Antardunia Hutan → Dunia Laut (skor & identitas tetap)', async () => {
-    const gate = shared.worldLayout('hutan').living.rifts.find((r) => r.id === 'RH_DUNIA');
-    await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), gate);
-    await page.locator('[data-gate="laut"]').waitFor({ timeout: 60000 });
-    await page.evaluate(() => window.__eduDebug.stop());
-    await shot(page, 'w2-gerbang');
-    if (await page.locator('[data-gate="hutan"]').isEnabled()) throw new Error('dunia saat ini tidak boleh dipilih');
+  await step('Lubang dimensi Hutan → Dunia Laut (skor & identitas tetap)', async () => {
     const before = (await edu()).score;
-    await page.locator('[data-gate="laut"]').click();
-    await page.waitForFunction(() => window.__edu?.scene === 'laut', null, { timeout: 30000 });
+    await masukPortal('laut');
     await page.waitForTimeout(1200);
     await shot(page, 'w3-laut');
     const after = (await edu()).score;
@@ -228,15 +255,14 @@ try {
     return `oksigen ${e.oxygen.toFixed(1)}/${shared.OXYGEN_SECONDS} dtk saat di bawah air`;
   });
 
-  await step('Menu → Keluar ke Lobi → Luar Angkasa (tas & skor terbawa)', async () => {
+  await step('Menu → Kembali ke Alun-Alun Kota → lubang dimensi → Luar Angkasa (tas & skor terbawa)', async () => {
     const before = await edu();
     await page.getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole('button', { name: 'Keluar ke Lobi' }).click();
-    await page.getByRole('button', { name: 'Yakin keluar? Tekan lagi' }).click();
-    await page.waitForFunction(() => window.__edu?.scene === 'lobi', null, { timeout: 20000 });
-    await page.getByRole('button', { name: 'PILIH DUNIA' }).click();
-    await page.locator('button.opt', { hasText: 'Dunia Luar Angkasa' }).click();
-    await page.waitForFunction(() => window.__edu?.scene === 'angkasa', null, { timeout: 30000 });
+    await page.getByRole('button', { name: 'Kembali ke Alun-Alun Kota' }).click();
+    await page.getByRole('button', { name: 'Yakin kembali? Tekan lagi' }).click();
+    await page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    await masukPortal('angkasa');
     await page.waitForTimeout(1500);
     await shot(page, 'w6-angkasa');
     const e = await edu();

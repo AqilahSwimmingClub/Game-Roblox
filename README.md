@@ -28,7 +28,7 @@ dari **Dashboard Guru** di tablet Android. Acuan desain: dokumen *EDUVERSE Tahap
 | Kendaraan yang bisa dikendarai (sepeda, motor, mobil, bus, **pesawat**), **jetpack** (mendarat di atap), **lubang dimensi** + Taman Langit, Bandara & Kawasan Gedung Tinggi | ✅ diuji otomatis (Mode Demo 17/17, multipemain 19/19) — belum di HP fisik |
 | **Toko & Tas**: pedagang menjual barang virtual (Rupiah virtual dari jawaban benar, dinilai server, disimpan per sesi; Dashboard menampilkan Uang · Tas) + **memberi barang ke teman di dekatmu** | ✅ diuji otomatis |
 | Supabase PostgreSQL (skema + RLS, tanpa layanan berbayar) | ✅ skema diterapkan; server game tetap Node otoritatif |
-| Dunia Hutan, Laut, Luar Angkasa | ⏳ tahap berikutnya (portal & Gerbang Antardunia tampil "segera hadir") |
+| Dunia Hutan, Laut, Luar Angkasa tersambung dengan Kota lewat lubang dimensi | ✅ berjalan (docs/EMPAT-DUNIA.md) |
 | Frontend publik (Vercel: game `/`, Dashboard `/guru/`, demo) | ✅ konfigurasi siap (`vercel.json`); terbit otomatis dari GitHub |
 | Backend online (Render: Node + Socket.IO + PostgreSQL) | ⏳ `render.yaml` siap — perlu diaktifkan sekali oleh pemilik akun, lihat [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 

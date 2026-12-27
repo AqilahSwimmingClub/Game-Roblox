@@ -16,10 +16,10 @@ import type { LocalPlayer } from '../localPlayer.js';
 import type { LivingCity } from './index.js';
 import { buildVehicle, buildJetpack, disposeModel, type VehicleModel } from './meshes.js';
 import { newBody, stepGround, stepPlane, stepWater, exitSpot, poseModel, vehicleActionLabel, type VehicleBody, type DriveInput } from './vehicles.js';
-import { vendorDialog, worldGateDialog, riftTransition, dialogOpen, closeDialog, type GateWorld } from './missions.js';
+import { vendorDialog, riftTransition, dialogOpen, closeDialog } from './missions.js';
 import { engineSound, sfxLiving } from '../audio.js';
 import { h } from '../../ui/dom.js';
-import { formatRp } from '@eduverse/shared';
+import { formatRp, type WorldId } from '@eduverse/shared';
 import { openBag, type WalletStore, type BuyResult, type UseResult, type OfferCtx } from './inventory.js';
 
 type Fail = { ok: false; error: string };
@@ -32,9 +32,10 @@ export interface MobilityHost {
   missionDone(id: string): boolean;
   /** Warga ini memegang misi? (mode Misi: hanya sebagian warga) */
   hasMission?(id: string): boolean;
-  toLobby: (() => void) | null;
-  /** Dunia tujuan Gerbang Antardunia (mode kelas); kosong di Mode Demo. */
-  gateWorlds?: () => GateWorld[];
+  /** Masuk ke dunia lain lewat lubang dimensi antardunia. */
+  enterWorld(world: WorldId, riftId: string): Promise<unknown>;
+  /** Alasan sebuah dunia belum bisa dimasuki (null = terbuka). */
+  portalTertutup?(world: WorldId): string | null;
   notify(text: string, kind?: string): void;
   /** Dipanggil saat dialog dibuka/ditutup (agar input jalan berhenti). */
   setBusy(busy: boolean): void;
@@ -548,9 +549,23 @@ export class Mobility {
   }
 
   private async enterRift(r: Rift, t: number) {
-    if (!r.to) {
+    if (r.world) {
+      // Lubang dimensi antardunia: langsung masuk ke dunia itu
+      this.living?.rifts.disarm(t);
+      const tutup = this.host.portalTertutup?.(r.world);
+      if (tutup) return void this.host.notify(tutup, 'kunci');
+      const world = r.world;
+      this.stats.rifts++;
+      this.busy = true;
       this.host.setBusy(true);
-      worldGateDialog({ toLobby: this.host.toLobby, worlds: this.host.gateWorlds?.() ?? [], onClose: () => this.host.setBusy(false) });
+      riftTransition(r.nama, async () => {
+        try {
+          await this.host.enterWorld(world, r.id);
+        } finally {
+          this.busy = false;
+          this.host.setBusy(false);
+        }
+      });
       return;
     }
     this.busy = true;

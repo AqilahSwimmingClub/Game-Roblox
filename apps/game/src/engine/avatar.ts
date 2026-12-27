@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { AVATAR_OPTIONS, CHARACTERS, type AvatarConfig } from '@eduverse/shared';
+import { ALAT, GAYA_EMOTE, gaya } from './gaya.js';
 import { blobShadow, blobsOn, fuse, paint, toyBox, toyMaterial, toyTrio, type Finish } from './toy.js';
 
 export const ANIM = { idle: 0, walk: 1, run: 2, air: 3, swim: 4, sit: 5 } as const;
@@ -644,6 +645,8 @@ export class AvatarMesh {
   private phase = 0;
   emote = -1;
   private emoteT = 0;
+  private alat: THREE.Group | null = null;
+  private alatNama = '';
   /** Karakter yang sedang dipakai (untuk menghindari bangun ulang yang sama). */
   key = '';
 
@@ -690,6 +693,44 @@ export class AvatarMesh {
     }
     for (const d of k.decals) groups[d.part].add(d.mesh);
     this.body.add(this.legL, this.legR, this.armL, this.armR, this.head);
+  }
+
+  /** Kegiatan harian (emote ≥ 6): gerak & alat yang sama dengan warga. */
+  private kegiatan(dt: number, anim: number) {
+    const e = GAYA_EMOTE[this.emote];
+    const nama = e?.alat ?? '';
+    if (nama !== this.alatNama) {
+      if (this.alat) {
+        this.alat.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+        this.alat.removeFromParent();
+        this.alat = null;
+      }
+      this.alatNama = nama;
+      if (e?.alat) {
+        this.alat = new THREE.Group();
+        const potong = ALAT[e.alat].bagian.map(([x, y, z, w, h, d, c, rx, rz]) => paint(toyBox(w, h, d).rotateZ(rz).rotateX(rx).translate(x, y - 1.05, z - 0.4), c, 'plastik'));
+        const m = new THREE.Mesh(fuse(potong), toyMaterial());
+        m.castShadow = true;
+        this.alat.position.set(0, 1.05, 0.4);
+        this.alat.add(m);
+        this.body.add(this.alat);
+      }
+    }
+    if (!e) return;
+    this.emoteT += dt;
+    const p = gaya(e.g, this.emoteT, anim === ANIM.idle ? (e.duduk ?? null) : null);
+    this.body.position.y = p.naik;
+    this.body.rotation.x = p.condong;
+    this.body.rotation.y = 0;
+    this.head.rotation.set(p.kepala, p.toleh, 0);
+    this.legL.rotation.x = p.kakiL;
+    this.legR.rotation.x = p.kakiR;
+    this.armL.rotation.set(p.lenganL, 0, p.sampingL);
+    this.armR.rotation.set(p.lenganR, 0, p.sampingR);
+    if (this.alat && e.alat) {
+      const a = ALAT[e.alat].ayun;
+      this.alat.rotation.set(a === 'x' ? -p.alat * 0.9 : 0, 0, a === 'z' ? p.alat : 0);
+    }
   }
 
   /** Perbarui pose. anim: kode ANIM; speed 0..1 relatif terhadap lari. */
@@ -739,6 +780,8 @@ export class AvatarMesh {
       armSwing = Math.sin(this.phase) * 0.04;
       this.head.rotation.y = Math.sin(this.phase * 0.35) * 0.12;
     }
+    if (this.emote > 5 || this.alat) this.kegiatan(dt, anim);
+    if (this.emote > 5) return;
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
     this.armL.rotation.set(armSwing, 0, 0);

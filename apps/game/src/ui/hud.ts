@@ -7,7 +7,7 @@
  * Tinggi bilah atas & klaster kanan bawah diekspor sebagai --hud-top / --hud-br agar lapisan lain (notifikasi,
  * telemetri kendaraan, oksigen) diletakkan di bawah/atasnya tanpa bertabrakan.
  */
-import { WORLDS, KOTA, worldZones, worldLayout, WORLD_ENV, type LeaderboardRow, type SessionPublicState, type WorldId } from '@eduverse/shared';
+import { KOTA, worldZones, worldLayout, WORLD_ENV, type MisiSisa, type LeaderboardRow, type SessionPublicState, type WorldId } from '@eduverse/shared';
 import { h, btn, ui } from './dom.js';
 import type { QualitySetting } from '../engine/quality.js';
 import { setSound, soundOn, music } from '../world/audio.js';
@@ -19,11 +19,13 @@ export interface HudCallbacks {
   dive: (down: boolean) => void;
   runToggle: (on: boolean) => void;
   emote: (id: number) => void;
-  pilihDunia: () => void;
+  /** Lobi: buka Ruang Tunggu / masuk permainan. */
+  masuk: () => void;
   quality: (q: QualitySetting) => void;
   currentQuality: () => QualitySetting;
   recover: () => void;
-  toLobby: () => void;
+  /** Kembali ke tempat awal (alun-alun Dunia Kota). */
+  keAwal: () => void;
   avatar: () => void;
   jurnal: () => void;
 }
@@ -128,7 +130,7 @@ export class Hud {
     runBtn.prepend(ikon('lari'));
     const petaBtn = btn('Peta', 'putih bulat hud-kecil hud-peta', () => this.openMap());
     petaBtn.prepend(ikon('peta'));
-    this.worldBtn = btn('PILIH DUNIA', 'oranye hud-dunia', () => cb.pilihDunia());
+    this.worldBtn = btn('MASUK PERMAINAN', 'oranye hud-dunia', () => cb.masuk());
     this.miniWrap = h('button', { type: 'button', class: 'minimap', title: 'Ketuk untuk memperbesar', 'aria-label': 'Radar sekitar', onclick: () => this.openMap() }, this.minimap);
     const lbBtn = btn('🏆', 'kuning hud-ikon', () => this.toggleLeaderboard(), { 'aria-label': 'Skor', title: 'Papan skor' });
     const menuBtn = btn('☰', 'putih hud-ikon', () => this.openMenu(), { 'aria-label': 'Menu', title: 'Menu' });
@@ -217,10 +219,26 @@ export class Hud {
     this.misiKe = '';
   }
 
+  private sisa: MisiSisa | undefined;
+  setSisa(sisa: MisiSisa | undefined) {
+    this.sisa = sisa;
+  }
+
+  /** Misi di dunia ini habis tetapi masih ada di dunia lain → arahkan ke lubang dimensinya yang terdekat. */
+  private portalMisi(world: WorldId, px: number, pz: number) {
+    let best: { x: number; z: number; d: number; teks: string } | null = null;
+    for (const r of this.sisa ? worldLayout(world).living.rifts : []) {
+      const n = r.world ? (this.sisa?.[r.world] ?? 0) : 0;
+      const d = Math.hypot(r.x - px, r.z - pz);
+      if (n && (!best || d < best.d)) best = { x: r.x, z: r.z, d, teks: `${n} misi di ${r.nama}: masuk lubang dimensi ${Math.round(d)} m` };
+    }
+    return best;
+  }
+
   /** Kemajuan misi; tanpa target dari guru, sasarannya naik tiap 5 soal. */
-  private drawMisi(world: WorldId, dekat: { d: number; a: number } | null) {
+  private drawMisi(world: WorldId, dekat: { d: number; a: number; teks?: string } | null) {
     const n = this.target ?? (Math.floor(this.dijawab / 5) + 1) * 5;
-    const jarak = dekat ? `Misi terdekat ${Math.round(dekat.d)} m` : this.target && this.dijawab < this.target ? 'Misi lainnya ada di dunia lain!' : 'Semua misi selesai!';
+    const jarak = dekat?.teks ? dekat.teks : dekat ? `Misi terdekat ${Math.round(dekat.d)} m` : this.target && this.dijawab < this.target ? 'Misi lainnya ada di dunia lain!' : 'Semua misi selesai!';
     const key = `${world}|${this.dijawab}/${n}|${jarak}`;
     if (key !== this.misiKe) {
       this.misiKe = key;
@@ -330,10 +348,14 @@ export class Hud {
       c.fill();
       c.stroke();
     }
-    let dekat: { d: number; a: number } | null = null;
+    let dekat: { d: number; a: number; teks?: string } | null = null;
     for (const p of points) {
       const d = Math.hypot(p.x - px, p.z - pz);
       if (!p.done && (!dekat || d < dekat.d)) dekat = { d, a: Math.atan2(p.x - px, -(p.z - pz)) + camYaw };
+    }
+    if (!dekat) {
+      const p = this.portalMisi(world, px, pz);
+      if (p) dekat = { d: p.d, a: Math.atan2(p.x - px, -(p.z - pz)) + camYaw, teks: p.teks };
     }
     this.drawMisi(world, dekat);
     c.restore();
@@ -423,14 +445,14 @@ export class Hud {
       ),
     );
     let confirmExit = false;
-    const exitBtn = btn('Keluar ke Lobi', 'merah lebar', () => {
+    const exitBtn = btn('Kembali ke Alun-Alun Kota', 'oranye lebar', () => {
       if (!confirmExit) {
         confirmExit = true;
-        exitBtn.textContent = 'Yakin keluar? Tekan lagi';
+        exitBtn.textContent = 'Yakin kembali? Tekan lagi';
         return;
       }
       close();
-      this.cb.toLobby();
+      this.cb.keAwal();
     });
     const soundBtn = btn(soundOn() ? 'Suara: Hidup' : 'Suara: Mati', 'putih', () => {
       setSound(!soundOn());
@@ -459,42 +481,7 @@ export class Hud {
     );
     ui.add(layer);
   }
-
-  /** Layar 6 — Pilih Dunia: 4 kartu; gembok bila belum dibuka guru / belum tersedia. */
-  pilihDunia(enabled: WorldId[], onPick: (w: WorldId) => void) {
-    const layer = h('div', { class: 'screen gelap', style: 'z-index:20;flex-direction:column;gap:16px' });
-    const COLORS: Record<string, string> = { kota: '#FF8A3D', hutan: '#2FBF71', laut: '#1FB6D9', angkasa: '#7C5CFF' };
-    layer.append(
-      h('h2', { style: 'color:#fff;font-size:34px;text-shadow:0 3px 0 #1E2A4A' }, 'Pilih Dunia'),
-      h(
-        'div',
-        { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(240px,1fr));width:min(760px,100%)' },
-        ...WORLDS.map((w) => {
-          const open = w.tersedia && enabled.includes(w.id);
-          const note = !w.tersedia ? 'Segera hadir' : open ? 'Ketuk untuk masuk' : 'Dunia ini akan dibuka gurumu';
-          return h(
-            'button',
-            {
-              class: 'opt',
-              style: `flex-direction:column;align-items:flex-start;min-height:140px;border-color:${COLORS[w.id]};border-width:5px;text-align:left;${open ? '' : 'background:#e8edf5'}`,
-              onclick: () => {
-                if (!open) return;
-                layer.remove();
-                onPick(w.id);
-              },
-            },
-            h('span', { style: 'font-family:Fredoka;font-size:26px' }, w.nama),
-            h('span', { class: 'muted', style: 'font-size:15px' }, w.mapel),
-            h('span', { style: `margin-top:auto;font-weight:900;color:${open ? '#1d7a47' : '#c25a12'}` }, open ? note : `Terkunci · ${note}`),
-          );
-        }),
-      ),
-      btn('Kembali', 'putih', () => layer.remove()),
-    );
-    ui.add(layer);
-  }
 }
-
 /** Layar 7 — Ruang Tunggu: daftar teman, tombol SIAP, menunggu guru menekan Mulai. */
 export class WaitingRoom {
   readonly el: HTMLElement;

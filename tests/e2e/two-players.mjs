@@ -105,6 +105,7 @@ try {
     await shot(teacher, 'g1-beranda');
     await teacher.getByRole('button', { name: 'Buat ujian' }).click();
     const paket = teacher.locator('.modal [data-field=paket]');
+    await paket.waitFor({ timeout: 15000 }); // daftar paket dimuat dari server
     // paket guru dengan soal terbanyak
     await paket.selectOption(await paket.locator('option').evaluateAll((l) => l.map((o) => [Number(/\((\d+) soal\)/.exec(o.textContent)[1]), o.value]).sort((x, y) => y[0] - x[0])[0][1]));
     // akun uji bisa saja sudah punya daftar Peserta: ujian ini memakai kode kelas

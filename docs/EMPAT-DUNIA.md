@@ -11,8 +11,14 @@ Keempat dunia memakai format layout yang sama (`packages/shared/src/worlds/`). S
 
 ## Berpindah dunia
 
-- **Lobi**: tombol *PILIH DUNIA* dan portal. Hanya dunia yang dicentang guru saat membuat sesi yang terbuka.
-- **Gerbang Antardunia** (pusaran ungu di dekat titik muncul tiap dunia): memilih dunia tujuan secara langsung.
+Keempat dunia tersambung menjadi satu. Tidak ada menu memilih dunia.
+
+- Begitu guru memulai, siswa langsung berada di alun-alun **Dunia Kota** (atau dunia pertama yang dicentang guru).
+- Di dekat tempat mulai tiap dunia ada tiga **lubang dimensi** ke dunia lain. Pemandangan tujuannya terlihat di dalam pusaran. Siswa berjalan masuk dan muncul di depan lubang pasangannya.
+- Label lubang menampilkan sisa misi di dunia itu. Bila misi di dunia ini habis, pelacak misi menunjuk lubang menuju dunia yang masih punya misi.
+- Lubang ke dunia yang tidak dicentang guru tertutup. Bawaan ujian baru: keempat dunia dicentang.
+- Server memeriksa jarak siswa ke lubang sebelum memindahkannya.
+- Menu → *Kembali ke Alun-Alun Kota* mengembalikan siswa ke tempat awal.
 - Identitas, skor, tas, dan uang disimpan server, jadi semuanya terbawa ke dunia mana pun.
 
 ## Soal
@@ -23,10 +29,25 @@ Semua titik soal, termasuk pedagang/NPC misi, mengambil soal dari **Bank Soal Gu
 
 *Sebaran Siswa* punya tab per dunia yang menampilkan jumlah siswa di setiap dunia beserta posisi mereka.
 
+## Kehidupan warga
+
+Warga menjalani kegiatan sehari-hari mengikuti jam dunia (`apps/game/src/world/living/life/`):
+
+| Dunia | Contoh kegiatan |
+|---|---|
+| Kota | Pagi: senam, upacara, berangkat sekolah. Siang dan sore: sepak bola, lompat tali, piknik, layang-layang, belanja dan angkut barang di pasar, tukang bangunan, bengkel, kerja bakti. Malam: layar tancap dan bernyanyi |
+| Hutan | Api unggun, pasang tenda, baris pramuka, tanam pohon, panen, memancing, meneliti rusa |
+| Laut | Menarik jala, istana pasir, voli, menjemur ikan, memperbaiki perahu, melepas tukik |
+| Luar Angkasa | Memperbaiki rover, mengibarkan bendera, mengambil sampel, sepak bola gravitasi rendah, merawat kebun |
+
+- Pedagang bekerja dan dikunjungi pembeli. Warga di dekat siswa mengobrol lewat balon ucapan.
+- Lingkaran hijau **"Ikut …"**: karakter siswa ikut melakukan kegiatan sekitar 5 detik dan terlihat oleh teman. Kegiatan **tidak** mengubah nilai atau uang.
+- Warga digambar di perangkat siswa saja. Jumlahnya dibatasi menurut kualitas grafis: Rendah 26, Sedang 46, Tinggi 84 orang.
+
 ## Pengujian
 
 `node tests/e2e/worlds.mjs` menguji alur 1 guru + 3 siswa (1 browser HP + 2 klien Socket.IO) melintasi empat dunia (15 langkah, juga dijalankan di CI). Uji ini mencakup:
-- portal lobi dan Gerbang Antardunia;
+- masuk langsung ke Kota, lubang dimensi antardunia, dan ikut kegiatan warga;
 - jawaban per dunia;
 - perahu dan oksigen menyelam;
 - gravitasi rendah;

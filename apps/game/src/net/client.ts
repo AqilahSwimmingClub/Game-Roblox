@@ -6,7 +6,7 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import { SERVER_URL, SERVER_LABEL } from './server.js';
-import { EV, ServerClock, type PodiumShowMsg, type ItemOffer, type ItemLine, type OfferKind, type Bag, type WalletMsg, type VehicleStateMsg, type AnswerPayload, type AvatarConfig, type SceneId, type SessionPublicState, type RosterEntry, type PublicQuestion, type AnswerResultMsg, type ActivePoint } from '@eduverse/shared';
+import { EV, ServerClock, type MisiSisa, type PodiumShowMsg, type ItemOffer, type ItemLine, type OfferKind, type Bag, type WalletMsg, type VehicleStateMsg, type AnswerPayload, type AvatarConfig, type SceneId, type SessionPublicState, type RosterEntry, type PublicQuestion, type AnswerResultMsg, type ActivePoint } from '@eduverse/shared';
 
 export interface Me {
   absen: number;
@@ -168,8 +168,9 @@ export class NetClient {
     this.socket.emit(EV.setReady, v);
   }
 
-  enter(scene: SceneId) {
-    return this.call<{ ok: true; spawn: { x: number; y: number; z: number }; points?: ActivePoint[]; done?: string[]; vehicles?: VehicleStateMsg[]; jetpack?: boolean; dompet?: WalletMsg; offers?: ItemOffer[] }>(EV.enterWorld, { scene });
+  /** `via`: lubang dimensi antardunia yang dimasuki; `awal`: kembali ke tempat awal dunia. */
+  enter(scene: SceneId, opts: { via?: string; awal?: boolean } = {}) {
+    return this.call<{ ok: true; spawn: { x: number; y: number; z: number; ry?: number }; sisa?: MisiSisa; points?: ActivePoint[]; done?: string[]; vehicles?: VehicleStateMsg[]; jetpack?: boolean; dompet?: WalletMsg; offers?: ItemOffer[] }>(EV.enterWorld, { scene, ...opts });
   }
 
   enterVehicle(id: string) {

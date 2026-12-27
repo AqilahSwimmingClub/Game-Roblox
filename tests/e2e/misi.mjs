@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { rute } from './jalan.mjs';
 
+const { portalId, riftExit, worldLayout } = await import('../../packages/shared/dist/index.js');
+
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const WEB = process.env.WEB_URL ?? BASE;
@@ -86,7 +88,7 @@ try {
   browsers.push(sb);
   const page = await (await sb.newContext({ ...devices['Pixel 7 landscape'] })).newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  await step('Siswa masuk dengan nomor absen & nama; guru memulai → 3 bintang misi', async () => {
+  await step('Siswa masuk dengan nomor absen & nama; guru memulai → langsung di Dunia Kota, 3 misi tersebar di dunia yang tersambung', async () => {
     await page.goto(`${WEB}/?kode=${kode}&debug=1`);
     await page.getByRole('button', { name: 'MAIN', exact: true }).click({ force: true, timeout: 30000 });
     await page.getByPlaceholder('mis. 7').fill('8');
@@ -97,7 +99,8 @@ try {
     await page.getByText('Ruang Tunggu').waitFor({ timeout: 30000 });
     await page.getByRole('button', { name: 'SIAP', exact: true }).click();
     await teacher.getByRole('button', { name: '▶ Mulai Permainan' }).click();
-    await page.waitForFunction(() => window.__edu?.scene === 'kota' && window.__edu.misi?.terbuka === 3, null, { timeout: 40000 });
+    await page.waitForFunction(() => window.__edu?.scene === 'kota' && Object.values(window.__edu.sisa ?? {}).reduce((a, b) => a + b, 0) === 3, null, { timeout: 40000 });
+    must((await page.evaluate(() => Object.values(window.__edu.sisa).filter((n) => n > 0).length)) === 3, 'tiga soal tidak tersebar di tiga dunia');
     must((await page.locator('.hud-misi').innerText()).includes('(0/3)'), 'pelacak misi bukan 0/3');
   });
 
@@ -107,8 +110,34 @@ try {
       await page.getByRole('button', { name: 'JAWAB' }).click();
     };
     const rencana = ['benar', 'ulang', 'gagal'];
+    const jalanKe = async (dunia, tujuan) => {
+      for (const belok of rute(dunia, await page.evaluate(() => window.__edu.pos), tujuan) ?? [tujuan]) {
+        await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), belok);
+        const ok = await page.waitForFunction(() => !window.__eduDebug.walking(), null, { timeout: 4000, polling: 50 }).catch(() => null);
+        if (!ok) return;
+      }
+    };
+    /** Misi dunia ini habis → ikuti petunjuk: berjalan masuk lubang dimensi ke dunia yang masih punya misi. */
+    const pindahBilaHabis = async () => {
+      const { scene, sisa } = await page.evaluate(() => ({ scene: window.__edu.scene, sisa: window.__edu.sisa }));
+      if (sisa[scene]) return scene;
+      const ke = Object.keys(sisa).find((w) => sisa[w]);
+      await page.waitForFunction(() => /lubang dimensi/i.test(document.querySelector('.hud-misi')?.innerText ?? ''), null, { timeout: 8000 });
+      const lubang = worldLayout(scene).living.rifts.find((r) => r.id === portalId(scene, ke));
+      for (let i = 0; i < 4; i++) {
+        await jalanKe(scene, riftExit(lubang));
+        const p = await page.evaluate(() => window.__edu.pos);
+        if (Math.hypot(p.x - riftExit(lubang).x, p.z - riftExit(lubang).z) < 3) break;
+      }
+      await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), lubang);
+      await page.waitForFunction((w) => window.__edu.scene === w && window.__edu.misi?.terbuka > 0, ke, { timeout: 40000 });
+      await page.evaluate(() => window.__eduDebug.stop());
+      await shot(page, `m2-dunia-${ke}`);
+      return ke;
+    };
     let nilai = 0;
     for (let n = 0; n < 3; n++) {
+      const dunia = await pindahBilaHabis();
       const p = await page.evaluate(() => {
         const me = window.__edu.pos;
         const d = window.__eduDebug;
@@ -123,7 +152,7 @@ try {
       while ((await sampai()) !== tujuan) {
         const dari = await page.evaluate(() => window.__edu.pos);
         must(Date.now() < batas, `titik ${p.id} (${Math.round(p.x)}, ${Math.round(p.z)}) tidak tercapai dari ${JSON.stringify(dari)}`);
-        for (const belok of rute('kota', dari, p) ?? [p]) {
+        for (const belok of rute(dunia, dari, p) ?? [p]) {
           await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), belok);
           const ok = await page.waitForFunction((k) => window.__edu.promptId === k || !window.__eduDebug.walking(), tujuan, { timeout: 4000, polling: 50 }).catch(() => null);
           if (!ok || (await sampai()) === tujuan) break; // tersangkut → hitung ulang dari posisi sekarang
@@ -153,7 +182,7 @@ try {
       await page.waitForTimeout(400);
       await shot(page, `m3-${rencana[n]}`);
       await page.getByRole('button', { name: 'LANJUT JELAJAH' }).click();
-      await page.waitForFunction((k) => window.__edu.misi.terbuka === k && window.__edu.misi.selesai === 3 - k, 2 - n, { timeout: 8000 });
+      await page.waitForFunction((k) => Object.values(window.__edu.sisa).reduce((a, b) => a + b, 0) === k && window.__edu.misi.selesai === 3 - k, 2 - n, { timeout: 8000 });
     }
     await page.getByText('Semua 3 misi selesai').waitFor({ timeout: 5000 });
     must((await page.evaluate(() => window.__edu.score)) === nilai, `nilai ${await page.evaluate(() => window.__edu.score)} ≠ ${nilai}`);

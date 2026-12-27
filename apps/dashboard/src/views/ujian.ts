@@ -131,7 +131,7 @@ async function buatUjian(awal?: PaketKey) {
   const setujui = cek('setujui', 'Guru menyetujui identitas siswa sebelum bermain', true);
   const kesempatan = cek('kesempatan', 'Kesempatan kedua bila jawaban belum tepat (nilainya setengah)', true);
   const papan = cek('papan', 'Tampilkan papan skor kepada siswa selama bermain', true);
-  const dunia = WORLDS.filter((w) => w.tersedia).map((w) => ({ id: w.id, ...cek(`dunia-${w.id}`, w.nama, w.id === 'kota') }));
+  const dunia = WORLDS.filter((w) => w.tersedia).map((w) => ({ id: w.id, ...cek(`dunia-${w.id}`, w.nama, true) }));
   const hadiah = cek('hadiah', 'Siswa boleh memberi barang ke teman', true);
   const tukar = cek('tukar', 'Siswa boleh bertukar barang', true);
   const info = h('p', { class: 'samar', role: 'status' });
@@ -183,7 +183,7 @@ async function buatUjian(awal?: PaketKey) {
         h(
           'div',
           { class: 'col', style: 'margin-top:.8rem' },
-          h('fieldset', null, h('legend', null, 'Dunia'), h('div', { class: 'cek-kisi' }, ...dunia.map((x) => x.el))),
+          h('fieldset', null, h('legend', null, 'Dunia yang terhubung lubang dimensi'), h('div', { class: 'cek-kisi' }, ...dunia.map((x) => x.el))),
           field('Jumlah soal', jumlah, 'Kosongkan bila semua soal dipakai.'),
           h('fieldset', null, h('legend', null, 'Barang virtual'), hadiah.el, tukar.el),
           kelas.length ? kodeKelas.el : null,

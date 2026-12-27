@@ -20,7 +20,8 @@ bank soal Word/Excel, nilai, leaderboard, podium 3D, kamera third-person, multip
 | Pesawat ringan di Bandara EDUVERSE | ✅ diuji otomatis | taksi, lepas landas ≥ 76 km/j, belok miring, naik/turun, mendarat, keluar hanya setelah berhenti |
 | Bandara (timur) + Kawasan Gedung Tinggi & Pusat Teknologi (barat) + zona udara 2,36 × 2,36 km | ✅ | gerbang di pagar kota; menara 30–66 m dengan helipad |
 | Lubang Dimensi (10 portal, 5 pasang) + Taman Langit rahasia | ✅ diuji otomatis | pusaran biru-ungu, partikel, suara, transisi + nama tujuan, anti-teleport berulang |
-| Gerbang Antardunia (Hutan/Laut/Angkasa) | ✅ jujur | ditampilkan "segera hadir"; **tidak** memindahkan pemain ke dunia yang belum ada |
+| Lubang dimensi ke Dunia Hutan/Laut/Angkasa di alun-alun | ✅ diuji otomatis | berjalan masuk = pindah dunia; lihat EMPAT-DUNIA.md |
+| Kegiatan sehari-hari warga (senam, bola, piknik, pasar, tukang, layar tancap, …) | ✅ diuji otomatis | mengikuti jam dunia; siswa bisa ikut serta |
 | Peta mini & peta besar menandai lubang dimensi, stasiun jetpack, area parkir, pesawat, pedagang; Mode Demo punya tombol **Peta** | ✅ diuji otomatis | peta besar otomatis meluas saat pemain di Bandara/Gedung Tinggi |
 | Kontrol kontekstual HP/tablet | ✅ | jalan: joystick+lompat+lari+aksi · kendaraan: GAS/REM/TURUN + joystick belok · pesawat: GAS+/GAS−/NAIK/TURUN/KELUAR · jetpack: NAIK/TURUN/MATIKAN |
 | Multipemain: pemain lain terlihat berjalan, bersepeda, naik motor/mobil/bus, terbang jetpack, menerbangkan pesawat, keluar dari portal | ✅ diuji (2 browser) | lihat "Sinkronisasi" |
@@ -73,7 +74,8 @@ apps/game/src/world/living/
   mobility.ts   pengendali pemain: naik/turun, jetpack, portal, prompt, kontrol kontekstual, suara mesin
   vendors.ts    pedagang (rig karakter EDUVERSE + kios/gerobak), dibangun hanya bila dekat
   rifts.ts      lubang dimensi (pusaran, partikel), deteksi masuk + anti berulang
-  missions.ts   dialog pedagang, misi lokal Mode Demo, Gerbang Antardunia, transisi portal
+  missions.ts   dialog pedagang, misi lokal Mode Demo, transisi portal
+  life/         kegiatan sehari-hari warga: jadwal, adegan, dan penggambaran massal
   meshes.ts     model 3D blocky kendaraan & jetpack
 apps/server/src/game/runtime.ts      validasi: naik/turun kendaraan (jarak, kunci 1 pengemudi), jetpack (stasiun),
                                      portal (jarak, jeda 2,5 dtk, tujuan dari data bersama), batas kecepatan &

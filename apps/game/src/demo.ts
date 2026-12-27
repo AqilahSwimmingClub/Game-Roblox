@@ -4,7 +4,7 @@
  * tidak ada pemain lain, dan hasil ini bukan asesmen resmi.
  */
 import './ui/styles.css';
-import { buildKota, DEFAULT_AVATAR, riftExit, VEHICLE_SPEC, SHOP, CATALOG, checkBuy, isConsumable, type ActivePoint, type VehicleKind, type VehicleStateMsg } from '@eduverse/shared';
+import { worldLayout, isWorldId, WORLDS, WORLD_ENV, DEFAULT_AVATAR, type WorldId, riftExit, VEHICLE_SPEC, SHOP, CATALOG, checkBuy, isConsumable, type ActivePoint, type VehicleKind, type VehicleStateMsg } from '@eduverse/shared';
 import { Mobility, type MobilityHost, type MobilityPrompt } from './world/living/mobility.js';
 import { localMission, localMissionDialog } from './world/living/missions.js';
 import { notify } from './ui/dom.js';
@@ -16,6 +16,7 @@ import { Input } from './engine/input.js';
 import { FollowCamera } from './engine/camera.js';
 import { music } from './world/audio.js';
 import { Stage, type Prompt } from './world/stage.js';
+import { IkutKegiatan } from './world/ikut.js';
 import { LocalPlayer } from './world/localPlayer.js';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -24,14 +25,28 @@ const input = new Input(canvas);
 document.body.appendChild(input.controls);
 if (input.touch) document.body.classList.add('touch');
 const cam = new FollowCamera(engine.camera);
-const stage = new Stage(engine, 'kota');
-const layout = buildKota();
+// Keempat dunia terhubung juga di Mode Demo: lubang dimensi memuat halaman ini lagi dengan dunia tujuan.
+const alamat = new URLSearchParams(location.search);
+const pilihan = alamat.get('dunia');
+const dunia: WorldId = isWorldId(pilihan) ? pilihan : 'kota';
+const namaDunia = WORLDS.find((w) => w.id === dunia)!.nama;
+const stage = new Stage(engine, dunia);
+const layout = worldLayout(dunia);
 const player = new LocalPlayer(engine.scene, { ...DEFAULT_AVATAR }, 'Penjelajah');
 player.teleport(stage.spawn.x, stage.spawn.y + 0.5, stage.spawn.z);
+player.lowGravity = WORLD_ENV[dunia].lowGravity;
+{
+  const asal = layout.living.rifts.find((r) => r.world && r.world === alamat.get('dari'));
+  if (asal) {
+    const p = riftExit(asal);
+    player.teleport(p.x, p.y, p.z, p.ry);
+    cam.yaw = p.ry + Math.PI;
+  }
+}
 cam.snap();
 
 const nearbyDemo: ActivePoint = {
-  id: 'DEMO01', x: stage.spawn.x + 3, y: 0, z: stage.spawn.z + 1,
+  id: 'DEMO01', x: stage.spawn.x + 3, y: Math.floor(stage.spawn.y), z: stage.spawn.z + 1,
   zone: 'alunalun', object: 'peti', hidden: false, surprise: false, done: false,
 };
 const markers: ActivePoint[] = [
@@ -69,11 +84,12 @@ document.head.appendChild(style);
 const overlay = document.createElement('div');
 overlay.className = 'demo-overlay';
 overlay.innerHTML = `
-  <div class="demo-head">EDUVERSE · DEMO KOTA<small>Tanpa kode kelas · Poin uji: <span id="demo-score">0</span></small></div>
+  <div class="demo-head">EDUVERSE · DEMO ${namaDunia.replace('Dunia ', '').toUpperCase()}<small>Tanpa kode kelas · Poin uji: <span id="demo-score">0</span></small></div>
   <a class="demo-back" href="/">← Menu utama</a>
   <button id="demo-map" class="demo-map" type="button">Peta</button>
-  <div class="demo-hint">Kiri: jalan · Kanan: putar kamera · Coba mobil/motor di area P, jetpack oranye, portal ungu, pedagang (!)</div>
+  <div class="demo-hint">Kiri: jalan · Kanan: putar kamera · Coba mobil/motor di area P, jetpack oranye, lubang dimensi ke dunia lain, pedagang (!)</div>
   <div class="demo-bottom">
+    <button id="demo-dive" class="demo-run" type="button" hidden>Selam</button>
     <button id="demo-run" class="demo-run" type="button">Lari</button>
     <button id="demo-jump" class="demo-jump" type="button">Lompat</button>
     <button id="demo-action" class="demo-action" type="button" hidden>Aksi</button>
@@ -95,6 +111,9 @@ for (const ev of ['pointerdown', 'touchstart']) {
 for (const ev of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) {
   jumpBtn.addEventListener(ev, (e) => { e.preventDefault(); input.pressJump(false); });
 }
+const diveBtn = document.getElementById('demo-dive') as HTMLButtonElement;
+diveBtn.hidden = !WORLD_ENV[dunia].oxygen;
+for (const ev of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave']) diveBtn.addEventListener(ev, () => (input.dive = ev === 'pointerdown'));
 runBtn.onclick = () => {
   input.setRunToggle(!input.runToggle);
   runBtn.textContent = input.runToggle ? 'Jalan' : 'Lari';
@@ -170,6 +189,22 @@ const missionsDone = new Set<string>();
 // Dompet & tas Mode Demo: hanya di memori halaman ini (tidak menyentuh data kelas resmi), aturan sama dengan server.
 const wallet = new WalletStore();
 wallet.set({ saldo: SHOP.saldoAwal, tas: {} });
+const DEMO_KEY = 'eduverse.demo';
+function simpanDemo() {
+  sessionStorage.setItem(DEMO_KEY, JSON.stringify({ score, saldo: wallet.saldo, tas: wallet.tas }));
+}
+if (alamat.has('dari')) {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DEMO_KEY) ?? 'null') as { score: number; saldo: number; tas: Record<string, number> } | null;
+    if (d) {
+      score = d.score;
+      scoreEl.textContent = String(score);
+      wallet.set({ saldo: d.saldo, tas: d.tas });
+    }
+  } catch {
+    /* catatan demo rusak: mulai dari awal */
+  }
+}
 const demoHost: MobilityHost = {
   wallet,
   async buy(vendorId, itemId, qty) {
@@ -249,7 +284,11 @@ const demoHost: MobilityHost = {
     );
   },
   missionDone: (id) => missionsDone.has(id),
-  toLobby: null,
+  async enterWorld(world) {
+    simpanDemo();
+    location.assign(`${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(alamat), dunia: world, dari: dunia })}`);
+    await new Promise(() => undefined); // layar pusaran tetap tampil sampai halaman dunia tujuan terbuka
+  },
   notify: (t, k) => notify(t, k ?? 'info'),
   setBusy: (b) => {
     answering = b;
@@ -261,12 +300,14 @@ const mobility = new Mobility(engine.scene, input, cam, player, demoHost, input.
 mobility.setCity(stage.living, stage.collision);
 const isMob = (p: Prompt | MobilityPrompt): p is MobilityPrompt => p.kind === 'kendaraan' || p.kind === 'turun' || p.kind === 'jetpack' || p.kind === 'pedagang';
 
+const ikutKegiatan = new IkutKegiatan({ emote: () => undefined, notify: (t, j) => notify(t, j), rayakan: () => undefined });
 function action() {
   const p = currentPrompt;
   if (!p || answering) return;
   if (isMob(p)) return void mobility.act(p);
   if (riding) { riding = false; player.teleport(player.body.x + 3, 0.5, player.body.z); return; }
   if (p.kind === 'soal') return questionAt(p.id);
+  if (p.kind === 'kegiatan' && p.ikut) return ikutKegiatan.mulai(stage, player, p.id, p.ikut, p.ke);
   if (p.kind === 'rak') return stage.openRak(engine.clock.t);
   if (p.kind === 'bus') { riding = true; return; }
   if (p.kind === 'lift') {
@@ -279,7 +320,7 @@ function action() {
 }
 actionBtn.onclick = action;
 document.getElementById('demo-map')!.addEventListener('click', () =>
-  showMap(player.body.x, player.body.z, (stage.points?.list() ?? []).map((e) => ({ x: e.p.x, z: e.p.z, done: e.done, surprise: e.p.surprise }))),
+  showMap(player.body.x, player.body.z, (stage.points?.list() ?? []).map((e) => ({ x: e.p.x, z: e.p.z, done: e.done, surprise: e.p.surprise })), dunia),
 );
 input.onAction(action);
 
@@ -300,8 +341,9 @@ engine.onFrame((dt, t) => {
   const ct = mobility.camTarget();
   cam.update(dt, ct.x, ct.y, ct.z, stage.collision);
   engine.followSun(b.x, b.y, b.z);
-  stage.update(dt, t, b.x, b.z, Date.now());
-  currentPrompt = riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility.driving || (mobility.prompt?.kind === 'pedagang' && stage.vendorFirst(mobility.prompt.id, b.x, b.y, b.z)) ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility.prompt);
+  ikutKegiatan.update(dt, player);
+  stage.update(dt, t, b.x, b.z, Date.now(), b.y);
+  currentPrompt = ikutKegiatan.sedang ? null : riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility.driving || (mobility.prompt?.kind === 'pedagang' && stage.vendorFirst(mobility.prompt.id, b.x, b.y, b.z)) ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility.prompt);
   const name = currentPrompt?.label ?? '';
   if (name !== prevPrompt) {
     prevPrompt = name;
@@ -317,6 +359,8 @@ engine.onFrame((dt, t) => {
     promptId: (currentPrompt as { id?: string } | null)?.id ?? null,
     mobility: mobility.snapshot(),
     traffic: stage.living?.traffic.snapshot() ?? null,
+    warga: stage.living?.warga.snapshot() ?? null,
+    kegiatan: { sedang: ikutKegiatan.sedang, selesai: [...ikutKegiatan.selesai] },
     fps: engine.fps,
     missionsDone: [...missionsDone],
     saldo: wallet.saldo,
@@ -329,6 +373,8 @@ engine.onFrame((dt, t) => {
     cam.snap();
   },
   action: () => action(),
+  setHour: (h: number | null) => stage.setHour(h),
+  tick: (detik: number) => { for (let i = 0; i < detik * 20; i++) stage.living?.warga.update(0.05, engine.clock.t + i / 20, player.body.x, player.body.y, player.body.z, Date.now()); },
   openBag: () => mobility.openBag(),
   control: (c: Record<string, boolean>) => mobility.setControl(c),
   setMove: (x: number, y: number, jump = false, dive = false) => {
@@ -343,8 +389,8 @@ engine.onFrame((dt, t) => {
 };
 engine.start();
 
-// Musik latar Dunia Kota (mulai setelah sentuhan pertama — kebijakan autoplay browser)
-music.setTheme('kota');
+// Musik latar dunia ini (mulai setelah sentuhan pertama — kebijakan autoplay browser)
+music.setTheme(dunia);
 
 // Setelah logika frame membaca masukan: lepaskan "latch" ketukan Lompat
 engine.onFrame(() => input.endFrame());

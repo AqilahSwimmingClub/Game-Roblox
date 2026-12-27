@@ -128,9 +128,9 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
     socket.on(EV.enterWorld, (raw: unknown, ack: unknown) => {
       const done = ackOf(ack);
       if (!rt) return done({ ok: false, error: 'Belum bergabung ke sesi.' });
-      const scene = (raw as { scene?: unknown } | null)?.scene;
+      const { scene, via, awal } = (raw ?? {}) as { scene?: unknown; via?: unknown; awal?: unknown };
       if (scene !== 'lobi' && scene !== 'podium' && !isWorldId(scene)) return done({ ok: false, error: 'Tujuan tidak dikenal.' });
-      done(rt.enterScene(socket, scene as SceneId));
+      done(rt.enterScene(socket, scene as SceneId, { via: via ?? undefined, awal: awal === true }));
     });
 
     socket.on(EV.state, (raw: unknown) => {

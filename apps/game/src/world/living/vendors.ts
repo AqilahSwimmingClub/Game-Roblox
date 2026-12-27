@@ -54,6 +54,15 @@ function stall(kind: Vendor['stall'], color: number): THREE.Group {
   return g;
 }
 
+/** Pedagang bekerja, bukan mematung: melayani pembeli, mengatur lalu lintas, membaca, mengobrol. */
+function pekerjaan(v: Vendor, t: number): number {
+  if (v.mission === 'lalulintas') return 17;
+  const giliran = Math.floor(t / 9 + v.x) % 3;
+  if (v.stall === 'none') return giliran ? 18 : -1;
+  if (v.stall === 'meja') return giliran === 1 ? 18 : 16;
+  return giliran === 2 ? 18 : 16;
+}
+
 export class VendorSystem {
   readonly root = new THREE.Group();
   private views: VendorView[];
@@ -140,7 +149,7 @@ export class VendorSystem {
       if (vw.wave > 0) {
         vw.wave -= dt;
         vw.avatar.emote = 0;
-      } else vw.avatar.emote = -1;
+      } else vw.avatar.emote = pekerjaan(vw.v, t);
       vw.avatar.update(dt, ANIM.idle, 0);
       if (vw.mark) {
         vw.mark.visible = !this.missions && !this.done.has(vw.v.id);

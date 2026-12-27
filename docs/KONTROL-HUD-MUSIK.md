@@ -72,7 +72,7 @@ Musik berganti dengan crossfade dan bisa dimatikan di Menu (**Musik: Hidup/Mati*
 - **`tests/e2e/responsive.mjs`** (9 resolusi, 360×800 sampai 1920×1080): HUD tidak tumpang tindih dan tidak keluar layar, area joystick meneruskan sentuhan, joystick sentuh dan WASD menggerakkan karakter, menu 2×2, serta rotasi portrait → landscape → portrait.
 - **`tests/e2e/touch-worlds.mjs`** (sentuhan nyata lewat CDP):
   - 20 avatar dan joystick di 4 dunia (≥ 20 m), kamera mengikuti.
-  - Buka/tutup Peta, Tas, Soal, Pedagang, Menu, dan Gerbang.
+  - Buka/tutup Peta, Tas, Soal, Pedagang, dan Menu.
   - Berenang dan lompat gravitasi rendah.
   - Pindah dunia beruntun.
   - Putus dan sambung koneksi.

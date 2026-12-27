@@ -6,7 +6,8 @@
 import { Rng } from '../rng.js';
 import { WorldBuilder, Transform } from '../kota/builder.js';
 import type { KotaLayout, SpawnMarker, Zone } from '../kota/layout.js';
-import { JETSKI_COLORS, MISSION_SUBJECT, type LivingLayout, type Vendor, type VehicleKind, type Rift, type JetpackStation, type VehicleSpawn, type Pt } from '../kota/living.js';
+import type { WorldId } from '../worlds.js';
+import { JETSKI_COLORS, MISSION_SUBJECT, PORTAL_DUNIA, portalId, namaPortal, type LivingLayout, type Vendor, type VehicleKind, type Rift, type JetpackStation, type VehicleSpawn, type Pt } from '../kota/living.js';
 import { items } from '../kota/shop.js';
 
 type Obj = SpawnMarker['object'];
@@ -85,7 +86,16 @@ class AlamKit {
     this.jetpacks.push({ id, label, x, y, z });
   }
 
-  /** Lubang dimensi; `to` = '' berarti Gerbang Antardunia (pindah ke dunia lain). */
+  /** Lubang dimensi antardunia di depan tempat siswa muncul: berjalan masuk = pindah ke dunia itu. */
+  portals(from: WorldId, y = 0) {
+    for (const [w, x, z] of PORTAL_DUNIA[from]) {
+      this.b.box(x, y + 0.05, z, 6, 0.1, 6, 0x312e81, 'decor');
+      this.b.occupy(x, z, 3, 3, 0.5);
+      this.rifts.push({ id: portalId(from, w), nama: namaPortal(w), x, y, z, ry: 0, to: '', world: w });
+    }
+  }
+
+  /** Lubang dimensi di dalam satu dunia; `to` = id pasangannya. */
   rift(id: string, nama: string, x: number, z: number, ry: number, to: string, y = 0) {
     this.b.occupy(x, z, 3, 3, 1);
     this.rifts.push({ id, nama, x, y, z, ry, to });
@@ -452,7 +462,7 @@ export function buildHutan(): KotaLayout {
   k.station('JH_KEMAH', 'Perkemahan', 20, -200);
   k.station('JH_POHON', 'Desa Rumah Pohon', 120, -110, DY);
   k.station('JH_DANAU', 'Danau Teratai', -100, 180);
-  k.rift('RH_DUNIA', 'Gerbang Antardunia', -26, -205, 0, '');
+  k.portals('hutan');
   k.rift('RH_KEMAH', 'Perkemahan', 26, -205, 0, 'RH_GUA');
   k.rift('RH_GUA', 'Gua Kristal', 160, 180, Math.PI, 'RH_KEMAH');
   k.rift('RH_RIMBA', 'Hutan Hujan', -170, -40, 0, 'RH_DANAU');
@@ -667,7 +677,7 @@ export function buildLaut(): KotaLayout {
   k.vehicle('perahu', -158, 117, -Math.PI / 2, 0, JETSKI_COLORS[1]);
   k.station('JL_DERMAGA', 'Dermaga', 22, -26, T);
   k.station('JL_MERCU', 'Mercusuar', 170, -136, T);
-  k.rift('RL_DUNIA', 'Gerbang Antardunia', -24, -24, 0, '', T);
+  k.portals('laut', T);
   k.rift('RL_PELABUHAN', 'Pulau Pelabuhan', 24, -6, 0, 'RL_PENYU', T);
   k.rift('RL_PENYU', 'Pulau Penyu', -190, 140, 0, 'RL_PELABUHAN', T);
   k.rift('RL_MERCU', 'Pulau Mercusuar', 190, -140, Math.PI, 'RL_KELAPA', T);
@@ -894,7 +904,7 @@ export function buildAngkasa(): KotaLayout {
   k.station('JA_ASTEROID', 'Sabuk Asteroid', -110, 80);
   k.station('JA_ROKET', 'Landasan Roket', 140, -10);
   k.station('JA_METEOR', 'Lembah Meteor', -200, 160);
-  k.rift('RA_DUNIA', 'Gerbang Antardunia', -40, -175, 0, '');
+  k.portals('angkasa');
   k.rift('RA_STASIUN', 'Stasiun Antariksa', 20, -170, 0, 'RA_OBS');
   k.rift('RA_KAWAH', 'Kawah Bulan', -200, -40, 0, 'RA_ROKET');
   k.rift('RA_ROKET', 'Landasan Roket', 140, -40, 0, 'RA_KAWAH');

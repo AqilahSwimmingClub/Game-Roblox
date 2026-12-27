@@ -154,7 +154,7 @@ async function jawab(a, benar) {
 await check('Ujian untuk semua kelas: dua siswa bernomor absen sama masuk sebagai orang yang berbeda', async () => {
   const kelasKosong = await sari('/sessions', 'POST', { title: 'Kosong', kelas: [`9${tag}`], questionIds: ids, settings: { questionMode: 'misi' } });
   expect(kelasKosong.status === 400, kelasKosong.body);
-  const r = await admin(`/sessions?pemilik=${key.owner}`, 'POST', { title: `Ujian ${tag}`, kelas: [KA, KB], questionIds: ids, settings: { questionMode: 'misi', secondChance: false, durationMinutes: 20 } });
+  const r = await admin(`/sessions?pemilik=${key.owner}`, 'POST', { title: `Ujian ${tag}`, kelas: [KA, KB], questionIds: ids, settings: { questionMode: 'misi', worlds: ['kota'], secondChance: false, durationMinutes: 20 } });
   expect(r.status === 200 && r.body.questionCount === 3, r.body);
   ujian = r.body.id;
   const item = (await sari('/sessions')).body.items.find((x) => x.id === ujian);
@@ -244,8 +244,12 @@ await check('Pengaturan sekolah: batas capaian harus menurun', async () => {
   const me = (await admin('/auth/me')).body;
   expect((await admin('/pengaturan', 'PUT', { sekolah: 'SD Uji', batas: { istimewa: 60, baik: 70, memadai: 50 } })).status === 400, 'naik turun');
   expect((await admin('/pengaturan', 'PUT', { sekolah: 'SD Uji', batas: { istimewa: 99, baik: 45, memadai: 40 } })).status === 200, 'simpan');
-  expect((await sari('/auth/me')).body.sekolah === 'SD Uji' && (await hasil()).baris.find((b) => b.nilai === 100).capaian === 'Sangat Baik', 'tidak terpakai');
-  await admin('/pengaturan', 'PUT', { sekolah: me.sekolah || 'SD Uji', batas: me.batas });
+  try {
+    expect((await sari('/auth/me')).body.sekolah === 'SD Uji' && (await hasil()).baris.find((b) => b.nilai === 100).capaian === 'Sangat Baik', 'tidak terpakai');
+  } finally {
+    // selalu dipulihkan, agar kegagalan di sini tidak mengubah hasil uji berikutnya
+    await admin('/pengaturan', 'PUT', { sekolah: me.sekolah || 'SD Uji', batas: me.batas });
+  }
 });
 await check('Hapus akun guru: langsung keluar; soal, ujian, siswa, dan nilainya berpindah ke admin', async () => {
   for (const g of (await admin('/guru')).body.items.filter((x) => users.includes(x.username))) expect((await admin('/guru/hapus', 'POST', { id: g.id })).status === 200, g);

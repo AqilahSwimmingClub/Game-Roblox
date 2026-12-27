@@ -43,7 +43,7 @@ export const MISI_MAX = 100;
 export const DEFAULT_SETTINGS: SessionSettings = {
   durationMinutes: 20,
   basePoints: 100,
-  worlds: ['kota'],
+  worlds: ['kota', 'hutan', 'laut', 'angkasa'],
   subjects: [],
   grade: null,
   questionMode: 'tanpa-batas',
@@ -76,6 +76,13 @@ export const LIMITS = {
   instanceSize: 60, // pemain per instance dunia (visibilitas), leaderboard tetap satu
   codeAttemptsPerMinute: 8,
 } as const;
+
+/** Emote 0–5 = roda emote; 6–15 = kegiatan harian (senam, menyapu, memancing, …) yang tampil lebih lama. */
+export const EMOTE_MAX = 15;
+export const KEGIATAN_MS = 5500;
+
+/** Mode Misi: jumlah misi yang belum selesai di tiap dunia. */
+export type MisiSisa = Partial<Record<WorldId, number>>;
 
 /** Status ringkas pemain lain yang dikirim server (interest management). */
 export interface RemotePlayer {

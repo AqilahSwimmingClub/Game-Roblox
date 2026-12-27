@@ -9,6 +9,8 @@ import {
   JETPACK,
   lightFor,
   riftExit,
+  portalId,
+  worldLayout,
   SHOP,
   CATALOG,
   checkBuy,
@@ -182,6 +184,24 @@ describe('Kota Hidup (living city)', () => {
       expect(blocked(r.x, r.y, r.z, 1.2), r.id).toBe(false);
       const e = riftExit(r);
       expect(blocked(e.x, e.y, e.z, 0.5), `keluar ${r.id}`).toBe(false);
+    }
+  });
+  it('keempat dunia tersambung: tiap dunia punya lubang dimensi ke tiga dunia lain, berpasangan, dekat tempat mulai, dan bebas halangan', () => {
+    const dunia = ['kota', 'hutan', 'laut', 'angkasa'] as const;
+    for (const w of dunia) {
+      const l = worldLayout(w);
+      const pintu = l.living.rifts.filter((r) => r.world);
+      expect(pintu.map((r) => r.world).sort()).toEqual(dunia.filter((x) => x !== w).sort());
+      for (const r of pintu) {
+        expect(r.id).toBe(portalId(w, r.world!));
+        expect(worldLayout(r.world!).living.rifts.some((x) => x.id === portalId(r.world!, w))).toBe(true);
+        expect(Math.hypot(r.x - l.spawnPoint.x, r.z - l.spawnPoint.z), r.id).toBeLessThan(40);
+        const e = riftExit(r);
+        const kena = l.boxes.filter((b) => b.k !== 'decor' && Math.abs(b.x - e.x) < b.sx / 2 + 0.5 && Math.abs(b.z - e.z) < b.sz / 2 + 0.5 && b.y + b.sy / 2 > e.y + 0.5 && b.y - b.sy / 2 < e.y + 1.7);
+        expect(kena.length, `keluar ${r.id}`).toBe(0);
+        // muncul di luar pusaran lain, agar tidak langsung terlempar lagi
+        for (const o of l.living.rifts) expect(Math.hypot(o.x - e.x, o.z - e.z), `${r.id}→${o.id}`).toBeGreaterThan(3);
+      }
     }
   });
   it('setiap lubang dimensi berpasangan (atau gerbang antardunia tanpa tujuan)', () => {

@@ -1,5 +1,5 @@
 /** Penanda peta Kota Hidup: lubang dimensi, stasiun jetpack, area parkir/kendaraan, pedagang, bandara. */
-import { worldLayout, type WorldId } from '@eduverse/shared';
+import { worldLayout, WORLD_COLORS, type WorldId } from '@eduverse/shared';
 
 export type LandmarkKind = 'portal' | 'jetpack' | 'parkir' | 'pesawat' | 'pedagang';
 export interface Landmark {
@@ -7,6 +7,8 @@ export interface Landmark {
   x: number;
   z: number;
   label: string;
+  /** Warna khusus (lubang dimensi antardunia memakai warna dunia tujuannya). */
+  color?: string;
 }
 
 const cache = new Map<WorldId, Landmark[]>();
@@ -16,7 +18,7 @@ export function landmarks(world: WorldId = 'kota'): Landmark[] {
   if (hit) return hit;
   const L = worldLayout(world).living;
   const out: Landmark[] = [];
-  for (const r of L.rifts) if (!r.secret) out.push({ kind: 'portal', x: r.x, z: r.z, label: r.to ? r.nama : 'Gerbang Antardunia' });
+  for (const r of L.rifts) if (!r.secret) out.push({ kind: 'portal', x: r.x, z: r.z, label: r.nama, ...(r.world ? { color: WORLD_COLORS[r.world] } : {}) });
   for (const j of L.jetpacks) out.push({ kind: 'jetpack', x: j.x, z: j.z, label: `Jetpack ${j.label}` });
   // satu penanda per kelompok kendaraan (area parkir)
   const groups: { x: number; z: number; n: number; plane: boolean }[] = [];
@@ -46,7 +48,7 @@ export function drawLandmarks(c: CanvasRenderingContext2D, tx: (x: number) => nu
     c.save();
     c.translate(x, y);
     if (opts.upright) c.rotate(-opts.upright);
-    c.fillStyle = COLOR[l.kind];
+    c.fillStyle = l.color ?? COLOR[l.kind];
     c.strokeStyle = '#FFFFFF';
     c.lineWidth = Math.max(1.5, size * 0.25);
     c.beginPath();

@@ -14,17 +14,21 @@ import type { Engine } from '../engine/engine.js';
 import { QuestionPoints, actionLabel, objectName } from './questionPoints.js';
 import { Bus } from './bus.js';
 import { LivingCity } from './living/index.js';
+import type { Ikut } from './living/life/kegiatan.js';
 import { Ambience } from './ambience/index.js';
 import { DiscoveryMarkers } from './discoveries.js';
 import { Hiasan } from './hiasan.js';
 import { Parts, setVehicleTheme } from './living/meshes.js';
 
 export interface Prompt {
-  kind: 'soal' | 'lift' | 'rak' | 'bus' | 'portal';
+  kind: 'soal' | 'lift' | 'rak' | 'bus' | 'portal' | 'kegiatan';
   id: string;
   label: string;
   object?: string;
   world?: WorldId;
+  ikut?: Ikut;
+  /** Arah hadap saat ikut kegiatan. */
+  ke?: { x: number; z: number };
 }
 
 function dropSprites(root: THREE.Object3D) {
@@ -123,7 +127,7 @@ export class Stage {
     edo.position.set(l.edo.x, 0, l.edo.z);
     edo.rotation.y = -0.4;
     edo.userData.edo = true;
-    const say = makeLabelSprite('Halo! Aku Edo. Pilih portal dunia!', { border: '#3BA7FF', scale: 0.009 });
+    const say = makeLabelSprite('Halo! Aku Edo. Tunggu gurumu mulai, ya!', { border: '#3BA7FF', scale: 0.009 });
     say.position.y = 3.6;
     edo.add(say);
     this.extras.add(edo);
@@ -149,11 +153,13 @@ export class Stage {
   /** Paksa jam dunia 0..1 (pratinjau & uji); null = jam server. */
   setHour(h: number | null) {
     if (this.ambience) this.ambience.forced = h;
+    if (this.living) this.living.warga.paksaJam = h;
   }
 
   /** Tandai portal yang dibuka guru (lainnya redup). */
   setEnabledWorlds(worlds: WorldId[]) {
     this.enabledWorlds = worlds;
+    this.living?.rifts.setOpen(worlds);
     for (const p of this.portalDiscs) {
       const on = worlds.includes(p.world) && !!WORLDS.find((w) => w.id === p.world)?.tersedia;
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = on ? 0.6 : 0.18;
@@ -174,7 +180,7 @@ export class Stage {
     this.collision.water = k.water;
     this.points = new QuestionPoints(this.engine.scene);
     if (w === 'kota') this.bus = new Bus(this.engine.scene);
-    this.living = new LivingCity(this.engine.scene, k.living);
+    this.living = new LivingCity(this.engine.scene, k.living, w, this.collision);
     // Kendaraan parkir bawaan (mode kelas: diganti status dari server begitu masuk)
     this.living.parked.setStates(k.living.vehicles.map((v) => ({ id: v.id, kind: v.kind, x: v.x, y: v.y, z: v.z, heading: v.heading, color: v.color, driver: null })));
     this.hiasan = new Hiasan(this.engine.scene, w);
@@ -265,6 +271,8 @@ export class Stage {
     for (const l of this.lifts) if (Math.hypot(l.x - x, l.z - z) < 2 && Math.abs(l.y - y) < 2.5) return { kind: 'lift', id: l.id, label: l.label };
     if (this.rak && Math.hypot(this.rak.x - x, this.rak.z - z) < 3 && Math.abs(this.rak.y - y) < 3) return { kind: 'rak', id: this.rak.id, label: this.rak.label };
     if (this.bus && Math.hypot(this.bus.x - x, this.bus.z - z) < 5.5) return { kind: 'bus', id: 'bus', label: 'Naik Bus' };
+    const giat = this.living?.warga.dekat(x, y, z);
+    if (giat) return { kind: 'kegiatan', id: giat.id, label: giat.ikut.label, ikut: giat.ikut, ke: { x: giat.x, z: giat.z } };
     return null;
   }
 
@@ -290,12 +298,12 @@ export class Stage {
     if (done) this.points?.setDone(done);
   }
 
-  update(dt: number, t: number, px: number, pz: number, serverNow: number) {
+  update(dt: number, t: number, px: number, pz: number, serverNow: number, py = 0) {
     this.ambience?.update(dt, t, px, pz, serverNow);
     this.view?.update(px, pz, t);
     this.points?.animate(t);
     this.bus?.update(serverNow);
-    this.living?.update(dt, t, px, pz, serverNow);
+    this.living?.update(dt, t, px, py, pz, serverNow);
     for (const p of this.portalDiscs) p.mesh.rotation.z += dt * 0.8;
     this.extras.children.forEach((c) => {
       if (c.userData.edo) c.position.y = Math.sin(t * 2) * 0.12;

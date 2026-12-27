@@ -4,12 +4,13 @@
  *  - Kota, Hutan, Laut (darat + berenang), Luar Angkasa (jalan + lompat gravitasi rendah): joystick ≥ 20 m ke beberapa
  *    arah, kamera mengikuti avatar.
  *  - Buka/tutup Peta, Tas, Soal, Toko/pedagang, Menu, Gerbang Antardunia → joystick masih jalan; dialog tidak keluar layar.
- *  - Pindah dunia berkali-kali (lobi, Menu → Keluar ke Lobi, Gerbang Antardunia) tanpa joystick terkunci.
+ *  - Pindah dunia berkali-kali (lubang dimensi, Menu → Kembali ke Alun-Alun Kota) tanpa joystick terkunci.
  *  - Koneksi Socket.IO diputus paksa lalu pulih: dialog hilang, dunia sama, kontrol kembali.
  *  - Perangkat kedua (HP landscape) melihat gerakan pemain pertama di dunia yang sama.
  * Navigasi jarak jauh (ke titik soal/pedagang/gerbang) memakai autopilot uji; semua uji GERAK memakai joystick sentuh.
  *   BASE_URL, WEB_URL, TEACHER_EMAIL, TEACHER_PASSWORD, SHOTS
  */
+import { rute } from './jalan.mjs';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -69,15 +70,18 @@ async function device(browser, name, w, h) {
     const p1 = (await edu()).pos;
     return Math.hypot(p1.x - p0.x, p1.z - p0.z);
   };
+  let lewatLubang = false;
   /** Jelajah 4 arah; total ≥ minTotal m, minimal 3 arah bergerak, kamera tetap dekat avatar. */
   const explore = async (minTotal = 20) => {
     const d = [];
+    // Menjauhi lubang dimensi dulu (menabraknya = pindah dunia): dari tempat mulai lubangnya di depan, setelah keluar lubang di belakang.
+    const v = lewatLubang ? -60 : 60;
     for (const [dx, dy] of [
-      [0, -60],
+      [0, v],
       [60, 0],
-      [0, 60],
+      [0, -v],
       [-60, 0],
-      [0, -60],
+      [0, v],
     ])
       d.push(await joy(dx, dy, 1700));
     const total = d.reduce((a, b) => a + b, 0);
@@ -90,20 +94,12 @@ async function device(browser, name, w, h) {
   };
   /** Teks dialog (.screen) yang sedang menutupi layar — untuk diagnosis bila joystick tidak sampai ke kanvas. */
   const screens = () => page.evaluate(() => [...document.querySelectorAll('#ui > .screen')].map((n) => (n.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80)));
-  /** Berjalan dengan joystick bisa memasuki pusaran Gerbang Antardunia (dialog terbuka sendiri, seperti pemain asli): tutup. */
-  const closeWorldDialogs = async () => {
-    if (await page.locator('[data-gate]').count()) {
-      await page.getByRole('button', { name: 'Tutup' }).last().tap();
-      await page.waitForFunction(() => !document.querySelector('[data-gate]') && !window.__edu.input.locks.length, null, { timeout: 5000 }).catch(() => undefined);
-    }
-  };
   const mustMove = async (what) => {
     for (const [dx, dy] of [
-      [0, -60],
+      [0, lewatLubang ? -60 : 60],
       [60, 0],
-      [0, 60],
+      [0, lewatLubang ? 60 : -60],
     ]) {
-      await closeWorldDialogs();
       const d = await joy(dx, dy, 1200);
       if (d >= 2) return `${what}: joystick ${d.toFixed(1)} m`;
     }
@@ -125,72 +121,48 @@ async function device(browser, name, w, h) {
     });
     if (bad.length) throw new Error(`${label}: keluar layar → ${bad.slice(0, 3).join(' · ')}`);
   };
-  // Autopilot uji (garis lurus). Bila jalurnya melewati pusaran Gerbang Antardunia, dialog gerbang muncul seperti
-  // pada pemain sungguhan: tutup dengan "Tutup" (seperti anak-anak) lalu lanjutkan perjalanan.
-  // Menara berongga 10×10 m di tengah alun-alun Kota (pintu di sisi utara, x −1,2…1,2): autopilot garis lurus bisa
-  // masuk lewat pintu lalu menabrak sudut dalam. Pemain sungguhan memutar — autopilot uji juga.
-  const TOWER = 5.6;
-  const crossesTower = (a, b) => {
-    for (let i = 0; i <= 40; i++) {
-      const t = i / 40;
-      if (Math.abs(a.x + (b.x - a.x) * t) < TOWER && Math.abs(a.z + (b.z - a.z) * t) < TOWER) return true;
-    }
-    return false;
-  };
-  const kotaRoute = async (x, z) => {
-    const e = await edu();
-    if (e.scene !== 'kota' || !e.pos) return [];
-    const p = { x: e.pos.x, z: e.pos.z };
-    const pts = [];
-    if (Math.abs(p.x) < 5 && Math.abs(p.z) < 5) pts.push({ x: 0, z: 3.4 }, { x: 0, z: 8 }); // keluar lewat pintu
-    const from = pts.at(-1) ?? p;
-    if (crossesTower(from, { x, z })) {
-      const corners = [
-        { x: 8, z: 8 },
-        { x: -8, z: 8 },
-        { x: 8, z: -8 },
-        { x: -8, z: -8 },
-      ].filter((c) => !crossesTower(from, c) && !crossesTower(c, { x, z }));
-      corners.sort((c1, c2) => Math.hypot(c1.x - from.x, c1.z - from.z) + Math.hypot(c1.x - x, c1.z - z) - Math.hypot(c2.x - from.x, c2.z - from.z) - Math.hypot(c2.x - x, c2.z - z));
-      if (corners[0]) pts.push(corners[0]);
-      else pts.push({ x: from.x >= 0 ? 8 : -8, z: 8 }, { x: x >= 0 ? 8 : -8, z: z >= 0 ? 8 : -8 });
-    }
-    return pts;
-  };
+  // Autopilot uji: rute kaki yang memutari bangunan & lubang dimensi (menabraknya = pindah dunia).
   const goTo = async (x, z, until = null, ms = 90000) => {
-    for (const w of await kotaRoute(x, z)) await walk(w.x, w.z, until, 30000);
-    if (until && (await edu()).prompt === until) return;
+    const e = await edu();
+    for (const w of rute(e.scene, e.pos, { x, y: e.pos.y, z }) ?? []) {
+      await walk(w.x, w.z, until, 15000);
+      if (until && (await edu()).prompt === until) return;
+    }
     await walk(x, z, until, ms);
   };
   const walk = async (x, z, until = null, ms = 90000) => {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), { x, z });
-      await page
-        .waitForFunction((u) => !window.__eduDebug.walking() || (u && window.__edu.prompt === u) || !!document.querySelector('[data-gate]'), until, { timeout: ms })
-        .catch(() => undefined);
-      await page.evaluate(() => window.__eduDebug.stop());
-      if (!(await page.locator('[data-gate]').count())) return;
-      await page.getByRole('button', { name: 'Tutup' }).last().tap();
-      await page.waitForFunction(() => !document.querySelector('[data-gate]') && !window.__edu.input.locks.length, null, { timeout: 5000 });
-    }
+    await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), { x, z });
+    await page.waitForFunction((u) => !window.__eduDebug.walking() || (u && window.__edu.prompt === u), until, { timeout: ms }).catch(() => undefined);
+    await page.evaluate(() => window.__eduDebug.stop());
   };
-  const toWorld = async (world, label) => {
+  /** Berjalan masuk ke lubang dimensi. */
+  const portal = async (world) => {
+    const dari = (await edu()).scene;
+    const r = shared.worldLayout(dari).living.rifts.find((x) => x.id === shared.portalId(dari, world));
+    const depan = shared.riftExit(r);
+    for (const { x, z } of rute(dari, (await edu()).pos, depan) ?? []) await walk(x, z, null, 30000);
+    await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), r);
+    await page.waitForFunction((w) => window.__edu?.scene === w, world, { timeout: 40000 });
+    await page.evaluate(() => window.__eduDebug.stop());
+    lewatLubang = true;
+  };
+  const toWorld = async (world) => {
     const sc = (await edu()).scene;
-    if (sc !== 'lobi') {
+    if (sc !== 'kota') {
       await page.getByRole('button', { name: 'Menu' }).tap();
-      await page.getByRole('button', { name: 'Keluar ke Lobi' }).tap();
-      await page.getByRole('button', { name: 'Yakin keluar? Tekan lagi' }).tap();
-      await page.waitForFunction(() => window.__edu?.scene === 'lobi', null, { timeout: 20000 });
+      await page.getByRole('button', { name: 'Kembali ke Alun-Alun Kota' }).tap();
+      await page.getByRole('button', { name: 'Yakin kembali? Tekan lagi' }).tap();
+      await page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 20000 });
+      lewatLubang = false;
+      await page.waitForTimeout(800);
     }
-    await page.getByRole('button', { name: 'PILIH DUNIA' }).tap();
-    await page.locator('button.opt', { hasText: label }).tap();
-    await page.waitForFunction((w) => window.__edu?.scene === w, world, { timeout: 30000 });
+    if (world !== 'kota') await portal(world);
     await page.waitForTimeout(1200);
     const mu = (await edu()).music;
     if (mu.want !== world) throw new Error(`musik dunia ${world} tidak dipilih (${JSON.stringify(mu)})`);
     musicSeen.add(`${world}:${mu.theme}`);
   };
-  return { name, ctx, page, errors, edu, joy, explore, mustMove, noOverflow, goTo, toWorld };
+  return { name, ctx, page, errors, edu, joy, explore, mustMove, noOverflow, goTo, toWorld, portal };
 }
 
 async function join(d, code, absen, nama, karakter) {
@@ -203,7 +175,7 @@ async function join(d, code, absen, nama, karakter) {
   await page.getByText('Pilih Karaktermu').waitFor({ timeout: 20000 });
   await page.locator(`.char-card[data-karakter="${karakter}"]`).tap();
   await page.getByRole('button', { name: 'SIAP!' }).tap();
-  await page.waitForFunction(() => window.__edu?.scene === 'lobi', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 30000 });
 }
 
 const browser = await chromium.launch({ args: GL });
@@ -338,15 +310,8 @@ try {
     return A.explore(20);
   });
 
-  await step('Gerbang Antardunia Hutan → Laut: dialog muat di layar, joystick langsung jalan di Laut', async () => {
-    const gate = shared.worldLayout('hutan').living.rifts.find((r) => r.id === 'RH_DUNIA');
-    await A.page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), gate);
-    await A.page.locator('[data-gate="laut"]').waitFor({ timeout: 60000 });
-    await A.page.evaluate(() => window.__eduDebug.stop());
-    await A.noOverflow('Gerbang Antardunia');
-    if (SHOTS) await A.page.screenshot({ path: `${SHOTS}/t-gerbang.png` });
-    await A.page.locator('[data-gate="laut"]').tap();
-    await A.page.waitForFunction(() => window.__edu?.scene === 'laut', null, { timeout: 30000 });
+  await step('Lubang dimensi Hutan → Laut: joystick langsung jalan di Laut', async () => {
+    await A.portal('laut');
     await A.page.waitForTimeout(1200);
     return A.explore(15);
   });

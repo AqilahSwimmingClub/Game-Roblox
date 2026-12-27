@@ -144,12 +144,9 @@ try {
       await page.getByText('Pilih Karaktermu').waitFor({ timeout: 20000 });
       await page.locator('.char-card').nth(absen % 20).click();
       await page.getByRole('button', { name: 'SIAP!' }).click();
-      await page.waitForFunction(() => window.__edu?.scene === 'lobi', null, { timeout: 30000 });
-      await page.getByRole('button', { name: 'PILIH DUNIA' }).click();
-      await page.locator('button.opt', { hasText: 'Dunia Hutan' }).click();
-      await page.waitForFunction(() => window.__edu?.scene === 'hutan', null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 30000 });
       await page.waitForTimeout(4500); // biarkan notifikasi sambutan hilang
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/r-${vp.name}-hutan.png` });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/r-${vp.name}-kota.png` });
 
       await check('HUD tidak tumpang tindih & tidak keluar layar', async () => {
         const boxes = await page.evaluate(hudBoxes);

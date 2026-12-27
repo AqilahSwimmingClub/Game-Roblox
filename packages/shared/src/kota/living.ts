@@ -12,6 +12,7 @@
  * Semua koordinat dalam meter. Heading: 0 = menghadap +Z, π/2 = menghadap +X (sama dengan bus kota).
  */
 import { Rng } from '../rng.js';
+import type { WorldId } from '../worlds.js';
 import type { WorldBuilder, Facing } from './builder.js';
 import { items as stock, type ShopItem } from './shop.js';
 
@@ -119,7 +120,9 @@ export interface Rift {
   y: number;
   z: number;
   ry: number; // arah keluar (heading)
-  to: string; // id rift tujuan
+  to: string; // id rift tujuan (dunia yang sama)
+  /** Lubang dimensi antardunia: berjalan masuk = langsung pindah ke dunia ini. */
+  world?: WorldId;
   secret?: boolean;
 }
 
@@ -493,8 +496,6 @@ export function addLivingCity(b: WorldBuilder, H: number, ring: number, extraSpa
     rifts.push({ id, nama, x: p.x, y, z: p.z, ry, to, secret });
   };
   rift('R_ALUN', 'Alun-alun', { x: 26, z: -26 }, 0, 'R_BANDARA');
-  // Gerbang Antardunia: Hutan/Laut/Angkasa belum tersedia → tidak memindahkan pemain (jujur "segera hadir").
-  rift('R_DUNIA', 'Gerbang Antardunia', { x: -26, z: -30 }, 0, '');
   rift('R_BANDARA', 'Bandara EDUVERSE', { x: 740, z: 75 }, -Math.PI / 2, 'R_ALUN');
   rift('R_SEKOLAH', 'Distrik Sekolah', { x: 100, z: -60 }, 0, 'R_PERPUS');
   rift('R_PERPUS', 'Perpustakaan Raksasa', { x: 180, z: -300 }, 0, 'R_SEKOLAH');
@@ -573,9 +574,13 @@ export function addLivingCity(b: WorldBuilder, H: number, ring: number, extraSpa
     const p = findFree(380 + rng.float(-150, 150), -100 + rng.float(-250, 250), 1, 30);
     parkSpots.push({ x: p.x, z: p.z, activity: acts[i % acts.length]! });
   }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    parkSpots.push({ x: Math.cos(a) * 26, z: Math.sin(a) * 26, activity: i % 2 ? 'ngobrol' : 'main' });
+
+  // Lubang dimensi antardunia: berjajar di alun-alun, langsung terlihat begitu siswa masuk
+  for (const [w, x, z] of PORTAL_DUNIA.kota) {
+    const p = findFree(x, z, 2.6, 24);
+    b.box(p.x, 0.05, p.z, 6, 0.1, 6, 0x312e81, 'decor');
+    b.occupy(p.x, p.z, 3, 3, 0.5);
+    rifts.push({ id: portalId('kota', w), nama: NAMA_DUNIA[w], x: p.x, y: 0, z: p.z, ry: 0, to: '', world: w });
   }
 
   return {
@@ -594,6 +599,18 @@ export function addLivingCity(b: WorldBuilder, H: number, ring: number, extraSpa
     gates,
   };
 }
+
+/** Nama tujuan pada lubang dimensi antardunia. */
+const NAMA_DUNIA: Record<WorldId, string> = { kota: 'Dunia Kota', hutan: 'Dunia Hutan', laut: 'Dunia Laut', angkasa: 'Luar Angkasa' };
+/** Letak lubang dimensi antardunia di tiap dunia: [tujuan, x, z]. Semuanya di depan tempat siswa muncul. */
+export const PORTAL_DUNIA: Record<WorldId, [WorldId, number, number][]> = {
+  kota: [['hutan', -28, 4], ['laut', -15, 2], ['angkasa', 16, 2]],
+  hutan: [['kota', -4, -227], ['laut', 8, -226], ['angkasa', 20, -228]],
+  laut: [['kota', -12, -23], ['hutan', 12, -23], ['angkasa', -24, -20]],
+  angkasa: [['kota', -26, -199], ['hutan', 8, -200], ['laut', 21, -200]],
+};
+export const portalId = (dari: WorldId, ke: WorldId) => `PD_${dari.toUpperCase()}_${ke.toUpperCase()}`;
+export const namaPortal = (w: WorldId) => NAMA_DUNIA[w];
 
 /** Titik keluar dari sebuah lubang dimensi (8 m di depan portal tujuan, agar kamera tidak berada di dalam pusaran). */
 export const RIFT_EXIT_DIST = 8;
