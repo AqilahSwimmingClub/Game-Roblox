@@ -133,6 +133,12 @@ jobs:
         run: node tests/e2e/misi.mjs
         env:
           SHOTS: e2e-shots
+      - name: Kode pribadi siswa (satu kode untuk semua sesi, ganti perangkat, keamanan)
+        run: node tests/integration/kode-siswa.mjs
+      - name: Kode pribadi siswa lewat UI (daftar kelas → kartu → siswa masuk)
+        run: node tests/e2e/kode-siswa.mjs
+        env:
+          SHOTS: e2e-shots
       - run: node tests/security/abuse.mjs
       - run: node tests/load/bots.mjs --players 50,100 --duration 20
         env:

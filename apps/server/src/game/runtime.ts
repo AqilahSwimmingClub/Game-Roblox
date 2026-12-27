@@ -390,6 +390,12 @@ export class SessionRuntime {
     return null;
   }
 
+  knowsToken(token: string | undefined) {
+    if (!token) return false;
+    const h = hashToken(token);
+    return [...this.students.values()].some((x) => x.claimHash === h && !x.kicked);
+  }
+
   private bind(p: Player, s: Student) {
     // Satu identitas hanya boleh aktif di satu perangkat: putuskan sambungan lama
     if (s.socketId && s.socketId !== p.socket.id) {
@@ -446,6 +452,36 @@ export class SessionRuntime {
     this.play.to(this.room).emit(EV.roster, this.rosterList());
     this.pushTeacher();
     return { ok: true, token, student: s };
+  }
+
+  /** Masuk dengan kode pribadi: identitas sudah pasti, jadi perangkat terbaru yang memakai kodenya selalu menggantikan yang lama. */
+  async claimByCode(socket: Socket, absen: number, nama: string): Promise<{ ok: true; token: string; student: Student; baru: boolean } | { ok: false; error: string }> {
+    const p = this.players.get(socket.id);
+    if (!p) return { ok: false, error: 'Sambungan tidak dikenal.' };
+    let s = this.students.get(absen);
+    if (s?.kicked) return { ok: false, error: 'Kamu dikeluarkan dari permainan ini. Tanyakan kepada gurumu.' };
+    const token = crypto.randomBytes(24).toString('base64url');
+    const h = hashToken(token);
+    // siswa yang baru ditambahkan setelah sesi dibuat ikut dimasukkan
+    const r = await query<RosterRow>(
+      `INSERT INTO session_roster (session_id, absen, nickname, preset, approved, claim_hash, claimed_at) VALUES ($1,$2,$3,true,true,$4,now())
+       ON CONFLICT (session_id, absen) DO UPDATE SET nickname = EXCLUDED.nickname, approved = true, claim_hash = EXCLUDED.claim_hash, claimed_at = now() RETURNING *`,
+      [this.id, absen, nama, h],
+    );
+    s = this.students.get(absen) ?? s;
+    if (!s) {
+      s = this.studentFromRow(r.rows[0]!);
+      this.students.set(absen, s);
+    }
+    s.nama = nama;
+    s.claimHash = h;
+    s.approved = true;
+    if (this.players.get(socket.id) !== p) return { ok: false, error: 'Sambungan terputus. Coba lagi.' };
+    this.bind(p, s);
+    this.play.to(this.room).emit(EV.roster, this.rosterList());
+    this.pushTeacher();
+    // baru = belum pernah memilih karakter di sesi ini
+    return { ok: true, token, student: s, baru: !r.rows[0]!.avatar };
   }
 
   async setAvatar(socket: Socket, raw: unknown) {

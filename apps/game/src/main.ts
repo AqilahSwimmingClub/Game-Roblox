@@ -16,7 +16,7 @@ import { RemotePlayers } from './world/remotePlayers.js';
 import { Effects } from './world/effects.js';
 import { NetClient, type Me } from './net/client.js';
 import { h, ui, notify } from './ui/dom.js';
-import { splash, welcome, masukSesi, pilihIdentitas, menungguGuru } from './ui/intro.js';
+import { splash, welcome, masukSesi, pastikanAku, pilihIdentitas, menungguGuru } from './ui/intro.js';
 import { pilihAvatar } from './ui/avatarScreen.js';
 import { Hud, WaitingRoom } from './ui/hud.js';
 import { journal, showDiscovery, showJournal } from './world/discoveries.js';
@@ -814,9 +814,11 @@ async function boot() {
 
   // Masuk sesi
   let joined: Awaited<ReturnType<NetClient['join']>> | null = null;
+  let typed = '';
   await masukSesi(params.get('kode') ?? '', async (code) => {
     const r = await net.join(code);
     if (!r.ok) return r.error;
+    typed = code;
     joined = r;
     return null;
   });
@@ -824,10 +826,15 @@ async function boot() {
   session = j.state;
   roster = j.roster;
   me = j.me;
-  history.replaceState(null, '', `?kode=${net.code}`);
+  // kode pribadi tetap di alamat: memuat ulang / membuka lagi besok langsung ke permainan kelas yang sedang dibuka
+  history.replaceState(null, '', `?kode=${j.code ? typed : net.code}`);
 
   // Identitas (sekali per sesi; perangkat yang sama otomatis dikenali lewat token)
   let isNew = false;
+  if (j.baru && me) {
+    isNew = true;
+    await pastikanAku(me);
+  }
   if (!me) {
     isNew = true;
     await pilihIdentitas(roster, j.preset, async (absen, nama) => {

@@ -1,6 +1,7 @@
 /** Buat sesi: kelas, mapel/paket soal, dunia aktif, durasi, poin, aturan, daftar siswa (opsional). */
 import { plainText, DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_SOURCE_LABEL, type SessionSettings, type QuestionRecord } from '@eduverse/shared';
 import { h, api, btn, modal, toast } from '../lib.js';
+import { kelasKey, listSiswa, type Siswa } from './siswa.js';
 import { listPaket, paketIds, paketName, typeSummary, type PaketKey } from './questions.js';
 
 export function sessionFormView(): HTMLElement {
@@ -165,6 +166,34 @@ export function sessionFormView(): HTMLElement {
     );
   }
   const roster = h('textarea', { class: 'in', placeholder: '1 Adit\n2 Bima\n3 Citra\n… (satu siswa per baris: nomor absen lalu nama panggilan)' }) as HTMLTextAreaElement;
+  // Kelas yang siswanya sudah punya kode pribadi: tidak perlu menulis daftar siswa lagi
+  let semuaSiswa: Siswa[] = [];
+  const kelasList = h('datalist', { id: 'daftar-kelas' });
+  cls.setAttribute('list', 'daftar-kelas');
+  const pakaiKode = check('Siswa masuk dengan kode pribadi di kartunya', true);
+  const kodeInfo = h('p', { class: 'muted', style: 'margin:0' });
+  const kodeWrap = h('div', { class: 'col', style: 'display:none', 'data-field': 'kodePribadi' }, pakaiKode.el, kodeInfo);
+  const rosterWrap = h('div', { class: 'col' }, h('label', { class: 'f' }, 'Daftar siswa (opsional)', roster), h('p', { class: 'muted', style: 'margin:0' }, 'Bila diisi, siswa cukup memilih namanya. Bila kosong, siswa mengetik nomor absen dan nama panggilan sendiri. Ingin setiap siswa punya satu kode tetap? ', h('a', { href: '#/siswa' }, 'Buat kode siswa'), '.'));
+  const siswaKelas = () => semuaSiswa.filter((x) => x.classKey === kelasKey(cls.value));
+  const aturKelas = () => {
+    const n = siswaKelas().length;
+    const kode = n > 0 && pakaiKode.i.checked;
+    kodeWrap.style.display = n ? '' : 'none';
+    kodeInfo.textContent = kode ? `${n} siswa kelas ini langsung masuk dengan kodenya masing-masing, tanpa memilih nama dan tanpa persetujuan.` : 'Siswa memakai kode kelas, lalu mengisi nomor absen dan nama.';
+    rosterWrap.style.display = kode ? 'none' : '';
+    approval.el.style.display = kode ? 'none' : '';
+  };
+  cls.addEventListener('input', aturKelas);
+  pakaiKode.i.addEventListener('change', aturKelas);
+  void listSiswa()
+    .then((all) => {
+      semuaSiswa = all;
+      const nama = [...new Set(all.map((x) => x.className))];
+      kelasList.replaceChildren(...nama.map((v) => h('option', { value: v })));
+      if (!cls.value && nama.length === 1) cls.value = nama[0]!;
+      aturKelas();
+    })
+    .catch(() => undefined);
   const aturMode = () => {
     const misi = mode.value === 'misi';
     count.parentElement!.style.display = mode.value === 'jumlah' ? '' : 'none';
@@ -178,7 +207,8 @@ export function sessionFormView(): HTMLElement {
 
   const submit = btn('Buat Sesi & Kode Kelas', 'utama besar', async () => {
     err.textContent = '';
-    const rosterRows = roster.value
+    const kodePribadi = pakaiKode.i.checked && siswaKelas().length > 0;
+    const rosterRows = (kodePribadi ? '' : roster.value)
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
@@ -211,7 +241,7 @@ export function sessionFormView(): HTMLElement {
     if (!settings.worlds!.length) return void (err.textContent = 'Aktifkan minimal satu dunia.');
     try {
       if (poolTotal === 0) return void (err.textContent = 'Bank soal untuk pilihan ini kosong. Tambahkan soal Anda dulu.');
-      const r = await api<{ id: string }>('/sessions', { method: 'POST', json: { title: title.value.trim(), className: cls.value.trim(), settings, questionIds: pickedIds(), roster: rosterRows.length ? rosterRows : undefined } });
+      const r = await api<{ id: string }>('/sessions', { method: 'POST', json: { title: title.value.trim(), className: cls.value.trim(), settings, questionIds: pickedIds(), roster: rosterRows.length ? rosterRows : undefined, kodePribadi } });
       location.hash = `#/sesi/${r.id}`;
     } catch (e) {
       err.textContent = (e as Error).message;
@@ -244,7 +274,7 @@ export function sessionFormView(): HTMLElement {
     h(
       'div',
       { class: 'grid g2' },
-      sec('Identitas sesi', h('label', { class: 'f' }, 'Judul sesi', title), h('label', { class: 'f' }, 'Kelas', cls), h('label', { class: 'f' }, 'Daftar siswa (opsional)', roster), h('p', { class: 'muted', style: 'margin:0' }, 'Bila diisi, siswa cukup memilih namanya. Bila kosong, siswa mengetik nomor absen dan nama panggilan sendiri.')),
+      sec('Identitas sesi', h('label', { class: 'f' }, 'Judul sesi', title), h('label', { class: 'f' }, 'Kelas', cls), kelasList, kodeWrap, rosterWrap),
       sec(
         'Sumber & pilihan soal',
         h('label', { class: 'f' }, 'Sumber soal', sourceSel),

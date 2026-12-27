@@ -115,7 +115,7 @@ export function welcome(): Promise<void> {
 /** Masuk Sesi: 6 kotak kode kelas. `submit` memanggil server dan mengembalikan pesan galat bila gagal. */
 export function masukSesi(prefill: string, submit: (code: string) => Promise<string | null>): Promise<void> {
   return new Promise((resolve) => {
-    const input = h('input', { inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', maxlength: 8, 'aria-label': 'Kode kelas' }) as HTMLInputElement;
+    const input = h('input', { inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', maxlength: 8, 'aria-label': 'Kode masuk' }) as HTMLInputElement;
     const boxes = h('div', { class: 'code-boxes' }, ...Array.from({ length: 6 }, () => h('span')), input);
     const err = h('div', { class: 'error center', role: 'alert' });
     const go = btn('MASUK', 'hijau besar', () => void doSubmit(), { disabled: true });
@@ -162,13 +162,38 @@ export function masukSesi(prefill: string, submit: (code: string) => Promise<str
           'div',
           { class: 'row', style: 'gap:18px;align-items:center;flex-wrap:wrap;justify-content:center' },
           h('div', { class: 'col desk-only', style: 'align-items:center' }, edo(96), h('div', { class: 'bubble' }, 'Minta kode dari gurumu, ya!')),
-          h('div', { class: 'panel card col pop', style: 'align-items:stretch' }, h('h2', { class: 'center', style: 'font-size:32px' }, 'Masuk ke Kelas'), h('p', { class: 'muted center', style: 'margin:0;font-weight:800' }, 'Ketik kode kelas dari gurumu'), boxes, err, go, btn('COBA DEMO KOTA 3D · TANPA KODE', 'biru', () => { window.location.href = '/demo.html'; }, { style: 'font-size:15px;margin-top:8px' }), h('p', { class: 'muted center', style: 'font-size:12px;margin:0' }, 'Mode demo mandiri: tanpa multiplayer dan nilai resmi.')),
+          h('div', { class: 'panel card col pop', style: 'align-items:stretch' }, h('h2', { class: 'center', style: 'font-size:32px' }, 'Masuk ke Kelas'), h('p', { class: 'muted center', style: 'margin:0;font-weight:800' }, 'Ketik kode di kartumu atau kode dari gurumu'), boxes, err, go, btn('COBA DEMO KOTA 3D · TANPA KODE', 'biru', () => { window.location.href = '/demo.html'; }, { style: 'font-size:15px;margin-top:8px' }), h('p', { class: 'muted center', style: 'font-size:12px;margin:0' }, 'Mode demo mandiri: tanpa multiplayer dan nilai resmi.')),
         ),
       ),
     );
     render();
     if (prefill.length >= 6) void doSubmit();
     else setTimeout(() => input.focus(), 50);
+  });
+}
+
+/** Setelah kode pribadi diterima: pastikan bukan kartu milik teman (atau sisa siswa sebelumnya di tablet yang sama). */
+export function pastikanAku(me: { absen: number; nama: string }): Promise<void> {
+  return new Promise((resolve) => {
+    const scr = ui.show(
+      h(
+        'div',
+        { class: 'screen langit' },
+        h(
+          'div',
+          { class: 'panel card col pop', style: 'align-items:stretch;width:min(440px,100%)' },
+          h('h2', { class: 'center', style: 'font-size:32px' }, `Halo, ${me.nama}!`),
+          h('p', { class: 'muted center', style: 'margin:0;font-weight:800' }, `Nomor absen ${me.absen}`),
+          btn('YA, INI AKU', 'hijau besar', () => {
+            scr.remove();
+            resolve();
+          }),
+          btn('BUKAN AKU', 'putih', () => {
+            window.location.href = '/';
+          }),
+        ),
+      ),
+    );
   });
 }
 

@@ -6,6 +6,7 @@ import { homeView } from './views/home.js';
 import { sessionFormView } from './views/sessionForm.js';
 import { liveView } from './views/live.js';
 import { papanView } from './views/papan.js';
+import { siswaView } from './views/siswa.js';
 import { questionsView, paketView, paketFromHash } from './views/questions.js';
 
 const app = document.getElementById('app')!;
@@ -15,6 +16,7 @@ const MENU = [
   ['#/', 'Beranda', 'home'],
   ['#/sesi/baru', 'Buat Sesi', 'baru'],
   ['#/soal', 'Bank Soal', 'soal'],
+  ['#/siswa', 'Siswa', 'siswa'],
 ] as const;
 const bar = h('header', { class: 'atas' });
 const marker = h('span', { class: 'penanda' });
@@ -92,6 +94,9 @@ async function route() {
     active = 'soal';
     const p = paketFromHash(hash);
     view = p ? paketView(p) : questionsView();
+  } else if (hash === '#/siswa') {
+    active = 'siswa';
+    view = siswaView();
   } else view = homeView();
   show(active, h('main', null, h('p', { class: 'muted' }, 'Memuat…')));
   try {

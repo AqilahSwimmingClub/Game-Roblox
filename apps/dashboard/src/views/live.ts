@@ -57,6 +57,7 @@ interface SessionDetail {
   code: string;
   title: string;
   className: string;
+  settings: { kodeKelas?: string | null };
   link: string;
   live: LiveData;
 }
@@ -82,7 +83,9 @@ export async function liveView(id: string): Promise<HTMLElement> {
   // Tautan siswa harus menuju host game yang sedang diuji, bukan PUBLIC_URL backend
   // yang bisa tertinggal di domain produksi lama.
   const studentUrl = new URL('/', window.location.origin);
-  studentUrl.searchParams.set('kode', d.code);
+  // Kelas dengan kode pribadi: cukup alamat game, siswa mengetik kode di kartunya
+  const kodePribadi = !!d.settings.kodeKelas;
+  if (!kodePribadi) studentUrl.searchParams.set('kode', d.code);
   // Pertahankan tautan berbagi Vercel pada preview terlindungi jika tersedia.
   const share = new URLSearchParams(window.location.search).get('_vercel_share');
   if (share) studentUrl.searchParams.set('_vercel_share', share);
@@ -479,7 +482,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
   const showQr = () => {
     const big = h('canvas') as HTMLCanvasElement;
     void QRCode.toCanvas(big, studentLink, { width: 480, margin: 2 });
-    const m = modal(h('div', { class: 'card col', style: 'align-items:center;text-align:center' }, h('h2', null, `Kode kelas: ${d.code}`), big, h('div', { style: 'font-weight:800;word-break:break-all' }, studentLink), btn('Tutup', 'putih', () => m.close())));
+    const m = modal(h('div', { class: 'card col', style: 'align-items:center;text-align:center' }, h('h2', null, kodePribadi ? 'Buka lalu ketik kode di kartumu' : `Kode kelas: ${d.code}`), big, h('div', { style: 'font-weight:800;word-break:break-all' }, studentLink), btn('Tutup', 'putih', () => m.close())));
   };
 
   const worlds = live.state.worlds.map((w) => WORLDS.find((x) => x.id === w)?.nama ?? w).join(', ');
@@ -513,7 +516,9 @@ export async function liveView(id: string): Promise<HTMLElement> {
         { class: 'col grow', style: 'min-width:260px' },
         h('div', { class: 'row' }, h('h1', { class: 'grow' }, d.title), statusEl, connEl),
         h('div', { class: 'muted', style: 'font-weight:800' }, `Kelas ${d.className} · ${worlds}`),
-        h('div', { class: 'row', style: 'align-items:flex-end;gap:24px' }, h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'KODE KELAS'), h('div', { class: 'kode' }, d.code)), h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'SISA WAKTU'), timerEl)),
+        h('div', { class: 'row', style: 'align-items:flex-end;gap:24px' }, kodePribadi
+          ? h('div', { 'data-kode-pribadi': '' }, h('div', { class: 'muted', style: 'font-weight:800' }, 'CARA MASUK'), h('div', { style: 'font:700 1.4rem var(--judul)' }, 'Kode pribadi di kartu siswa'), h('a', { href: '#/siswa' }, 'Lihat kode siswa'))
+          : h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'KODE KELAS'), h('div', { class: 'kode' }, d.code)), h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'SISA WAKTU'), timerEl)),
         h(
           'div',
           { class: 'row' },

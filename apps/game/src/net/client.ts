@@ -29,6 +29,11 @@ export interface JoinOk {
   me: Me | null;
   /** Acara podium yang sedang/telah berlangsung (server baru) — dilanjutkan, tidak diulang. */
   podium?: PodiumShowMsg | null;
+  /** Hanya bila masuk dengan kode pribadi: kode sesi & token identitas untuk sambung ulang. */
+  code?: string;
+  token?: string;
+  /** Pertama kali masuk sesi ini (belum memilih karakter). */
+  baru?: boolean;
 }
 export type Fail = { ok: false; error: string };
 
@@ -134,7 +139,8 @@ export class NetClient {
     const c = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const r = await this.call<JoinOk>(EV.join, { code: c, claimToken: this.claimToken(c) });
     if (r.ok) {
-      this.code = c;
+      this.code = r.code ?? c;
+      if (r.token) this.saveClaim(r.token);
       this.clock.addOneWay(r.state.serverNow, Date.now());
     }
     return r;
@@ -142,14 +148,16 @@ export class NetClient {
 
   async claim(absen: number, nama?: string): Promise<{ ok: true; token: string; me: Me } | Fail> {
     const r = await this.call<{ ok: true; token: string; me: Me }>(EV.claimIdentity, { absen, nama });
-    if (r.ok) {
-      try {
-        localStorage.setItem(tokenKey(this.code), r.token);
-      } catch {
-        /* mode privat: identitas tetap berlaku selama halaman terbuka */
-      }
-    }
+    if (r.ok) this.saveClaim(r.token);
     return r;
+  }
+
+  private saveClaim(token: string) {
+    try {
+      localStorage.setItem(tokenKey(this.code), token);
+    } catch {
+      /* mode privat: identitas tetap berlaku selama halaman terbuka */
+    }
   }
 
   setAvatar(cfg: AvatarConfig) {

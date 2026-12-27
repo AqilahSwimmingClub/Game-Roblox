@@ -1,4 +1,5 @@
 /** Handler Socket.IO: namespace /play (siswa) dan /teacher (dashboard guru, wajib login). */
+import { sessionFor, studentByCode } from '../classStudents.js';
 import type { Server, Socket } from 'socket.io';
 import { EV, isWorldId, type SceneId } from '@eduverse/shared';
 import { COOKIE, parseCookie, verifyTeacherToken } from '../auth.js';
@@ -59,12 +60,35 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
         const m = (raw ?? {}) as { code?: unknown; claimToken?: unknown };
         if (typeof m.code !== 'string' || !/^[A-Za-z0-9]{4,8}$/.test(m.code.trim())) return done({ ok: false, error: 'Kode kelas tidak valid.' });
         if (rt) rt.detach(socket);
-        const found = await registry.byCode(m.code.trim());
-        if (!found) return done({ ok: false, error: 'Kode kelas tidak ditemukan. Periksa lagi kodenya.' });
+        const claimToken = typeof m.claimToken === 'string' ? m.claimToken.slice(0, 64) : undefined;
+        let found = await registry.byCode(m.code.trim());
+        const pemilik = found ? null : await studentByCode(m.code.trim().toUpperCase());
+        if (pemilik) {
+          const id = await sessionFor(pemilik);
+          found = id ? await registry.load(id) : null;
+          if (!found) return done({ ok: false, error: `Halo ${pemilik.nama}! Gurumu belum membuka permainan. Tunggu sebentar, lalu tekan MASUK lagi.` });
+        }
+        if (!found) return done({ ok: false, error: 'Kode tidak ditemukan. Periksa lagi kodenya.' });
+        // Kelas dengan kode pribadi: kode sesi hanya untuk sambung ulang perangkat yang sudah masuk
+        if (!pemilik && found.settings.kodeKelas && !found.knowsToken(claimToken)) return done({ ok: false, error: 'Kelas ini memakai kode pribadi. Ketik kode yang ada di kartumu.' });
         rt = found;
-        const s = rt.attach(socket, typeof m.claimToken === 'string' ? m.claimToken.slice(0, 64) : undefined);
+        let s = rt.attach(socket, pemilik ? undefined : claimToken);
+        let token: string | undefined;
+        let baru = false;
+        if (pemilik) {
+          const c = await rt.claimByCode(socket, pemilik.absen, pemilik.nama);
+          if (!c.ok) {
+            rt.detach(socket);
+            rt = null;
+            return done(c);
+          }
+          s = c.student;
+          token = c.token;
+          baru = c.baru;
+        }
         done({
           ok: true,
+          ...(token ? { code: rt.code, token, baru } : {}),
           state: rt.publicState(),
           roster: rt.rosterList(),
           preset: [...rt.students.values()].some((x) => x.preset),

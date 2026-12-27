@@ -17,13 +17,8 @@ import { templateDocx } from './wordTemplate.js';
 import { resultsCsv, resultsXlsx, resultsPdf, sessionResults } from './exporter.js';
 import { SAMPLE_QUESTIONS } from './data/sampleQuestions.js';
 import type { RuntimeRegistry } from './game/runtime.js';
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export function newCode(len = 6) {
-  let s = '';
-  for (let i = 0; i < len; i++) s += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
-  return s;
-}
+import { newCode } from './codes.js';
+import * as siswa from './classStudents.js';
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch(next);
@@ -222,6 +217,8 @@ export function apiRouter(registry: RuntimeRegistry) {
           settings: settingsSchema.default({}),
           questionIds: z.array(z.string().uuid()).max(5000).optional(),
           roster: z.array(z.object({ absen: z.number().int().min(1).max(99), nama: z.string().min(1).max(20) })).max(99).optional(),
+          /** false → sesi ini memakai kode kelas walau kelasnya punya kode pribadi. */
+          kodePribadi: z.boolean().default(true),
         })
         .safeParse(req.body);
       if (!b.success) return res.status(400).json({ error: 'Data sesi tidak valid.', detail: b.error.issues.slice(0, 5) });
@@ -244,10 +241,14 @@ export function apiRouter(registry: RuntimeRegistry) {
         questionIds = (await repo.missionQuestions(t.sub, pool, settings.worlds)).map((q) => q.id);
         if (!questionIds.length) return res.status(400).json({ error: 'Tidak ada soal untuk dunia yang dipilih. Ubah pilihan dunia atau soalnya.' });
       }
+      // Kelas yang siswanya sudah punya kode pribadi: daftar siswanya dipakai langsung
+      const kelas = b.data.kodePribadi && !b.data.roster?.length ? await siswa.listStudents(t.sub, siswa.classKey(b.data.className)) : [];
+      settings.kodeKelas = kelas[0]?.classKey ?? null;
       let id: string | null = null;
       let code = '';
       for (let i = 0; i < 8 && !id; i++) {
         code = newCode();
+        if (await siswa.studentByCode(code)) continue;
         const ins = await query<{ id: string }>(
           'INSERT INTO sessions (teacher_id, code, title, class_name, settings, question_ids) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (code) DO NOTHING RETURNING id',
           [t.sub, code, b.data.title, b.data.className, JSON.stringify(settings), questionIds],
@@ -256,7 +257,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       }
       if (!id) return res.status(500).json({ error: 'Gagal membuat kode kelas unik.' });
       const seen = new Set<number>();
-      for (const s of b.data.roster ?? []) {
+      for (const s of kelas.length ? kelas : (b.data.roster ?? [])) {
         if (seen.has(s.absen)) continue;
         seen.add(s.absen);
         await query('INSERT INTO session_roster (session_id, absen, nickname, preset, approved) VALUES ($1,$2,$3,true,true)', [id, s.absen, s.nama.trim()]);
@@ -264,6 +265,34 @@ export function apiRouter(registry: RuntimeRegistry) {
       res.json({ id, code, link: `${config.publicUrl}/?kode=${code}`, questionCount: settings.questionMode === 'misi' ? questionIds!.length : count });
     }),
   );
+
+  // ───────── Siswa & kode pribadi ─────────
+  r.get('/siswa', wrap(async (_req, res) => {
+    const list = await siswa.listStudents(teacherOf(res).sub);
+    res.json({ items: list.map(({ id, className, classKey, absen, nama, code }) => ({ id, className, classKey, absen, nama, code })) });
+  }));
+  r.post('/siswa', wrap(async (req, res) => {
+    const b = z.object({ className: z.string().trim().min(1).max(40), siswa: z.array(z.object({ absen: z.number().int().min(1).max(99), nama: z.string().max(80) })).min(1).max(99) }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Isi nama kelas dan minimal satu siswa (nomor absen 1–99 dan nama).' });
+    const list = b.data.siswa.map((s) => ({ absen: s.absen, nama: siswa.cleanName(s.nama) }));
+    const pendek = list.find((s) => s.nama.length < 2);
+    if (pendek) return res.status(400).json({ error: `Nama absen ${pendek.absen} minimal 2 huruf.` });
+    const dobel = list.find((s, i) => list.findIndex((x) => x.absen === s.absen) !== i);
+    if (dobel) return res.status(400).json({ error: `Nomor absen ${dobel.absen} tertulis dua kali.` });
+    await siswa.saveStudents(teacherOf(res).sub, b.data.className, list);
+    res.json({ ok: true, saved: list.length });
+  }));
+  r.post('/siswa/hapus', wrap(async (req, res) => {
+    const b = z.object({ ids: z.array(z.string().uuid()).min(1).max(99) }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Pilih siswa yang akan dihapus.' });
+    res.json({ deleted: await siswa.deleteStudents(teacherOf(res).sub, b.data.ids) });
+  }));
+  r.post('/siswa/:id/kode', wrap(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    const code = id.success ? await siswa.renewCode(teacherOf(res).sub, id.data) : null;
+    if (!code) return res.status(404).json({ error: 'Siswa tidak ditemukan.' });
+    res.json({ code });
+  }));
 
   async function ownedRuntime(req: Request, res: Response) {
     const id = String(req.params.id);

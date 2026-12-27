@@ -13,9 +13,20 @@
 3. Pilih mapel dan kelas, pilih berkasnya, tekan **Periksa soal**. Baris yang bermasalah ditandai beserta alasannya. Lalu tekan **Simpan**.
    Cara lain: salin sel dari Excel/Google Sheets **beserta baris judulnya**, tempel di tab **Tempel teks**.
 4. Pada paket soal itu tekan **Mainkan**. Pastikan tertulis misalnya "15 soal = 15 titik misi", lalu **Buat Sesi & Kode Kelas**.
-5. Siswa membuka tautan/kode, mengisi nomor absen dan nama. Tekan **Mulai Permainan**.
+5. Siswa membuka halaman game dan mengetik kode pribadinya (lihat di bawah). Tanpa kode pribadi: kode kelas, nomor absen, lalu nama. Tekan **Mulai Permainan**.
 6. Tekan **Papan Peringkat** di halaman sesi untuk layar tablet/proyektor. **Akhiri & lihat juara** menampilkan podium Juara 1, 2, 3.
 7. **Ekspor CSV (Google Sheets)**: di Google Sheets pilih *File → Impor → Upload*.
+
+## Satu kode untuk setiap siswa
+
+1. Menu **Siswa** → **Tambah kelas** → tempel daftar (nomor absen lalu nama, boleh langsung dari Excel) → **Simpan & buat kode**.
+2. **Cetak kartu** → cetak atau simpan PDF, lalu bagikan.
+3. Saat membuat sesi, isi nama kelas yang sama ("5B" = "Kelas 5 b"). Siswa cukup mengetik kodenya atau memindai QR di kartunya.
+
+- Kode tetap sama di semua sesi dan otomatis menuju permainan kelasnya yang sedang dibuka. Tidak perlu memilih nama atau persetujuan guru.
+- Memakai kode di HP lain memindahkan siswa ke HP itu; nilainya ikut. Kartu hilang → **Ganti kode**, kartu lama langsung tidak berlaku.
+- Pada sesi seperti ini kode kelas tidak bisa dipakai masuk, supaya tidak ada yang memakai nama teman. Untuk sesi biasa, hilangkan centang "Siswa masuk dengan kode pribadi" di formulir sesi.
+- Data: tabel `class_students` (migrasi `010_kode_siswa.sql`), terpisah per guru.
 
 ## Aturan
 
@@ -49,3 +60,4 @@ berjalan sendiri saat server dimulai).
 - `apps/game/src/engine/reach.test.ts`: setiap titik misi bisa dicapai dengan berjalan kaki (tidak terkubur/terkunci).
 - `node tests/integration/misi.mjs`: 33 siswa bot, 15 soal, sampai ekspor. `RESTART_CMD` opsional menguji pemulihan server.
 - `node tests/e2e/misi.mjs`: unggah CSV → HP siswa menuntaskan misi → papan peringkat → podium, lewat browser.
+- `node tests/integration/kode-siswa.mjs` dan `node tests/e2e/kode-siswa.mjs`: kode pribadi siswa.
