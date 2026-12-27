@@ -48,7 +48,7 @@ export function detectLevel(): QualityLevel {
 }
 
 export function profileFor(level: QualityLevel): QualityProfile {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2); // layar sangat rapat tidak perlu lebih dari 2×
   switch (level) {
     case 'rendah':
       return { level, pixelRatio: Math.min(dpr, 1), shadows: false, viewDistance: 110, lodDistance: 220, fogFar: 230, maxRemotePlayers: 12, particles: 0.35, antialias: false };

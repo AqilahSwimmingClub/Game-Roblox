@@ -47,7 +47,7 @@ const check = async (name, fn) => {
 
 /** Kotak elemen HUD/kontrol yang terlihat (untuk uji tumpang tindih). */
 const hudBoxes = () =>
-  [...document.querySelectorAll('.hud-top .profil, .hud-top .timer, .hud-top .hud-ikon, .hud-top .minimap, .hud-chips > *:not(.hud-wallet), .hud-wallet .mv-wallet, .hud-br .btn, .hud-br .action-btn, .oksigen')]
+  [...document.querySelectorAll('.hud-top .profil, .hud-top .timer, .hud-top .hud-ikon, .hud .minimap, .hud .progress, .hud-chips > *:not(.hud-wallet), .hud-wallet .mv-wallet, .hud-br .btn, .hud-br .action-btn, .oksigen')]
     .filter((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);

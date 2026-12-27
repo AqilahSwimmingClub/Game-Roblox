@@ -212,8 +212,19 @@ export class WorldBuilder {
     const bands = Math.min(4, Math.max(1, Math.floor(h / 4)));
     for (let i = 1; i <= bands; i++) {
       const y = (i * h) / (bands + 1);
-      this.box(x, y, z, w + 0.12, 1, d + 0.12, 0x9fd4ff, 'decor');
+      this.box(x, y, z, w + 0.12, 1.3, d + 0.12, 0x9fd4ff, 'decor');
+      this.box(x, y - 0.75, z, w + 0.3, 0.14, d + 0.3, 0xffffff, 'decor'); // ambang jendela
     }
+    // Detail ruko modular (dekorasi, tidak menambah tabrakan): pintu kaca, tenda, papan, mesin AC / tandon di atap
+    for (const s of [-1, 1]) {
+      const f = z + s * (d / 2);
+      this.box(x, 1.15, f + s * 0.04, 1.8, 2.3, 0.12, 0x3d4960, 'decor');
+      this.box(x, 1.15, f + s * 0.08, 1.5, 2.05, 0.12, 0x9fd4ff, 'decor');
+      if (bands * 1 && h / (bands + 1) > 3.2) this.box(x, 2.65, f + s * 0.5, w * 0.72, 0.16, 1.05, roof, 'decor');
+    }
+    for (const s of [-1, 1]) this.box(x + s * (w / 2 + 0.03), h / 2, z, 0.16, h, 0.7, 0xffffff, 'decor');
+    this.box(x - w * 0.24, h + 0.8, z + d * 0.2, 1.7, 0.8, 1.2, 0xdfe5ee, 'decor');
+    this.disc(x + w * 0.24, h + 1.15, z - d * 0.2, 0.75, 1.5, 'y', 0xff8a3d, 'decor');
     this.occupy(x, z, w / 2, d / 2, 1.2);
   }
 

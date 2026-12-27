@@ -5,6 +5,8 @@ export const U = {
   time: { value: 0 },
   /** 0 = siang, 1 = malam. */
   night: { value: 0 },
+  /** Arah lampu utama (dari permukaan ke matahari) — dipakai kilau plastik di dinding, air, dan pohon. */
+  sun: { value: new THREE.Vector3(40, 90, 30).normalize() },
 };
 
 /** Buat angka acak 0..1 yang tetap untuk sebuah koordinat (hasil sama di semua perangkat). */

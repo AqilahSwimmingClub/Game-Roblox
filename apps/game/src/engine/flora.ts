@@ -6,16 +6,18 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SceneId, Tree } from '@eduverse/shared';
 import { animate, hash2 } from './shared.js';
+import { CHAMFER, toyBox, toyCyl } from './toy.js';
 
 /** Cat satu bentuk dengan warna polos; bagian bawah sedikit lebih gelap agar bervolume. */
 export function part(g: THREE.BufferGeometry, color: number, m?: { at?: number[]; rot?: number[]; scale?: number[] }, shade = 0.25): THREE.BufferGeometry {
+  const smooth = !!g.userData.halus;
   const n = g.index ? g.toNonIndexed() : g;
   if (n !== g) g.dispose();
   n.deleteAttribute('uv');
   if (m?.scale) n.scale(m.scale[0]!, m.scale[1]!, m.scale[2]!);
   if (m?.rot) n.rotateX(m.rot[0]!).rotateY(m.rot[1]!).rotateZ(m.rot[2]!);
   if (m?.at) n.translate(m.at[0]!, m.at[1]!, m.at[2]!);
-  n.computeVertexNormals();
+  if (!smooth) n.computeVertexNormals();
   n.computeBoundingBox();
   const p = n.getAttribute('position');
   const { min, max } = n.boundingBox!;
@@ -35,12 +37,42 @@ export function join(...g: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return m;
 }
 export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-export const blob = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
+const halus = (g: THREE.BufferGeometry) => ((g.userData.halus = true), g);
+/** Gumpalan halus (normal bola) — tanpa segi tajam. */
+export const blob = (r: number, d = 1) => {
+  const g = new THREE.IcosahedronGeometry(r, d);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) g.getAttribute('normal').setXYZ(i, p.getX(i) / r, p.getY(i) / r, p.getZ(i) / r);
+  return halus(g);
+};
+/** Balok gembul bersudut sangat bulat: tajuk pohon, semak, dan batu bergaya mainan. */
+export const puff = (w: number, h: number, d: number, k = 0.34) => {
+  const min = Math.min(w, h, d);
+  if (min > 1.65 && k < 0.4) return halus(toyBox(w, h, d, min * k));
+  // bagian kecil & daun: 44 segitiga saja, dibulatkan lewat normal halus
+  const g = new THREE.BufferGeometry();
+  const half = [w / 2, h / 2, d / 2];
+  const r = min * k;
+  const pos: number[] = [];
+  const nor: number[] = [];
+  for (let q = 0; q < 8; q++)
+    for (let a = 0; a < 3; a++) {
+      const v = [0, 1, 2].map((i) => (q & (1 << i) ? 1 : -1) * (i === a ? half[i]! : half[i]! - r));
+      const n = [0, 1, 2].map((i) => (q & (1 << i) ? 1 : -1) * (i === a ? 1 : 0.32));
+      const l = Math.hypot(n[0]!, n[1]!, n[2]!);
+      pos.push(...v);
+      nor.push(...n.map((e) => e / l));
+    }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex([...CHAMFER.faces, ...CHAMFER.edges]);
+  return halus(g);
+};
 export const cone = (r: number, h: number, n = 7) => new THREE.ConeGeometry(r, h, n);
-export const cyl = (a: number, b: number, h: number, n = 7) => new THREE.CylinderGeometry(a, b, h, n);
+export const cyl = (a: number, b: number, h: number, n = 9) => halus(toyCyl(b, h, n, Math.min(a, h) * 0.18, a));
 
 const BARK = 0x8a5a38;
-const trunk = (h: number, c = BARK, r = 0.34) => part(cyl(r * 0.7, r * 1.25, h), c, { at: [0, h / 2, 0] }, 0.35);
+const trunk = (h: number, c = BARK, r = 0.34) => part(cyl(r * 0.7, r * 1.25, h, 10), c, { at: [0, h / 2, 0] }, 0.35);
 
 const palm = (() => {
   const g = [part(cyl(0.22, 0.42, 3.4), 0xa97c50, { at: [0.06, 1.7, 0] }), part(cyl(0.17, 0.22, 2.4), 0xb58a5c, { rot: [0, 0, -0.16], at: [0.26, 4.4, 0] })];
@@ -48,38 +80,39 @@ const palm = (() => {
     const a = (i / 7) * Math.PI * 2;
     const x = Math.cos(a);
     const z = Math.sin(a);
-    g.push(part(box(1.7, 0.1, 0.62), i % 2 ? 0x4fae4a : 0x67c356, { rot: [0, 0, 0.2], at: [0.95, 5.75, 0] }).rotateY(-a).translate(0.4, 0, 0));
-    g.push(part(box(1.5, 0.08, 0.46), i % 2 ? 0x429a40 : 0x58b34c, { rot: [0, 0, -0.5], at: [2.35, 5.55, 0] }).rotateY(-a).translate(0.4, 0, 0));
+    g.push(part(puff(1.75, 0.16, 0.66, 0.45), i % 2 ? 0x4fae4a : 0x67c356, { rot: [0, 0, 0.2], at: [0.95, 5.75, 0] }).rotateY(-a).translate(0.4, 0, 0));
+    g.push(part(puff(1.6, 0.13, 0.48, 0.45), i % 2 ? 0x429a40 : 0x58b34c, { rot: [0, 0, -0.5], at: [2.35, 5.55, 0] }).rotateY(-a).translate(0.4, 0, 0));
     if (i % 3 === 0) g.push(part(blob(0.24, 0), 0x7a4a22, { at: [0.4 + x * 0.35, 5.45, z * 0.35] }));
   }
   return join(...g);
 })();
 
 const T = {
-  bulat: join(trunk(2.8), part(blob(1.75), 0x4fb257, { at: [0, 3.7, 0], scale: [1, 0.86, 1] }), part(blob(1.15), 0x6cc765, { at: [0.85, 4.65, 0.35] }), part(blob(1), 0x5dbb5c, { at: [-0.95, 4.35, -0.4] })),
-  sakura: join(trunk(2.6, 0x7a5242), part(blob(1.7), 0xf7a8c8, { at: [0, 3.7, 0], scale: [1.1, 0.78, 1.1] }), part(blob(1.1), 0xffc6dc, { at: [-0.9, 4.5, 0.4] }), part(blob(0.95), 0xf28cb6, { at: [1, 4.4, -0.35] })),
-  tabebuya: join(trunk(2.9, 0x8d6a4a), part(blob(1.6), 0xffd24a, { at: [0, 3.9, 0], scale: [1.05, 0.85, 1.05] }), part(blob(1.05), 0xffe27a, { at: [0.8, 4.8, 0.2] })),
-  cemara: join(trunk(1.8, 0x7a4e2d), part(cone(1.7, 2.4), 0x2f8f56, { at: [0, 2.7, 0] }), part(cone(1.35, 2.1), 0x3aa264, { at: [0, 4, 0] }), part(cone(0.9, 1.8), 0x4ab875, { at: [0, 5.3, 0] })),
+  bulat: join(trunk(2.8), part(puff(3.1, 2.3, 3.1), 0x4fb257, { at: [0, 3.6, 0] }), part(puff(2, 1.7, 2), 0x6cc765, { rot: [0, 0.5, 0], at: [0.75, 4.85, 0.3] }), part(puff(1.6, 1.3, 1.6), 0x5dbb5c, { rot: [0, -0.4, 0.1], at: [-1.15, 4.4, -0.45] }), part(puff(1.3, 1, 1.3), 0x7ad070, { at: [0.2, 3.2, 1.35] })),
+  sakura: join(trunk(2.6, 0x7a5242), part(puff(3.3, 2, 3.3), 0xf7a8c8, { at: [0, 3.6, 0] }), part(puff(1.9, 1.6, 1.9), 0xffc6dc, { rot: [0, 0.5, 0], at: [-0.8, 4.65, 0.35] }), part(puff(1.6, 1.3, 1.6), 0xf28cb6, { rot: [0, 0.3, 0], at: [1.1, 4.4, -0.4] }), part(puff(1.1, 0.9, 1.1), 0xffd9e8, { at: [0.5, 3.1, 1.4] })),
+  tabebuya: join(trunk(2.9, 0x8d6a4a), part(puff(3, 2.1, 3), 0xffd24a, { at: [0, 3.8, 0] }), part(puff(1.9, 1.6, 1.9), 0xffe27a, { rot: [0, 0.6, 0], at: [0.7, 4.95, 0.2] }), part(puff(1.4, 1.1, 1.4), 0xffc02e, { at: [-1.1, 4.3, -0.3] })),
+  cemara: join(trunk(1.8, 0x7a4e2d), ...[0, 1, 2, 3].map((i) => part(halus(toyCyl(1.7 - i * 0.38, 1.35, 12, 0.3, 0.75 - i * 0.2)), [0x2f8f56, 0x3aa264, 0x46b06f, 0x55c07e][i]!, { at: [0, 2.15 + i * 1.02, 0] }))),
   rimba: join(
     trunk(5.2, 0x7b5636, 0.42),
     ...[0, 1, 2].map((i) => part(box(0.16, 1.5, 0.95), 0x6d4a2e, { at: [0, 0.7, 0.55] }).rotateY((i / 3) * Math.PI * 2)),
-    part(blob(2.3), 0x2f8a45, { at: [0, 5.7, 0], scale: [1.2, 0.55, 1.2] }),
-    part(blob(1.6), 0x48a853, { at: [0.6, 6.6, 0.3], scale: [1.1, 0.6, 1.1] }),
+    part(puff(5, 1.7, 5, 0.42), 0x2f8a45, { at: [0, 5.7, 0] }),
+    part(puff(3.3, 1.5, 3.3, 0.42), 0x48a853, { rot: [0, 0.6, 0], at: [0.5, 6.85, 0.3] }),
+    part(puff(2, 1.1, 2, 0.42), 0x5cbc60, { rot: [0, 0.2, 0], at: [-1.7, 5.2, -1.4] }),
     ...[0, 1, 2, 3].map((i) => part(box(0.07, 2.2, 0.07), 0x6fbf4c, { at: [Math.cos(i * 1.7) * 1.7, 4.2, Math.sin(i * 1.7) * 1.7] })),
   ),
   pisang: join(
     trunk(2.6, 0x9bbf5a, 0.3),
-    ...[0, 1, 2, 3, 4, 5].map((i) => part(box(2.3, 0.07, 0.75), i % 2 ? 0x7fd05a : 0x5fb84c, { rot: [0, 0, i % 2 ? 0.55 : 0.15], at: [1.15, 3 + (i % 2) * 0.35, 0] }).rotateY((i / 6) * Math.PI * 2)),
+    ...[0, 1, 2, 3, 4, 5].map((i) => part(puff(2.35, 0.14, 0.78, 0.45), i % 2 ? 0x7fd05a : 0x5fb84c, { rot: [0, 0, i % 2 ? 0.55 : 0.15], at: [1.15, 3 + (i % 2) * 0.35, 0] }).rotateY((i / 6) * Math.PI * 2)),
     part(box(0.35, 0.7, 0.35), 0xffd84a, { at: [0.45, 2.3, 0] }),
   ),
-  gugur: join(trunk(2.8), part(blob(1.75), 0xe98b3a, { at: [0, 3.8, 0], scale: [1, 0.9, 1] }), part(blob(1.1), 0xf6b04c, { at: [0.8, 4.7, 0.3] }), part(blob(1), 0xd9642f, { at: [-0.9, 4.3, -0.2] })),
+  gugur: join(trunk(2.8), part(puff(3, 2.4, 3), 0xe98b3a, { at: [0, 3.7, 0] }), part(puff(1.9, 1.6, 1.9), 0xf6b04c, { rot: [0, 0.5, 0], at: [0.75, 4.9, 0.3] }), part(puff(1.5, 1.2, 1.5), 0xd9642f, { rot: [0, -0.4, 0], at: [-1.1, 4.3, -0.3] })),
   palem: palm,
 } as const;
 export type TreeKind = keyof typeof T;
 export const TREE_GEO: Record<TreeKind, THREE.BufferGeometry> = T;
 
 /** Siluet jauh (LOD): satu gumpalan, warnanya mengikuti jenis pohon. */
-export const TREE_LOD = join(part(blob(1.9, 0), 0xffffff, { at: [0, 3.9, 0] }));
+export const TREE_LOD = join(part(puff(3, 2.8, 3, 0.4), 0xffffff, { at: [0, 4, 0] }));
 export const TREE_COLOR: Record<TreeKind, number> = { bulat: 0x55b85a, sakura: 0xf7a8c8, tabebuya: 0xffd24a, cemara: 0x369a5d, rimba: 0x3a964b, pisang: 0x6fc453, gugur: 0xe98b3a, palem: 0x5ab84e };
 
 /** Jenis pohon di suatu tempat: bergerombol per kawasan supaya tiap sudut dunia punya wajah sendiri. */
@@ -150,11 +183,11 @@ const P = {
   bungaUngu: { geo: flower(0xb58cff), mat: grassMat },
   bungaPutih: { geo: flower(0xffffff, 0xffc93c), mat: grassMat },
   bungaKuning: { geo: flower(0xffd84a, 0xff9f40), mat: grassMat },
-  semak: { geo: join(part(blob(0.6), 0x4aa652, { at: [0, 0.4, 0], scale: [1.2, 0.8, 1.2] }), part(blob(0.42), 0x62bd60, { at: [0.45, 0.55, 0.2] }), part(blob(0.09, 0), 0xff5d6c, { at: [0.2, 0.85, 0.45] }), part(blob(0.09, 0), 0xff5d6c, { at: [-0.35, 0.7, 0.4] })), mat: rockMat },
+  semak: { geo: join(part(puff(1.3, 0.9, 1.2), 0x4aa652, { at: [0, 0.4, 0] }), part(puff(0.8, 0.7, 0.8), 0x62bd60, { rot: [0, 0.5, 0], at: [0.45, 0.62, 0.2] }), part(blob(0.09, 0), 0xff5d6c, { at: [0.2, 0.85, 0.45] }), part(blob(0.09, 0), 0xff5d6c, { at: [-0.35, 0.7, 0.4] })), mat: rockMat },
   pakis: { geo: join(...[0, 1, 2, 3, 4, 5].map((i) => part(box(1.05, 0.04, 0.3), i % 2 ? 0x3f9e4c : 0x57b757, { rot: [0, 0, 0.6], at: [0.45, 0.35, 0] }).rotateY((i / 6) * Math.PI * 2))), mat: grassMat },
-  jamur: { geo: join(part(cyl(0.1, 0.14, 0.42), 0xfff3dc, { at: [0, 0.21, 0] }), part(cone(0.38, 0.3, 8), 0xf0503c, { at: [0, 0.54, 0] }), part(cyl(0.07, 0.09, 0.26), 0xfff3dc, { at: [0.36, 0.13, 0.1] }), part(cone(0.22, 0.2, 8), 0xf0503c, { at: [0.36, 0.34, 0.1] })), mat: rockMat },
+  jamur: { geo: join(part(cyl(0.1, 0.14, 0.42), 0xfff3dc, { at: [0, 0.21, 0] }), part(cyl(0.12, 0.4, 0.3, 12), 0xf0503c, { at: [0, 0.54, 0] }), part(blob(0.06, 0), 0xffffff, { at: [0.18, 0.66, 0.12] }), part(blob(0.05, 0), 0xffffff, { at: [-0.12, 0.68, 0.16] }), part(cyl(0.07, 0.09, 0.26), 0xfff3dc, { at: [0.36, 0.13, 0.1] }), part(cyl(0.07, 0.23, 0.2, 10), 0xf0503c, { at: [0.36, 0.34, 0.1] })), mat: rockMat },
   jamurNeon: { geo: join(part(cyl(0.08, 0.12, 0.5), 0xbff7ff, { at: [0, 0.25, 0] }), part(cone(0.36, 0.26, 8), 0x4fe3d0, { at: [0, 0.6, 0] })), mat: glowMat },
-  batu: { geo: join(part(blob(0.5, 0), 0xa3a8ad, { at: [0, 0.18, 0], scale: [1.2, 0.7, 1] }), part(blob(0.28, 0), 0x8f959b, { at: [0.6, 0.1, 0.2] })), mat: rockMat },
+  batu: { geo: join(part(puff(1.15, 0.7, 0.95, 0.3), 0x9ea49c, { rot: [0.06, 0.2, 0.08], at: [0, 0.22, 0] }), part(puff(0.55, 0.42, 0.5, 0.3), 0x8b9189, { rot: [0, 0.7, 0], at: [0.68, 0.12, 0.2] }), part(puff(0.8, 0.14, 0.66, 0.45), 0x6fae4e, { rot: [0.06, 0.2, 0.08], at: [-0.04, 0.56, 0] })), mat: rockMat },
   kayu: { geo: join(part(cyl(0.3, 0.34, 2.6, 8), 0x7a5236, { rot: [0, 0, Math.PI / 2], at: [0, 0.28, 0] }), part(blob(0.26, 0), 0x6dbb55, { at: [0.4, 0.55, 0], scale: [1.6, 0.4, 1] })), mat: rockMat },
   kerang: { geo: join(part(cone(0.3, 0.12, 6), 0xffd1c4, { rot: [0.3, 0, 0], at: [0, 0.07, 0] }), part(blob(0.12, 0), 0xfff1ea, { at: [0.4, 0.08, 0.2] })), mat: rockMat },
   bintangLaut: { geo: join(...[0, 1, 2, 3, 4].map((i) => part(box(0.5, 0.12, 0.2), 0xff8757, { at: [0.25, 0.07, 0] }).rotateY((i / 5) * Math.PI * 2))), mat: rockMat },
@@ -165,7 +198,7 @@ const P = {
   karangOtak: { geo: join(part(blob(0.75), 0x9b7bea, { at: [0, 0.3, 0], scale: [1.2, 0.75, 1.2] }), part(blob(0.4), 0xb89cf5, { at: [0.8, 0.2, 0.3] })), mat: rockMat },
   karangCabang: { geo: join(...[0, 1, 2, 3, 4, 5].map((i) => part(cyl(0.05, 0.1, 1.2 + (i % 3) * 0.3, 5), i % 2 ? 0x4fd8c4 : 0x35c0ae, { rot: [0, 0, -0.5], at: [0.3, 0.6, 0] }).rotateY(i * 1.05))), mat: rockMat },
   anemon: { geo: join(part(cyl(0.35, 0.45, 0.35, 8), 0xe86fa8, { at: [0, 0.17, 0] }), ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => part(cyl(0.05, 0.07, 0.7, 5), i % 2 ? 0xffd1ea : 0xffa8d8, { rot: [0, 0, -0.35], at: [0.28, 0.62, 0] }).rotateY(i * 0.785))), mat: weedMat },
-  batuBulan: { geo: join(part(blob(0.6, 0), 0xa7adba, { at: [0, 0.2, 0], scale: [1.2, 0.7, 1] }), part(blob(0.3, 0), 0x8d94a3, { at: [0.75, 0.1, -0.2] })), mat: rockMat },
+  batuBulan: { geo: join(part(puff(1.3, 0.8, 1.1, 0.32), 0xa7adba, { rot: [0.08, 0.3, 0.1], at: [0, 0.22, 0] }), part(puff(0.6, 0.45, 0.55, 0.32), 0x8d94a3, { rot: [0, 0.6, 0], at: [0.82, 0.1, -0.2] })), mat: rockMat },
   kristalBiru: { geo: join(part(cone(0.26, 1.5, 5), 0x6fe9ff, { rot: [0, 0, 0.12], at: [0, 0.7, 0] }), part(cone(0.18, 0.95, 5), 0x9df3ff, { rot: [0, 0, -0.4], at: [0.35, 0.4, 0] }), part(cone(0.16, 0.8, 5), 0x4cc9f5, { rot: [0.4, 0, 0.2], at: [-0.25, 0.35, 0.2] })), mat: glowMat },
   kristalUngu: { geo: join(part(cone(0.3, 1.9, 5), 0xc59bff, { at: [0, 0.9, 0] }), part(cone(0.2, 1.1, 5), 0xf0a6ff, { rot: [0, 0, -0.45], at: [0.4, 0.45, 0] })), mat: glowMat },
   bungaAlien: { geo: join(part(cyl(0.06, 0.12, 1.5, 6), 0x3fbfa8, { at: [0, 0.75, 0] }), part(blob(0.36), 0xff8ad6, { at: [0, 1.65, 0] }), ...[0, 1, 2, 3, 4].map((i) => part(box(0.7, 0.05, 0.24), 0x6ff0c8, { rot: [0, 0, 0.35], at: [0.42, 0.25, 0] }).rotateY(i * 1.257))), mat: glowMat },

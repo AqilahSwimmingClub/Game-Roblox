@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { AVATAR_OPTIONS, CHARACTERS, CHARACTER_CATEGORIES, type AvatarConfig, type CharacterCategory } from '@eduverse/shared';
 import { AvatarMesh } from '../engine/avatar.js';
+import { flatToy } from '../engine/toy.js';
 import { h, btn, ui } from './dom.js';
 
 const noSkin = (id: number) => !!CHARACTERS[id]?.robot || CHARACTERS[id]?.kode === 'astronot';
@@ -32,6 +33,7 @@ function thumbnails(kulit: number): Map<string, string> {
     av.root.rotation.y = 0.35;
     av.update(0.016, 0, 0);
     scene.add(av.root);
+    flatToy(av.root);
     r.render(scene, cam);
     thumbCache.set(`${c.id}:${sk}`, r.domElement.toDataURL('image/png'));
     av.dispose();
@@ -97,6 +99,7 @@ export function pilihAvatar(current: AvatarConfig, nameTag: string, save: (cfg: 
       if (previewAnim === 2 && animT > 2.6) previewAnim = 0;
       avatar.emote = previewAnim === 1 ? 0 : -1;
       avatar.update(dt, previewAnim === 2 ? 1 : 0, 0.6);
+      flatToy(avatar.root);
       renderer.render(scene, cam);
     };
     requestAnimationFrame(loop);

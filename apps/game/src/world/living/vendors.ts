@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import type { Vendor } from '@eduverse/shared';
 import { AvatarMesh, ANIM } from '../../engine/avatar.js';
 import { makeLabelSprite } from '../../engine/signs.js';
-import { lambert } from './meshes.js';
+import { Parts } from './meshes.js';
+import { toyMaterial, type Finish } from '../../engine/toy.js';
 
 interface VendorView {
   v: Vendor;
@@ -19,26 +20,23 @@ interface VendorView {
 
 function stall(kind: Vendor['stall'], color: number): THREE.Group {
   const g = new THREE.Group();
-  const box = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lambert(c));
-    m.position.set(x, y, z);
-    g.add(m);
-  };
+  const p = new Parts();
+  const box = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, f: Finish = 'plastik') => p.box(w, h, d, c, f, x, y, z);
   if (kind === 'gerobak') {
     box(2, 0.9, 1, color, 0, 0.75, 1.1);
     box(2.1, 0.06, 1.1, 0xffffff, 0, 1.22, 1.1);
     for (const x of [-0.9, 0.9]) box(0.06, 1.3, 0.06, 0x7c5c3b, x, 1.85, 1.1);
     box(2.3, 0.1, 1.3, 0xffffff, 0, 2.5, 1.1);
     box(2.3, 0.2, 1.3, color, 0, 2.62, 1.1);
-    box(0.5, 0.5, 0.12, 0x1e2a4a, -0.8, 0.3, 0.75);
-    box(0.5, 0.5, 0.12, 0x1e2a4a, 0.8, 0.3, 0.75);
-    box(0.3, 0.2, 0.2, 0xff6b6b, -0.4, 1.35, 1.1);
-    box(0.3, 0.2, 0.2, 0xffd93d, 0.3, 1.35, 1.1);
+    for (const x of [-0.98, 0.98]) p.cyl(0.32, 0.12, 0x23262d, 'karet', x, 0.32, 1.1, 'x').cyl(0.18, 0.15, 0xffffff, 'kilap', x, 0.32, 1.1, 'x');
+    for (const [x, c] of [[-0.6, 0xff6b6b], [-0.25, 0xffa94d], [0.1, 0xffd93d], [0.45, 0x7bd66b]] as const) p.ball(0.14, c, 'kilap', x, 1.36, 1.1);
+    for (let i = 0; i < 6; i++) box(0.36, 0.22, 0.05, i % 2 ? 0xffffff : color, -0.94 + i * 0.376, 2.46, 1.78, 'kain');
   } else if (kind === 'kios') {
     box(2.6, 1, 1, 0xc98a4b, 0, 0.5, 1.1);
     for (const x of [-1.2, 1.2]) box(0.1, 2.6, 0.1, 0x7c5c3b, x, 1.3, 1.5);
     box(3, 0.12, 2.2, color, 0, 2.65, 1);
-    for (let i = 0; i < 5; i++) box(0.36, 0.3, 0.36, [0xff6b6b, 0xffd93d, 0x2fbf71, 0xff8a3d, 0xe86fa8][i]!, -1 + i * 0.5, 1.15, 1.1);
+    for (let i = 0; i < 5; i++) p.box(0.42, 0.14, 0.6, 0xb0743a, 'plastik', -1 + i * 0.5, 1.07, 1.1).ball(0.17, [0xff6b6b, 0xffd93d, 0x2fbf71, 0xff8a3d, 0xe86fa8][i]!, 'kilap', -1 + i * 0.5, 1.22, 1.22).ball(0.16, [0xff6b6b, 0xffd93d, 0x2fbf71, 0xff8a3d, 0xe86fa8][i]!, 'kilap', -1 + i * 0.5, 1.21, 0.96);
+    for (let i = 0; i < 8; i++) box(0.375, 0.24, 0.06, i % 2 ? 0xffffff : color, -1.31 + i * 0.375, 2.52, 2.1, 'kain');
   } else if (kind === 'meja') {
     box(2.2, 0.08, 1, 0xffffff, 0, 0.9, 1);
     for (const x of [-1, 1]) box(0.08, 0.9, 0.08, 0x334155, x, 0.45, 1);
@@ -50,6 +48,9 @@ function stall(kind: Vendor['stall'], color: number): THREE.Group {
     box(0.08, 0.6, 0.08, 0xffffff, 0.5, 0.3, 0.9);
     box(0.08, 0.8, 0.08, 0xff8a3d, 0.5, 0.9, 0.9);
   }
+  const m = new THREE.Mesh(p.build().solid!, toyMaterial());
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
   return g;
 }
 
@@ -95,7 +96,7 @@ export class VendorSystem {
         mat.dispose();
       }
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.geometry.dispose();
+      if (m.isMesh && !m.userData.blob) m.geometry.dispose();
     });
     vw.group.removeFromParent();
     vw.group = null;

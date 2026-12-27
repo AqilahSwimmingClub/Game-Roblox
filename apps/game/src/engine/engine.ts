@@ -1,6 +1,12 @@
 /** Inti engine 3D: renderer WebGL, scene, kamera, cahaya, kabut, dan loop frame. */
 import * as THREE from 'three';
+import { setBlobShadows, setToyLevel, tuneToy } from './toy.js';
 import { FpsGovernor, detectLevel, loadQualitySetting, profileFor, saveQualitySetting, type QualityLevel, type QualityProfile, type QualitySetting } from './quality.js';
+
+/** Letak matahari terhadap pemain; bayangan statis di `worldView` memakai arah yang sama. */
+export const SUN_OFFSET = { x: 40, y: 90, z: 30 };
+/** Kerapatan kabut eksponensial supaya tepi jarak pandang (`far`) tertutup rapi. */
+export const fogDensity = (far: number) => 1.8 / far;
 
 export type FrameFn = (dt: number, t: number) => void;
 
@@ -8,8 +14,11 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1200);
-  readonly sun = new THREE.DirectionalLight(0xffffff, 2.2);
-  readonly hemi = new THREE.HemisphereLight(0xcfe8ff, 0x7ccb6b, 1.25);
+  /** Tiga lampu: utama (matahari, berbayang), pengisi sejuk dari sisi seberang, dan lampu tepi dari belakang. */
+  readonly sun = new THREE.DirectionalLight(0xfff3dc, 2.2);
+  readonly fill = new THREE.DirectionalLight(0xbfd8ff, 0.3);
+  readonly rim = new THREE.DirectionalLight(0xffe2bd, 0.4);
+  readonly hemi = new THREE.HemisphereLight(0xcfe6ff, 0xe8cfa6, 1.25);
   quality: QualitySetting;
   profile: QualityProfile;
   private frameFns = new Set<FrameFn>();
@@ -25,20 +34,25 @@ export class Engine {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.profile.antialias, powerPreference: 'high-performance', stencil: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x9fd8ff);
-    this.scene.fog = new THREE.Fog(0xcfe8ff, 60, this.profile.fogFar);
+    this.scene.fog = new THREE.FogExp2(0xcfe8ff, fogDensity(this.profile.fogFar));
     this.sun.position.set(60, 120, 40);
+    this.fill.position.set(-60, 40, 50);
+    this.rim.position.set(-30, 55, -80);
     this.sun.shadow.mapSize.set(1024, 1024);
     const sc = this.sun.shadow.camera;
-    sc.left = -45;
-    sc.right = 45;
-    sc.top = 45;
-    sc.bottom = -45;
+    // hanya karakter & kendaraan yang berbayang dinamis, jadi area kecil → bayangan tajam-lembut dengan peta 1024
+    sc.left = -34;
+    sc.right = 34;
+    sc.top = 34;
+    sc.bottom = -34;
     sc.near = 10;
-    sc.far = 300;
-    this.scene.add(this.sun, this.sun.target, this.hemi);
+    sc.far = 220;
+    this.sun.shadow.radius = 2.5;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target, this.fill, this.rim, this.hemi);
     this.applyProfile();
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -47,10 +61,14 @@ export class Engine {
   private applyProfile() {
     const p = this.profile;
     this.renderer.setPixelRatio(p.pixelRatio);
+    document.body.dataset.kualitas = p.level; // HUD: kaca buram hanya di Sedang/Tinggi
     this.renderer.shadowMap.enabled = p.shadows;
     this.sun.castShadow = p.shadows;
-    (this.scene.fog as THREE.Fog).far = p.fogFar;
-    (this.scene.fog as THREE.Fog).near = Math.min(60, p.fogFar * 0.3);
+    // HP lemah: cukup matahari + langit
+    this.fill.visible = this.rim.visible = p.level !== 'rendah';
+    setToyLevel(p.level, this.renderer, this.scene);
+    setBlobShadows(!p.shadows, this.scene);
+    (this.scene.fog as THREE.FogExp2).density = fogDensity(p.fogFar);
     this.camera.far = p.fogFar + 40;
     this.camera.updateProjectionMatrix();
     for (const l of this.qualityListeners) l(p);
@@ -93,7 +111,8 @@ export class Engine {
 
   /** Bayangan matahari mengikuti pemain agar peta bayangan kecil tetap tajam. */
   followSun(x: number, y: number, z: number) {
-    this.sun.position.set(x + 40, y + 90, z + 30);
+    tuneToy();
+    this.sun.position.set(x + SUN_OFFSET.x, y + SUN_OFFSET.y, z + SUN_OFFSET.z);
     this.sun.target.position.set(x, y, z);
   }
 

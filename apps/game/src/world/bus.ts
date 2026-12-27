@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { busPosition } from '@eduverse/shared';
 import { makeLabelSprite } from '../engine/signs.js';
+import { buildVehicle } from './living/meshes.js';
 
 export class Bus {
   readonly mesh = new THREE.Group();
@@ -13,26 +14,12 @@ export class Bus {
   z = 0;
   heading = 0;
   stopped = false;
+  private wheels: THREE.Object3D[];
 
   constructor(scene: THREE.Scene) {
-    const add = (w: number, h: number, d: number, c: number, y: number, z = 0, basic = false) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), basic ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c }));
-      m.position.set(0, y, z);
-      m.castShadow = true;
-      this.mesh.add(m);
-      return m;
-    };
-    add(2.8, 0.3, 9, 0x5d6678, 0.75);
-    add(2.8, 2.2, 9, 0xff8a3d, 2);
-    add(2.84, 0.9, 7.6, 0xbfe6ff, 2.4, -0.3);
-    add(2.9, 0.3, 9.2, 0xf4f8ff, 3.25);
-    add(2.4, 0.4, 0.06, 0xffc93c, 2.9, 4.53, true);
-    for (const z of [-3, 3])
-      for (const x of [-1.45, 1.45]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 12).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1e2a4a }));
-        w.position.set(x, 0.5, z);
-        this.mesh.add(w);
-      }
+    const model = buildVehicle('bus', 0xff8a3d);
+    this.wheels = model.wheels;
+    this.mesh.add(model.group);
     const label = makeLabelSprite('BUS KOTA', { bg: '#FFC93C', border: '#ffffff', scale: 0.013 });
     label.position.y = 4.2;
     this.mesh.add(label);
@@ -41,6 +28,8 @@ export class Bus {
 
   update(serverNowMs: number) {
     const p = busPosition(serverNowMs);
+    const d = Math.hypot(p.x - this.x, p.z - this.z);
+    if (d < 3) for (const w of this.wheels) w.rotation.x += d / 0.5;
     this.x = p.x;
     this.z = p.z;
     this.heading = p.heading;

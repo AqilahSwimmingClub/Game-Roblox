@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { ActivePoint } from '@eduverse/shared';
+import { toyBox, toyTrio } from '../engine/toy.js';
 import { makeLabelSprite } from '../engine/signs.js';
 
 const OBJECT_NAME: Record<string, string> = {
@@ -37,7 +38,7 @@ const g = (w: number, h: number, d: number, y = 0) => {
   const k = `${w},${h},${d},${y}`;
   let geo = geoCache.get(k);
   if (!geo) {
-    geo = new THREE.BoxGeometry(w, h, d).translate(0, y, 0);
+    geo = toyBox(w, h, d).translate(0, y, 0);
     geoCache.set(k, geo);
   }
   return geo;
@@ -47,7 +48,7 @@ const m = (c: number, basic = false) => {
   const key = basic ? c + 0x1000000 : c;
   let mat = matCache.get(key);
   if (!mat) {
-    mat = basic ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c });
+    mat = basic ? new THREE.MeshBasicMaterial({ color: c }) : toyTrio(new THREE.MeshLambertMaterial({ color: c }), new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.4, clearcoat: 0.3 }))();
     matCache.set(key, mat);
   }
   return mat;

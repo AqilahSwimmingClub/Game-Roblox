@@ -23,6 +23,11 @@ Saring menurut mapel (bisa lebih dari satu), kelas, dan tingkat kesulitan, lalu 
 
 Formulir menampilkan jumlah soal yang akan dipakai sebelum sesi dibuat.
 
+## Dashboard bergaya CBT
+
+- Halaman Bank Soal menampilkan **daftar paket** (dikelompokkan menurut topik/paket) seperti di aplikasi CBT. Ketuk satu paket untuk membuka, menyunting, atau menambah soalnya.
+- Saat membuat sesi, pilih **Paket soal tertentu** untuk memakai satu paket utuh.
+
 ## Menambah soal
 
 - **Manual**: tipe soal pilihan ganda, benar/salah, isian singkat, menjodohkan, dan lainnya. Isi kunci, pembahasan, kesulitan, poin, dan gambar opsional (PNG/JPEG/WebP; diperkecil otomatis di perangkat guru, maks ±400 KB).

@@ -26,11 +26,13 @@ const AIR: Partial<Record<SceneId, (DriftSpec & { when: When })[]>> = {
     { when: 'hujan', n: 1100, box: [30, 16, 30], color: 0xc8dcf0, size: 0.75, vel: [0.8, -17, 0.3], sway: 0, opacity: 0.55, shape: 'garis' },
   ],
   laut: [
+    // percikan & buih halus di permukaan
+    { when: 'siang', n: 130, box: [40, 1.6, 40], color: 0xffffff, color2: 0xc9f6ff, size: 0.07, vel: [0.3, 0.7, 0.2], sway: 0.35, opacity: 0.8, y: [0.05, 1.5], twinkle: 2.4 },
     { when: 'bawah', n: 170, box: [26, 14, 26], color: 0xe6fbff, size: 0.12, vel: [0, 1.5, 0], sway: 0.25, opacity: 0.85, shape: 'gelembung', y: [-14, -0.1] },
     { when: 'bawah', n: 260, box: [26, 14, 26], color: 0xd8f5ff, size: 0.035, vel: [0.1, -0.1, 0.05], sway: 0.4, opacity: 0.7, y: [-14, -0.1] },
     { when: 'hujan', n: 900, box: [30, 16, 30], color: 0xd4e6f5, size: 0.75, vel: [1.8, -16, 0.6], sway: 0, opacity: 0.5, shape: 'garis', y: [0, 60] },
   ],
-  angkasa: [{ when: 'selalu', n: 160, box: [44, 14, 44], color: 0x9fe8ff, color2: 0xe4b3ff, size: 0.09, vel: [0.1, 0.12, 0.05], sway: 0.5, opacity: 0.9, twinkle: 1.6, add: true }],
+  angkasa: [{ when: 'selalu', n: 260, box: [44, 14, 44], color: 0x9fe8ff, color2: 0xe4b3ff, size: 0.08, vel: [0.1, 0.12, 0.05], sway: 0.5, opacity: 0.9, twinkle: 1.6, add: true }],
 };
 
 /** Hujan singkat lalu pelangi, pada jam yang sama untuk semua siswa. */

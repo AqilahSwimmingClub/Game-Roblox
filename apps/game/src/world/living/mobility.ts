@@ -245,7 +245,7 @@ export class Mobility {
     if (v) return { kind: 'pedagang', id: v.id, label: `Bicara dengan ${v.nama}` };
     if (this.mode === 'jalan') {
       const veh = this.living.parked.nearest(b.x, b.y, b.z);
-      if (veh) return { kind: 'kendaraan', id: veh.id, label: vehicleActionLabel(veh.kind as VehicleKind) };
+      if (veh) return { kind: 'kendaraan', id: veh.id, label: vehicleActionLabel(veh.kind as VehicleKind, veh.color) };
     }
     for (const j of this.living.layout.jetpacks) {
       if (Math.hypot(j.x - b.x, j.z - b.z) < 2.6 && Math.abs(j.y - b.y) < 3 && this.mode === 'jalan') return { kind: 'jetpack', id: j.id, label: this.hasJetpack ? 'Pakai Jetpack' : 'Ambil Jetpack' };

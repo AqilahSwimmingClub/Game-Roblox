@@ -6,7 +6,7 @@
 import { Rng } from '../rng.js';
 import { WorldBuilder, Transform } from '../kota/builder.js';
 import type { KotaLayout, SpawnMarker, Zone } from '../kota/layout.js';
-import { MISSION_SUBJECT, type LivingLayout, type Vendor, type VehicleKind, type Rift, type JetpackStation, type VehicleSpawn, type Pt } from '../kota/living.js';
+import { JETSKI_COLORS, MISSION_SUBJECT, type LivingLayout, type Vendor, type VehicleKind, type Rift, type JetpackStation, type VehicleSpawn, type Pt } from '../kota/living.js';
 import { items } from '../kota/shop.js';
 
 type Obj = SpawnMarker['object'];
@@ -179,6 +179,32 @@ export const HUTAN_ZONES: Zone[] = [
   zone('gua', 'Gua Kristal', 'Gua berkristal bercahaya', 'Matematika', 0x8b5cf6, 160, 225, 135, 70),
   zone('setapak', 'Jalan Setapak', 'Papan petunjuk arah', 'Pendidikan Pancasila', 0xd9a066, 0, -50, 40, 125),
 ];
+
+/** Kuil kuno berlumut: undakan batu (tiap anak 0,4 m, bisa dinaiki), delapan tiang, atap bertingkat, dan stupa. */
+function kuil(b: AlamKit['b'], cx: number, cz: number) {
+  const batu = [0x8d938a, 0x9aa096, 0x7f867c];
+  [15, 13, 11].forEach((w, i) => b.box(cx, 0.2 + i * 0.4, cz, w, 0.4, w, batu[i]!));
+  const F = 1.2;
+  for (const sx of [-1, 1])
+    for (const [dx, dz] of [[4.2, 4.2], [4.2, -4.2], [1.9, 4.2], [1.9, -4.2]] as const) {
+      b.base(cx + sx * dx, F, cz + dz, 1.1, 0.4, 1.1, batu[2]!);
+      b.base(cx + sx * dx, F + 0.4, cz + dz, 0.75, 3, 0.75, batu[1]!);
+      b.base(cx + sx * dx, F + 3.4, cz + dz, 1.1, 0.35, 1.1, batu[2]!);
+    }
+  const R = F + 3.75;
+  [11, 8.6, 6.2, 3.8].forEach((w, i) => b.box(cx, R + 0.4 + i * 0.8, cz, w, 0.8, w, batu[i % 3]!));
+  b.disc(cx, R + 3.6, cz, 1.3, 0.8, 'y', batu[1]!, 'decor');
+  b.disc(cx, R + 4.4, cz, 0.8, 0.9, 'y', batu[2]!, 'decor');
+  b.disc(cx, R + 5.3, cz, 0.35, 1, 'y', 0xe0b040, 'decor');
+  // altar dengan permata, obor di kiri-kanan pintu
+  b.base(cx, F, cz, 1.8, 0.9, 1.8, batu[0]!);
+  b.box(cx, F + 1.35, cz, 0.6, 0.7, 0.6, 0x5cf2c8, 'neon');
+  for (const s of [-1, 1]) {
+    b.base(cx + s * 6.4, 0, cz - 8.4, 0.9, 1.7, 0.9, batu[2]!);
+    b.base(cx + s * 6.4, 1.7, cz - 8.4, 0.5, 0.5, 0.5, 0xffa63d, 'neon');
+  }
+  b.sign(cx, R + 0.4, cz - 5.6, 5.4, 1, 'KUIL KUNO', 'N', 0x4f5a4a, 0xffe08a);
+}
 
 let hutanCache: KotaLayout | null = null;
 export function buildHutan(): KotaLayout {
@@ -418,6 +444,11 @@ export function buildHutan(): KotaLayout {
   k.vehicle('motor', 55.5, -225, Math.PI);
   b.box(47, 0.04, -225, 22, 0.06, 7, 0x8b7355, 'decor');
   b.occupy(47, -225, 11, 4, 1);
+  // Jeep 4x4 petualang di samping parkiran (jenisnya tetap 'mobil')
+  k.vehicle('mobil', 62.5, -225, Math.PI, 0, 0xffc93c);
+  k.vehicle('mobil', 66.8, -225, Math.PI, 0, 0xff8a3d);
+  b.box(64.6, 0.04, -225, 9.5, 0.06, 7, 0x8b7355, 'decor');
+  kuil(b, -40, -190);
   k.station('JH_KEMAH', 'Perkemahan', 20, -200);
   k.station('JH_POHON', 'Desa Rumah Pohon', 120, -110, DY);
   k.station('JH_DANAU', 'Danau Teratai', -100, 180);
@@ -631,6 +662,9 @@ export function buildLaut(): KotaLayout {
   k.vehicle('kapalselam', 6.6, -67, Math.PI, -1.2, 0xff8a3d);
   k.vehicle('perahu', 160, -128, Math.PI / 2, 0);
   k.vehicle('perahu', -158, 128, -Math.PI / 2, 0);
+  // Jet Ski = perahu dengan warna khusus (lihat JETSKI_COLORS)
+  k.vehicle('perahu', 160, -117, Math.PI / 2, 0, JETSKI_COLORS[0]);
+  k.vehicle('perahu', -158, 117, -Math.PI / 2, 0, JETSKI_COLORS[1]);
   k.station('JL_DERMAGA', 'Dermaga', 22, -26, T);
   k.station('JL_MERCU', 'Mercusuar', 170, -136, T);
   k.rift('RL_DUNIA', 'Gerbang Antardunia', -24, -24, 0, '', T);
@@ -851,7 +885,9 @@ export function buildAngkasa(): KotaLayout {
 
   // ── Penjelajah Bulan (rover), jetpack, lubang dimensi ──
   for (let i = 0; i < 4; i++) k.vehicle('mobil', 30 + i * 4.5, -190, Math.PI, 0, [0xf4f8ff, 0xffc93c, 0x3ba7ff, 0xff8a3d][i]);
-  b.box(37, 0.04, -190, 22, 0.06, 8, 0x64748b, 'decor');
+  k.vehicle('motor', 49.5, -190, Math.PI, 0, 0x8b5cf6); // Motor Angkasa
+  k.vehicle('motor', 52.8, -190, Math.PI, 0, 0xff5fa2);
+  b.box(40, 0.04, -190, 29, 0.06, 8, 0x64748b, 'decor');
   b.sign(26, 2.6, -185.5, 5, 1, 'PENJELAJAH BULAN', 'S', 0x1e1b4b, 0xffffff);
   b.occupy(37, -190, 11, 4, 1);
   k.station('JA_STASIUN', 'Stasiun Antariksa', -26, -190);

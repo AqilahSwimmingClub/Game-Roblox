@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { worldLayout, WORLD_ENV, buildLobby, buildPodium, isWorldId, WORLDS, type ActivePoint, type PodiumEntry, type SceneId, type WorldId } from '@eduverse/shared';
 import { CollisionWorld } from '../engine/collision.js';
 import { WorldView } from '../engine/worldView.js';
-import { AvatarMesh } from '../engine/avatar.js';
+import { ANIM, AvatarMesh, PAK_FAHMI } from '../engine/avatar.js';
+import { blobShadow, toyMaterial } from '../engine/toy.js';
 import { makeLabelSprite } from '../engine/signs.js';
 import type { Engine } from '../engine/engine.js';
 import { QuestionPoints, ACTION_LABEL, objectName } from './questionPoints.js';
@@ -15,6 +16,8 @@ import { Bus } from './bus.js';
 import { LivingCity } from './living/index.js';
 import { Ambience } from './ambience/index.js';
 import { DiscoveryMarkers } from './discoveries.js';
+import { Hiasan } from './hiasan.js';
+import { Parts, setVehicleTheme } from './living/meshes.js';
 
 export interface Prompt {
   kind: 'soal' | 'lift' | 'rak' | 'bus' | 'portal';
@@ -22,6 +25,15 @@ export interface Prompt {
   label: string;
   object?: string;
   world?: WorldId;
+}
+
+function dropSprites(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o as THREE.Sprite).isSprite) return;
+    const mat = (o as THREE.Sprite).material;
+    mat.map?.dispose();
+    mat.dispose();
+  });
 }
 
 export class Stage {
@@ -51,6 +63,7 @@ export class Stage {
   ) {
     this.scene = scene;
     engine.scene.add(this.extras);
+    setVehicleTheme(scene);
     if (scene === 'lobi') this.loadLobby();
     else if (scene === 'podium') this.loadPodium();
     else this.loadWorld(scene);
@@ -93,11 +106,8 @@ export class Stage {
     }
     // Maskot Edo 3D: robot kubus dengan layar wajah
     const edo = new THREE.Group();
-    const b = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, basic = false) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), basic ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c }));
-      m.position.set(x, y, z);
-      edo.add(m);
-    };
+    const parts = new Parts();
+    const b = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, basic = false) => parts.box(w, h, d, c, basic ? 'lampu' : 'kilap', x, y, z);
     b(1.6, 1.6, 1.6, 0x3ba7ff, 0, 1.6, 0);
     b(1.2, 0.8, 0.05, 0x1e2a4a, 0, 1.75, 0.82);
     b(0.18, 0.3, 0.02, 0x5cf2c8, -0.26, 1.85, 0.86, true);
@@ -106,6 +116,10 @@ export class Stage {
     b(0.1, 0.5, 0.1, 0x1e2a4a, 0, 2.65, 0);
     b(0.3, 0.3, 0.3, 0xffc93c, 0, 2.95, 0, true);
     b(1, 0.8, 1, 0x1e2a4a, 0, 0.4, 0);
+    for (const s of [-1, 1]) parts.cyl(0.2, 0.14, 0xdfe6f0, 'krom', s * 0.84, 1.6, 0, 'x').box(0.26, 0.7, 0.3, 0x3ba7ff, 'kilap', s * 1.02, 1.3, 0.05, -0.2);
+    const edoMesh = new THREE.Mesh(parts.build().solid!, toyMaterial());
+    edoMesh.castShadow = edoMesh.receiveShadow = true;
+    edo.add(edoMesh, blobShadow(1.3));
     edo.position.set(l.edo.x, 0, l.edo.z);
     edo.rotation.y = -0.4;
     edo.userData.edo = true;
@@ -113,8 +127,19 @@ export class Stage {
     say.position.y = 3.6;
     edo.add(say);
     this.extras.add(edo);
+    // Pak Fahmi menyambut siswa di seberang Edo (hanya hiasan, tidak menghalangi jalan)
+    this.guru = new AvatarMesh({ karakter: PAK_FAHMI, kulit: 1 });
+    this.guru.root.position.set(l.edo.x + 2.6, 0, l.edo.z + 0.4);
+    this.guru.emote = 0;
+    const nama = makeLabelSprite('Pak Fahmi · Selamat belajar!', { bg: '#1E2A4A', fg: '#FFFFFF', border: '#FFC93C', scale: 0.0085 });
+    nama.position.y = 2.6;
+    this.guru.root.add(nama);
+    this.engine.scene.add(this.guru.root);
     this.collision.add({ id: -2, x0: l.edo.x - 0.8, x1: l.edo.x + 0.8, y0: 0, y1: 2.4, z0: l.edo.z - 0.8, z1: l.edo.z + 0.8 });
   }
+
+  private guru: AvatarMesh | null = null;
+  private hiasan: Hiasan | null = null;
 
   /** Kepala pemain di bawah air: langit, kabut, dan makhluk berganti ke suasana bawah laut. */
   setUnderwater(under: boolean) {
@@ -142,7 +167,7 @@ export class Stage {
     this.half = env.mapHalf;
     this.spawn = k.spawnPoint;
     this.engine.scene.background = new THREE.Color(env.sky);
-    (this.engine.scene.fog as THREE.Fog | null)?.color.setHex(env.fog);
+    (this.engine.scene.fog as THREE.FogExp2 | null)?.color.setHex(env.fog);
     this.view = new WorldView({ boxes: k.boxes, discs: k.discs, signs: k.signs, trees: k.trees, lamps: k.lamps }, this.engine.scene, w);
     this.collision.addBoxes(k.boxes);
     this.collision.addDiscs(k.discs);
@@ -152,6 +177,7 @@ export class Stage {
     this.living = new LivingCity(this.engine.scene, k.living);
     // Kendaraan parkir bawaan (mode kelas: diganti status dari server begitu masuk)
     this.living.parked.setStates(k.living.vehicles.map((v) => ({ id: v.id, kind: v.kind, x: v.x, y: v.y, z: v.z, heading: v.heading, color: v.color, driver: null })));
+    this.hiasan = new Hiasan(this.engine.scene, w);
     this.discoveries = new DiscoveryMarkers(this.engine.scene, w, this.collision);
     this.lifts = k.lifts.map((l) => ({ id: l.id, label: l.label, x: l.x, y: l.y, z: l.z }));
     for (const l of k.lifts) {
@@ -258,6 +284,8 @@ export class Stage {
       if (c.userData.edo) c.position.y = Math.sin(t * 2) * 0.12;
     });
     for (const a of this.podiumAvatars) a.av.update(dt, a.anim, 0);
+    this.guru?.update(dt, ANIM.idle, 0);
+    this.hiasan?.update(dt, t);
     if (this.rak && this.rakOpenUntil && t > this.rakOpenUntil) {
       this.rakOpenUntil = 0;
       this.collision.disabled.delete(this.rak.boxIndex);
@@ -274,11 +302,16 @@ export class Stage {
     this.bus?.dispose();
     this.living?.dispose();
     for (const a of this.podiumAvatars) a.av.dispose();
+    if (this.guru) {
+      dropSprites(this.guru.root);
+      this.guru.dispose();
+    }
+    this.hiasan?.dispose();
     this.extras.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.geometry.dispose();
-        (m.material as THREE.Material).dispose();
+        if (!m.userData.blob) m.geometry.dispose();
+        if (!(m.material as THREE.Material).userData.shared) (m.material as THREE.Material).dispose();
       }
       if ((o as THREE.Sprite).isSprite) {
         const mat = (o as THREE.Sprite).material;

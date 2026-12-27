@@ -8,7 +8,8 @@
   - **Lompat**: paling besar; ketukan singkat pun selalu terbaca.
   - **Lari**: tombol kecil, menyala/mati.
   - **Selam**: hanya muncul di Dunia Laut atau saat berenang.
-  - **Aksi**: hanya muncul saat dekat objek.
+  - **Peta**: membuka peta besar.
+- **Tengah bawah**: tombol **Aksi** mengambang (▲ + nama aksi), hanya muncul saat dekat objek.
 - **Emote** ada di **Menu**.
 - **Komputer**:
   - Gerak dan lompat: WASD/panah, Shift untuk lari, Spasi untuk lompat.
@@ -27,8 +28,11 @@ Perbaikannya: `:where(#ui) > *`, dengan spesifisitas 0. Selain itu:
 ## HUD responsif
 
 - **Portrait**:
-  - Baris 1: profil dan poin, timer, ☰ Menu, 🏆 Skor, peta mini.
-  - Baris 2 (info ringkas): peringkat (ketuk untuk papan skor), dompet/tas, progres.
+  - Baris 1: profil (nama, bilah energi jetpack, bintang poin), timer, 🏆 Skor, ☰ Menu.
+  - Baris 2: peringkat (ketuk untuk papan skor), dompet/tas, dan **pelacak misi** di kanan.
+- **Pelacak misi**: jumlah soal terjawab dari target guru (tanpa target: kelipatan 5 berikutnya), ditambah arah dan jarak soal terdekat. Ketuk untuk membuka peta.
+- **Peta mini**: bulat dan tembus pandang di kiri bawah (di layar sentuh naik ke atas area joystick); bintang kuning = soal yang belum dijawab.
+- **Panel kaca buram**: efek buram hanya di kualitas Sedang/Tinggi; di Rendah diganti warna pekat supaya ringan.
 - **Landscape, tablet, desktop**: satu bilah atas yang lebar, sehingga tengah layar tetap terbuka.
 - **Ukuran dan tata letak**:
   - Ukuran memakai `clamp()`/`vmin`, area aman memakai `env(safe-area-inset-*)`, tinggi layar memakai `100dvh`.

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import type { SceneId } from '@eduverse/shared';
 import { WORLD_ENV, isWorldId } from '@eduverse/shared';
 import { U, hash2 } from '../../engine/shared.js';
-import { box, join, part } from '../../engine/flora.js';
-import type { Engine } from '../../engine/engine.js';
+import { join, part, puff } from '../../engine/flora.js';
+import { fogDensity, type Engine } from '../../engine/engine.js';
 
 /** Satu hari di dunia EDUVERSE = 12 menit; memakai jam server supaya semua siswa melihat jam yang sama. */
 export const DAY_MS = 12 * 60_000;
@@ -29,6 +29,8 @@ const DAY: Mood[] = [
   { at: 0.9, top: 0x101a4c, low: 0x3d5196, sun: 1.15, sunC: 0xa9c0ff, hemi: 1.35, hemiC: 0xaebcff, night: 1 },
   { at: 1, top: 0x6fb4f0, low: 0xffd9b0, sun: 1.7, sunC: 0xffe0b0, hemi: 1.15, hemiC: 0xe4e6ff, night: 0.1 },
 ];
+/** Kabut lebih pekat di rimba dan di pinggir langit kosmik. */
+const FOG_MUL: Partial<Record<SceneId, number>> = { hutan: 1.25, laut: 1, angkasa: 1.1 };
 const UNDER = { top: 0x2b93bd, low: 0x1f7fae };
 
 const ca = new THREE.Color();
@@ -137,7 +139,7 @@ export class Sky {
 
     // awan kotak-kotak yang berlayar pelan
     if (!this.space) {
-      const cg = join(part(box(14, 4, 8), 0xffffff, { at: [0, 0, 0] }, 0.14), part(box(8, 4, 6), 0xffffff, { at: [-3, 3, 0.5] }, 0.05), part(box(6, 3, 6), 0xffffff, { at: [4, 2.4, -0.5] }, 0.05), part(box(5, 2.6, 5), 0xffffff, { at: [8.5, -0.4, 1] }, 0.14), part(box(5, 2.4, 5), 0xffffff, { at: [-9, -0.5, -1] }, 0.14));
+      const cg = join(part(puff(14, 4.4, 8, 0.45), 0xffffff, { at: [0, 0, 0] }, 0.16), part(puff(8, 5, 6.5, 0.45), 0xffffff, { at: [-3, 2.4, 0.5] }, 0.06), part(puff(6, 4, 6, 0.45), 0xffffff, { at: [4, 2, -0.5] }, 0.06), part(puff(6, 3, 5.4, 0.45), 0xffffff, { at: [8, -0.4, 1] }, 0.16), part(puff(6, 2.8, 5.4, 0.45), 0xffffff, { at: [-8.6, -0.5, -1] }, 0.16));
       const nc = Math.round(10 + 16 * particles);
       this.clouds = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), nc);
       this.clouds.frustumCulled = false;
@@ -164,8 +166,8 @@ export class Sky {
     const sun = this.engine.sun;
     const hemi = this.engine.hemi;
     if (this.space) {
-      top.setHex(0x05071c);
-      this.low.setHex(0x232a63);
+      top.setHex(0x070420);
+      this.low.setHex(0x2c1c5c); // kabut kosmik ungu tua
       night = 0.85;
       sun.color.setHex(0xfff4e0);
       sun.intensity = 2.1;
@@ -181,8 +183,8 @@ export class Sky {
       mixC(sun.color, a.sunC, b.sunC, k);
       sun.intensity = lerp(a.sun, b.sun) * (1 - 0.45 * this.rain);
       mixC(hemi.color, a.hemiC, b.hemiC, k);
-      hemi.groundColor.setHex(this.scene === 'hutan' ? 0x86b86a : this.scene === 'laut' ? 0xcfc79a : 0xa9b89a);
-      hemi.intensity = lerp(a.hemi, b.hemi);
+      hemi.groundColor.setHex(this.scene === 'hutan' ? 0xc9c98a : this.scene === 'laut' ? 0xf0dcae : 0xe2cda8);
+      hemi.intensity = lerp(a.hemi, b.hemi) * (0.72 + 0.28 * night); // bayangan lebih dalam di siang hari → warna kaya, tidak pucat
       mixC(u.sunC!.value as THREE.Color, a.sunC, b.sunC, k);
       if (this.rain > 0) {
         top.lerp(ca.setHex(0x64788f), this.rain * 0.75);
@@ -201,11 +203,16 @@ export class Sky {
     }
     U.night.value = this.under ? 0 : night;
     (this.engine.scene.background as THREE.Color | null)?.copy(this.low);
-    const fog = this.engine.scene.fog as THREE.Fog;
+    const fog = this.engine.scene.fog as THREE.FogExp2;
     fog.color.copy(this.low);
     const far = this.engine.profile.fogFar;
-    fog.near = this.under ? 6 : Math.min(60, far * 0.3);
-    fog.far = this.under ? Math.min(78, far * 0.45) : far * (1 - 0.3 * this.rain);
+    fog.density = this.under ? fogDensity(Math.min(78, far * 0.45)) : fogDensity(far) * (FOG_MUL[this.scene] ?? 1) * (1 + 0.45 * this.rain);
+    // lampu pengisi & tepi mengikuti jam: siang hangat, malam kebiruan
+    const { fill, rim } = this.engine;
+    fill.intensity = this.space ? 0.55 : 0.3 * (1 - 0.3 * night);
+    fill.color.setHex(this.space ? 0x9a7bff : 0xbfd8ff);
+    rim.intensity = this.space ? 0.9 : 0.4 * (1 - 0.3 * night);
+    rim.color.setHex(this.space ? 0x7fd0ff : 0xffe2bd).lerp(ca.setHex(0x9db6ff), this.space ? 0 : night);
 
     const sm = this.stars.material as THREE.PointsMaterial;
     sm.opacity = this.under ? 0 : this.space ? 1 : Math.max(0, night - 0.3) * 1.3 * (1 - this.rain);
@@ -246,14 +253,16 @@ export class Sky {
     });
     U.night.value = 0;
     const e = this.engine;
-    e.sun.color.setHex(0xffffff);
+    e.sun.color.setHex(0xfff3dc);
     e.sun.intensity = 2.2;
-    e.hemi.color.setHex(0xcfe8ff);
+    e.hemi.color.setHex(0xcfe6ff);
     e.hemi.groundColor.setHex(this.hemiGround);
     e.hemi.intensity = 1.25;
-    const fog = e.scene.fog as THREE.Fog;
-    fog.near = Math.min(60, e.profile.fogFar * 0.3);
-    fog.far = e.profile.fogFar;
+    (e.scene.fog as THREE.FogExp2).density = fogDensity(e.profile.fogFar);
+    e.fill.color.setHex(0xbfd8ff);
+    e.fill.intensity = 0.3;
+    e.rim.color.setHex(0xffe2bd);
+    e.rim.intensity = 0.4;
   }
 }
 

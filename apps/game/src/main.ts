@@ -5,7 +5,7 @@
  */
 import './ui/styles.css';
 import * as THREE from 'three';
-import { EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
+import { JETPACK, EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
 import { Engine } from './engine/engine.js';
 import { Input } from './engine/input.js';
 import { FollowCamera } from './engine/camera.js';
@@ -143,7 +143,7 @@ function loadStage(scene: SceneId) {
   applyQuality();
   if (!isWorldId(scene)) {
     engine.scene.background = new THREE.Color(0x9fd8ff);
-    (engine.scene.fog as THREE.Fog | null)?.color.setHex(0xcfe8ff);
+    (engine.scene.fog as THREE.FogExp2 | null)?.color.setHex(0xcfe8ff);
   }
   oxygen = OXYGEN_SECONDS;
   music.setTheme(scene === 'lobi' ? 'lobi' : scene === 'podium' ? 'podium' : scene);
@@ -715,6 +715,7 @@ engine.onFrame((dt, t) => {
     net.sendState({ scene: stage.scene, x: round(b.x), y: round(b.y), z: round(b.z), ry: round(player.ry), anim: player.anim, riding, ...(mobility?.netExtras() ?? {}) });
   }
   hud.updateTimer(session, net.serverNow());
+  hud.setEnergy((mobility?.fuel ?? JETPACK.fuelMax) / JETPACK.fuelMax);
   if (isWorldId(stage.scene)) hud.drawMinimap(b.x, b.z, cam.yaw, player.ry, pointList(), remote.positions(), stage.scene);
   if (debug) debugEl.textContent = `FPS ${engine.fps.toFixed(0)} · ${engine.level} · chunk ${JSON.stringify(stage.view?.stats())} · pemain lain ${remote.count()} · draw ${engine.renderer.info.render.calls}`;
   exposeState();

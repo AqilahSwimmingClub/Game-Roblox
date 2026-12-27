@@ -20,6 +20,8 @@ import { items as stock, type ShopItem } from './shop.js';
 export type MoveMode = 'jalan' | 'penumpang' | 'sepeda' | 'motor' | 'mobil' | 'bus' | 'pesawat' | 'jetpack' | 'perahu' | 'kapalselam';
 export type VehicleKind = 'sepeda' | 'motor' | 'mobil' | 'bus' | 'pesawat' | 'perahu' | 'kapalselam';
 /** Kendaraan air: hanya bergerak di dalam area air (perahu di permukaan, kapal selam di bawah permukaan). */
+/** Perahu berwarna ini tampil sebagai Jet Ski (fisika & aturan tetap perahu). */
+export const JETSKI_COLORS: readonly number[] = [0xff4fa3, 0x19d3c5];
 export const WATER_VEHICLES: readonly VehicleKind[] = ['perahu', 'kapalselam'];
 
 export const MOVE_MODES: readonly MoveMode[] = ['jalan', 'penumpang', 'sepeda', 'motor', 'mobil', 'bus', 'pesawat', 'jetpack', 'perahu', 'kapalselam'];
