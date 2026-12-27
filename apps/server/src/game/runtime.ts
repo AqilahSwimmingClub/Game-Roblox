@@ -6,6 +6,7 @@
  * - Soal, kunci, penilaian, skor, peringkat dan podium sepenuhnya di server.
  * - Interest management: tiap pemain hanya menerima pemain terdekat di instance-nya.
  */
+import { plainText } from '@eduverse/shared';
 import crypto from 'node:crypto';
 import type { Namespace, Socket } from 'socket.io';
 import {
@@ -1372,7 +1373,7 @@ export class SessionRuntime {
       nama: s.nama,
       subject: q.subject,
       topic: q.topic,
-      prompt: q.prompt.slice(0, 120),
+      prompt: plainText(q.prompt).slice(0, 120),
       correct,
       points,
       attempt: finalAttempt && !correct && pd.attempt === 2 ? 2 : correct ? pd.attempt : 1,

@@ -1,4 +1,5 @@
 /** Ekspor hasil pembelajaran ke Excel dan PDF. */
+import { plainText } from '@eduverse/shared';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { query } from './db/pool.js';
@@ -83,7 +84,7 @@ export async function resultsXlsx(sessionId: string): Promise<Buffer> {
   const h2 = wa.addRow(['Waktu', 'No Absen', 'Nama', 'Mapel', 'Materi', 'Soal', 'Benar', 'Poin', 'Percobaan', 'Zona']);
   h2.font = { bold: true };
   for (const a of answers) {
-    wa.addRow([new Date(a.created_at).toLocaleString('id-ID'), a.absen, a.nickname, a.subject ?? '', a.topic ?? '', a.prompt ?? '', a.correct ? 'Ya' : 'Tidak', a.points, a.attempt, a.zone ?? '']);
+    wa.addRow([new Date(a.created_at).toLocaleString('id-ID'), a.absen, a.nickname, a.subject ?? '', a.topic ?? '', plainText(a.prompt ?? ''), a.correct ? 'Ya' : 'Tidak', a.points, a.attempt, a.zone ?? '']);
   }
   wa.columns.forEach((c, i) => (c.width = i === 5 ? 60 : 14));
   return Buffer.from(await wb.xlsx.writeBuffer());

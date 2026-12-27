@@ -1,5 +1,5 @@
 /** Buat sesi: kelas, mapel/paket soal, dunia aktif, durasi, poin, aturan, daftar siswa (opsional). */
-import { DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_SOURCE_LABEL, type SessionSettings, type QuestionRecord } from '@eduverse/shared';
+import { plainText, DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_SOURCE_LABEL, type SessionSettings, type QuestionRecord } from '@eduverse/shared';
 import { h, api, btn, modal } from '../lib.js';
 
 export function sessionFormView(): HTMLElement {
@@ -99,7 +99,7 @@ export function sessionFormView(): HTMLElement {
           .map((q) => {
             const cb = h('input', { type: 'checkbox', checked: chosen.has(q.id), 'data-qid': q.id }) as HTMLInputElement;
             cb.onchange = () => (cb.checked ? chosen.add(q.id) : chosen.delete(q.id));
-            return h('label', { class: 'check', style: 'align-items:flex-start' }, cb, h('span', null, h('b', null, q.prompt), h('div', { class: 'muted', style: 'font-size:12px' }, `${q.subject} · Kls ${q.grade} · ${q.difficulty}${q.source === 'bawaan' ? ' · bawaan' : ''}`)));
+            return h('label', { class: 'check', style: 'align-items:flex-start' }, cb, h('span', null, h('b', null, plainText(q.prompt)), h('div', { class: 'muted', style: 'font-size:12px' }, `${q.subject} · Kls ${q.grade} · ${q.difficulty}${q.source === 'bawaan' ? ' · bawaan' : ''}`)));
           }),
       );
     };

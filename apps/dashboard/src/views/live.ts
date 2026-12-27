@@ -5,7 +5,7 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
-import { EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
+import { plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
 import { h, api, btn, toast, onLeave, fmtDate, modal, download, getToken } from '../lib.js';
 import { SERVER_URL } from '../server.js';
 
@@ -337,7 +337,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
         ),
       ),
       r.recent.length
-        ? h('details', null, h('summary', { style: 'font-weight:800;cursor:pointer' }, 'Jawaban terakhir (50)'), h('div', { class: 'feed', style: 'margin-top:8px' }, ...r.recent.map((a) => h('div', null, `${fmtDate(a.created_at)} · ${a.nickname} (${a.absen}) · ${a.subject ?? ''} · ${a.correct ? 'benar +' + a.points : 'belum tepat'} — ${a.prompt.slice(0, 90)}`))))
+        ? h('details', null, h('summary', { style: 'font-weight:800;cursor:pointer' }, 'Jawaban terakhir (50)'), h('div', { class: 'feed', style: 'margin-top:8px' }, ...r.recent.map((a) => h('div', null, `${fmtDate(a.created_at)} · ${a.nickname} (${a.absen}) · ${a.subject ?? ''} · ${a.correct ? 'benar +' + a.points : 'belum tepat'} — ${plainText(a.prompt).slice(0, 90)}`))))
         : null,
     ));
   }
