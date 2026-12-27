@@ -1,10 +1,12 @@
 /** Unggah soal seperti di aplikasi CBT: berkas Word/Excel (boleh dengan berkas kunci terpisah), teks tempelan, atau bantuan AI. */
-import { SUBJECTS, OPTION_IMAGE_MAX, QUESTION_TYPE_LABEL, aiPrompt, validateQuestion, type QuestionRecord } from '@eduverse/shared';
+import { SUBJECTS, OPTION_IMAGE_MAX, QUESTION_TYPE_LABEL, aiPrompt, validateQuestion } from '@eduverse/shared';
 import { h, api, btn, toast, modal, download } from '../lib.js';
-import { rich, richInline } from '../rich.js';
+import { rich } from '../rich.js';
 import { shrinkImage } from './soalGambar.js';
+import { soalIsi, type QIn } from './soalTampil.js';
+import { paketHash } from './questions.js';
+import type { PaketRef } from './soalEditor.js';
 
-type QIn = Omit<QuestionRecord, 'id'>;
 interface Row {
   row: number;
   question: QIn | null;
@@ -33,14 +35,27 @@ const remembered = (): { subject?: string; grade?: string } => {
   }
 };
 
-export function importer(refresh: () => Promise<void>) {
-  const mem = remembered();
+/** `paket` = paket tujuan (null: paket baru dari judul yang diisi). Setelah tersimpan, `go` membuka paketnya. */
+export function importer(paket: PaketRef | null, go: (hash: string) => void, start: 'berkas' | 'tempel' | 'ai' = 'berkas') {
+  const mem: { subject?: string; grade?: string } = paket ? { subject: paket.subject, grade: String(paket.grade) } : remembered();
   const subject = h('select', { class: 'in', 'data-field': 'subject' }, h('option', { value: '' }, 'Pilih mapel…'), ...SUBJECTS.map((s) => h('option', { value: s, selected: mem.subject === s }, s))) as HTMLSelectElement;
   const grade = h('select', { class: 'in', 'data-field': 'grade' }, h('option', { value: '' }, 'Pilih kelas…'), ...[1, 2, 3, 4, 5, 6].map((g) => h('option', { value: String(g), selected: mem.grade === String(g) }, `Kelas ${g}`))) as HTMLSelectElement;
-  const topic = h('input', { class: 'in', maxlength: 200, placeholder: 'mis. Pecahan', 'data-field': 'topic' }) as HTMLInputElement;
+  const topic = h('input', { class: 'in', maxlength: 200, placeholder: 'mis. Ulangan Pecahan 1', value: paket?.topic ?? '', 'data-field': 'topic' }) as HTMLInputElement;
   const difficulty = h('select', { class: 'in', 'data-field': 'difficulty' }, ...['mudah', 'sedang', 'sulit'].map((d) => h('option', { value: d, selected: d === 'sedang' }, d))) as HTMLSelectElement;
 
-  const file = h('input', { type: 'file', multiple: true, accept: '.docx,.xlsx,.txt,.md', class: 'in', 'data-field': 'file' }) as HTMLInputElement;
+  const file = h('input', { type: 'file', multiple: true, accept: '.docx,.xlsx,.txt,.md', 'data-field': 'file', 'aria-label': 'Pilih berkas soal' }) as HTMLInputElement;
+  const fileNames = h('span', { class: 'muted' }, 'Belum ada berkas dipilih.');
+  file.addEventListener('change', () => {
+    const files = [...(file.files ?? [])];
+    fileNames.textContent = files.length ? files.map((f) => f.name).join(' + ') : 'Belum ada berkas dipilih.';
+    // judul paket diisi dari nama berkas soalnya (bukan berkas kunci)
+    const main = files.find((f) => !/kunci|jawaban/i.test(f.name)) ?? files[0];
+    if (main && !topic.value.trim()) {
+      topic.value = main.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200);
+      topic.dispatchEvent(new Event('input'));
+    }
+    if (files.length && paket) check.click();
+  });
   const paste = h('textarea', { class: 'in', style: 'min-height:180px', 'data-field': 'paste', placeholder: '1. Hasil dari 12 × 5 adalah ....\nA. 50\nB. 60\nC. 65\nD. 70\nKunci: B\nPembahasan: 12 × 5 = 60' }) as HTMLTextAreaElement;
 
   // ---------- perintah AI ----------
@@ -70,16 +85,23 @@ export function importer(refresh: () => Promise<void>) {
     berkas: h(
       'div',
       { class: 'col' },
-      h('p', { class: 'muted', style: 'margin:0' }, 'Berkas yang dipakai di aplikasi CBT bisa langsung dipakai di sini. Bila kuncinya ada di berkas lain, pilih kedua berkas sekaligus.'),
-      file,
-      h('details', null, h('summary', { style: 'font-weight:800;cursor:pointer' }, 'Butuh templat?'), h('div', { class: 'row', style: 'margin-top:8px' }, btn('Templat Excel', 'putih kecil', () => download('/questions/template.xlsx', 'templat-soal-eduverse.xlsx')), btn('Templat Word', 'putih kecil', () => download('/questions/template.docx', 'templat-soal-eduverse.docx')))),
+      h('p', null, 'Pilih berkas Word (.docx) atau Excel (.xlsx) yang biasa dipakai di aplikasi CBT. Bila kuncinya ada di berkas Word terpisah, pilih kedua berkas sekaligus. Hasilnya ditampilkan dulu untuk diperiksa sebelum disimpan.'),
+      h('div', { class: 'row' }, h('span', { class: 'btn utama unggah' }, 'Pilih berkas', file), fileNames),
+      h(
+        'details',
+        null,
+        h('summary', null, 'Cara menulis soal di Word'),
+        h('pre', { class: 'contoh' }, 'Bacaan untuk soal nomor 1-2\n(tulis bacaan di sini)\n\n1. Isi pertanyaan ....\nA. pilihan pertama\nB. pilihan kedua\nC. pilihan ketiga\nD. pilihan keempat\nKunci: B\n\n2. Pilih semua yang benar ....\nA. ...\nB. ...\nC. ...\nKunci: A, C\n\n3. Tentukan benar atau salah.\nA. pernyataan pertama\nB. pernyataan kedua\nKunci: B, S\nPembahasan: boleh diisi, boleh tidak'),
+        h('p', { class: 'muted' }, 'Gambar di dalam Word ikut terambil. Kunci juga boleh dikumpulkan di akhir berkas di bawah tulisan "Kunci Jawaban". Soal uraian tidak diambil.'),
+      ),
+      h('details', null, h('summary', null, 'Unduh templat Word atau Excel'), h('div', { class: 'row', style: 'margin-top:8px' }, btn('Templat Excel', 'kecil', () => download('/questions/template.xlsx', 'templat-soal-eduverse.xlsx')), btn('Templat Word', 'kecil', () => download('/questions/template.docx', 'templat-soal-eduverse.docx')))),
     ),
     tempel: h('div', { class: 'col' }, pasteHelp, paste),
     ai: h(
       'div',
       { class: 'col' },
       h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px' }, h('label', { class: 'f' }, 'Perintah', mode), h('label', { class: 'f' }, 'Jumlah soal', count), h('label', { class: 'f', style: 'grid-auto-flow:column;justify-content:start;align-items:center;gap:8px' }, mixed, 'Bentuk campuran')),
-      h('details', null, h('summary', { style: 'font-weight:800;cursor:pointer' }, 'Lihat isi perintah'), promptText),
+      h('details', null, h('summary', null, 'Lihat isi perintah'), promptText),
       h('div', { class: 'row' }, copyPrompt),
     ),
   };
@@ -95,7 +117,7 @@ export function importer(refresh: () => Promise<void>) {
   };
   for (const [id, label] of [['berkas', 'Berkas Word/Excel'], ['tempel', 'Tempel teks'], ['ai', 'Buat dengan AI']] as const) tabs.append(h('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => open(id) }, label));
 
-  const check = btn('Periksa soal', 'biru', async () => {
+  const check = btn('Periksa soal', 'utama', async () => {
     const files = [...(file.files ?? [])];
     if (tab === 'berkas' && !files.length) return toast('Pilih berkas soalnya dulu', true);
     if (tab !== 'berkas' && !paste.value.trim()) return toast('Tempel teks soalnya dulu', true);
@@ -140,8 +162,6 @@ export function importer(refresh: () => Promise<void>) {
   function card(x: Row): HTMLElement {
     const q = x.question;
     if (!q) return h('div', { class: 'kartu-soal bad' }, h('b', null, `No/baris ${x.row}`), h('span', { class: 'err' }, x.errors.join(' · ')));
-    const k = q.key;
-    const right = (i: number) => (k.type === 'pg' ? k.index === i : k.type === 'pgk' ? k.indices.includes(i) : false);
     const pic = h('div');
     const pick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', style: 'display:none' }) as HTMLInputElement;
     const showPic = () => pic.replaceChildren(...(q.image ? [h('img', { src: q.image, alt: 'Gambar soal' })] : []));
@@ -160,18 +180,11 @@ export function importer(refresh: () => Promise<void>) {
       'div',
       { class: `kartu-soal preview-row${x.errors.length ? ' bad' : x.duplicate ? ' dup' : ''}` },
       h('div', { class: 'row', style: 'gap:6px' }, h('b', { class: 'grow' }, `No/baris ${x.row}`), h('span', { class: 'chip ungu' }, QUESTION_TYPE_LABEL[q.type]), h('span', { class: 'chip abu' }, `${q.points} poin`), x.duplicate ? h('span', { class: 'chip oranye' }, 'Sudah ada di bank') : null),
-      q.stimulus ? h('div', { class: 'stim' }, rich(q.stimulus)) : null,
-      h('div', { style: 'font-weight:700' }, rich(q.prompt)),
-      pic,
-      q.type === 'jodoh'
-        ? h('div', null, q.options.map((o, i) => `${o} → ${q.right[i]}`).join(' · '))
-        : q.options.length
-          ? h('ol', null, ...q.options.map((o, i) => h('li', { class: right(i) ? 'kunci' : '' }, q.optionImages?.[i] ? h('img', { src: q.optionImages[i]!, alt: `Gambar pilihan ${i + 1}` }) : null, richInline(o), right(i) ? ' ✓' : k.type === 'kategori' ? h('b', { style: `color:${k.values[i] ? '#C2410C' : '#1B7F45'}` }, ` — ${q.right[k.values[i]!] ?? '?'}`) : null)))
-          : h('div', null, `Kunci: ${k.type === 'isian' ? k.accepted.join(' / ') : k.type === 'bs' ? (k.value ? 'Benar' : 'Salah') : '?'}`),
+      ...soalIsi(q, pic),
       q.explanation ? h('div', { class: 'muted', style: 'font-size:14px' }, rich(`Pembahasan: ${q.explanation}`)) : null,
       x.errors.length ? h('div', { class: 'err' }, x.errors.join(' · ')) : null,
       ...(x.notes ?? []).map((n) => h('div', { style: 'color:#9A5B00;font-weight:700;font-size:14px' }, `⚠️ ${n}`)),
-      h('div', { class: 'row' }, btn('Pasang gambar', 'putih kecil', () => pick.click()), pick),
+      h('div', { class: 'row' }, btn('Pasang gambar', 'kecil', () => pick.click()), pick),
     );
   }
 
@@ -203,7 +216,7 @@ export function importer(refresh: () => Promise<void>) {
       list,
       r.duplicates ? h('label', { class: 'f' }, 'Soal yang sudah ada di bank', dupMode) : h('span'),
       progress,
-      btn(`Simpan ${good.length} soal ke bank`, 'hijau', async () => {
+      btn(`Simpan ${good.length} soal ke bank`, 'utama', async () => {
         if (!good.length) return toast('Belum ada soal yang siap disimpan', true);
         const total = { inserted: 0, updated: 0, skipped: 0 };
         const qs = good.map((x) => x.question!);
@@ -226,23 +239,25 @@ export function importer(refresh: () => Promise<void>) {
         }
         toast(`${total.inserted} soal baru, ${total.updated} diperbarui, ${total.skipped} dilewati${bad ? ` · ${bad} bermasalah tidak disimpan` : ''}`);
         m.close();
-        await refresh();
+        const first = qs[0]!;
+        go(paketHash(first));
       }),
     );
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  open('berkas');
+  open(start);
   const m = modal(
     h(
       'div',
       { class: 'card col' },
-      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Unggah Soal'), btn('Tutup', 'putih kecil', () => m.close())),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px' }, h('label', { class: 'f' }, 'Mata pelajaran', subject), h('label', { class: 'f' }, 'Kelas', grade), h('label', { class: 'f' }, 'Materi (opsional)', topic), h('label', { class: 'f' }, 'Kesulitan', difficulty)),
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Unggah soal'), btn('Tutup', 'kecil', () => m.close())),
+      h('div', { class: 'kisi' }, h('label', { class: 'f' }, 'Judul paket / materi', topic), h('label', { class: 'f' }, 'Mata pelajaran', subject), h('label', { class: 'f' }, 'Kelas', grade), h('label', { class: 'f' }, 'Kesulitan', difficulty)),
       tabs,
       holder,
       check,
       out,
     ),
+    true,
   );
 }

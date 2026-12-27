@@ -102,7 +102,7 @@ try {
     await teacher.getByRole('button', { name: 'Masuk', exact: true }).click();
     await teacher.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
     await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
-    await teacher.getByRole('button', { name: /Unggah Soal/ }).click();
+    await teacher.getByRole('button', { name: 'Unggah soal' }).click();
     // gambar PNG kotak ungu 200×120 dibuat di browser
     const png = await teacher.evaluate(() => {
       const c = document.createElement('canvas');
@@ -131,9 +131,15 @@ try {
     await shot(teacher, 'u1-periksa');
     await teacher.getByRole('button', { name: 'Simpan 3 soal ke bank' }).click();
     await teacher.getByText('3 soal baru').waitFor({ timeout: 15000 });
+    // langsung dibawa ke paketnya; judul diambil dari nama berkas soal (bukan berkas kunci), urutannya sama dengan naskah
+    await teacher.getByRole('heading', { name: 'Ulangan Harian' }).waitFor({ timeout: 10000 });
+    must((await teacher.locator('article.soal').count()) === 3, 'isi paket bukan 3 soal');
+    must((await teacher.locator('article.soal').nth(1).innerText()).includes('kelipatan 6'), 'urutan soal berubah');
+    must((await teacher.locator('article.soal').nth(1).locator('li.kunci').count()) === 2, 'kunci tidak ditandai');
+    await shot(teacher, 'u1-paket');
   });
   await step('Tempel jawaban AI (lengkap dengan kalimat pembuka) → langsung terbaca; unggah ulang dikenali sebagai duplikat', async () => {
-    await teacher.getByRole('button', { name: /Unggah Soal/ }).click();
+    await teacher.getByRole('button', { name: 'Unggah soal' }).click();
     await teacher.getByRole('tab', { name: 'Buat dengan AI' }).click();
     await teacher.locator('.modal [data-field=paste]').fill('Tentu! Ini soalnya:\n```\n=== MULAI SOAL ===\n1. Hasil dari {1/2} + {1/4} adalah ....\nA. {3/4}\nB. {2/6}\nKunci: A\nPembahasan: {1/2} = {2/4}.\n\n2. Pilih semua bilangan kelipatan 6.\nA. 12\nB. 16\nC. 18\nD. 20\nKunci: A, C\n=== SELESAI SOAL ===\n```');
     await shot(teacher, 'u2-ai');
@@ -144,12 +150,50 @@ try {
     await teacher.locator('.modal').getByRole('button', { name: 'Tutup' }).click();
   });
   await step('Editor membuka soal hasil unggah tanpa mengubah kuncinya', async () => {
-    const row = teacher.locator('tbody tr', { hasText: 'Benar atau salahkah' });
+    const row = teacher.locator('article.soal', { hasText: 'Benar atau salahkah' });
     await row.getByRole('button', { name: 'Ubah' }).click();
-    await teacher.locator('.modal').getByRole('button', { name: 'Simpan', exact: true }).click();
+    await shot(teacher, 'u2-editor');
+    await teacher.locator('.modal').getByRole('button', { name: 'Simpan soal' }).click();
     await teacher.getByText('Soal disimpan').waitFor({ timeout: 10000 });
     const q = (await http('/questions?type=kategori')).body.items[0];
     must(JSON.stringify(q.key) === '{"type":"kategori","values":[0,1,0]}' && q.right.join() === 'Benar,Salah' && q.stimulus.includes('| Senin | 24 |'), JSON.stringify(q));
+  });
+  await step('Buat paket baru → tulis dua soal dengan menandai jawabannya → ganti judul paket → siap dimainkan dari paket', async () => {
+    await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
+    await teacher.getByRole('button', { name: 'Buat paket soal' }).click();
+    await teacher.locator('.modal [data-field=title]').fill('Kuis IPAS');
+    await teacher.locator('.modal [data-field=subject]').selectOption({ index: 1 });
+    await teacher.getByRole('button', { name: 'Buat paket', exact: true }).click();
+    await teacher.getByText('Paket ini masih kosong').waitFor({ timeout: 10000 });
+    await teacher.getByRole('button', { name: 'Tambah soal' }).click();
+    const isi = async (tanya, opsi, benar) => {
+      await teacher.locator('.modal [data-field=prompt]').fill(tanya);
+      for (const [i, o] of opsi.entries()) await teacher.getByLabel(`Pilihan ${'ABCD'[i]}`, { exact: true }).fill(o);
+      await teacher.getByLabel(`Pilihan ${'ABCD'[benar]} benar`).check();
+    };
+    await teacher.locator('.modal [data-field=prompt]').fill('Belum ditandai');
+    await teacher.getByRole('button', { name: 'Simpan soal' }).click();
+    await teacher.getByText('Tandai dulu jawaban yang benar').waitFor();
+    await isi('Hewan pemakan rumput disebut ....', ['karnivora', 'omnivora', 'herbivora', 'insektivora'], 2);
+    await teacher.getByRole('button', { name: 'Simpan, lalu tambah lagi' }).click();
+    await teacher.waitForFunction(() => document.querySelector('.modal [data-field=prompt]')?.value === '', null, { timeout: 10000 });
+    await isi('Alat gerak ikan adalah ....', ['sirip', 'sayap', 'kaki', 'tangan'], 0);
+    await teacher.getByRole('button', { name: 'Simpan soal' }).click();
+    await teacher.locator('article.soal').nth(1).waitFor({ timeout: 10000 });
+    const kunci = (await http('/questions?search=pemakan')).body.items[0];
+    must(kunci.key.index === 2 && kunci.topic === 'Kuis IPAS', JSON.stringify(kunci));
+    await teacher.getByRole('button', { name: 'Ubah paket' }).click();
+    await teacher.locator('.modal [data-field=title]').fill('Kuis IPAS 1');
+    await teacher.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await teacher.getByRole('heading', { name: 'Kuis IPAS 1' }).waitFor({ timeout: 10000 });
+    must((await http('/questions/paket')).body.items.find((x) => x.topic === 'Kuis IPAS 1')?.n === 2, 'judul paket tidak berubah');
+    await teacher.getByRole('button', { name: 'Mainkan paket ini' }).click();
+    await teacher.getByText('2 soal akan dipakai').waitFor({ timeout: 10000 });
+    await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
+    teacher.once('dialog', (d) => d.accept());
+    await teacher.locator('[data-paket="Kuis IPAS 1"]').getByRole('button', { name: 'Hapus' }).click();
+    await teacher.locator('[data-paket="Kuis IPAS 1"]').waitFor({ state: 'detached', timeout: 10000 });
+    await shot(teacher, 'u2-bank');
   });
   must(!errors.length, `galat Dashboard: ${errors.join(' | ')}`);
 

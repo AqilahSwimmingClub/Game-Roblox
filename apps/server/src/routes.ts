@@ -419,6 +419,8 @@ export function apiRouter(registry: RuntimeRegistry) {
           type: q.type,
           source: q.source === 'guru' || q.source === 'bawaan' ? q.source : undefined,
           difficulty: q.difficulty,
+          topic: q.topic === undefined ? undefined : String(q.topic).slice(0, 200),
+          oldestFirst: q.urut === 'lama',
           page: q.page ? Number(q.page) : 1,
           pageSize: q.pageSize ? Number(q.pageSize) : 25,
         }),
@@ -435,6 +437,23 @@ export function apiRouter(registry: RuntimeRegistry) {
       const src = await query<{ source: string; n: number }>('SELECT source, count(*)::int n FROM questions WHERE teacher_id = $1 GROUP BY 1', [t.sub]);
       const bySource = { guru: 0, bawaan: 0, ...Object.fromEntries(src.rows.map((x) => [x.source, x.n])) };
       res.json({ total: s.rows.reduce((a, x) => a + x.n, 0), bySubject: s.rows, bySource, subjects: SUBJECTS, imports: b.rows });
+    }),
+  );
+
+  // Paket soal (seperti di aplikasi CBT): soal dikelompokkan menurut mapel + kelas + judul
+  r.get(
+    '/questions/paket',
+    wrap(async (_req, res) => {
+      res.json({ items: await repo.listPaket(teacherOf(res).sub) });
+    }),
+  );
+  r.put(
+    '/questions/paket',
+    wrap(async (req, res) => {
+      const key = z.object({ subject: z.string().trim().min(1).max(100), grade: z.number().int().min(1).max(6), topic: z.string().trim().max(200) });
+      const b = z.object({ from: z.object({ subject: z.string().max(100), grade: z.number().int(), topic: z.string().max(200) }), to: key }).safeParse(req.body);
+      if (!b.success || !(SUBJECTS as readonly string[]).includes(b.data.to.subject)) return res.status(400).json({ error: 'Isi judul, mata pelajaran, dan kelas paket.' });
+      res.json({ updated: await repo.renamePaket(teacherOf(res).sub, b.data.from, b.data.to) });
     }),
   );
 

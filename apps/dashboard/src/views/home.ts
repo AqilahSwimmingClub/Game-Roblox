@@ -25,14 +25,14 @@ export async function homeView(): Promise<HTMLElement> {
   return h(
     'main',
     null,
-    h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Beranda'), btn('+ Buat Sesi Permainan', 'hijau besar', () => void (location.hash = '#/sesi/baru')), btn('Bank Soal', 'putih besar', () => void (location.hash = '#/soal'))),
+    h('div', { class: 'judul' }, h('h1', null, 'Beranda'), h('div', { class: 'aksi' }, btn('Buka bank soal', 'putih', () => void (location.hash = '#/soal')), btn('Buat Sesi Permainan', 'utama', () => void (location.hash = '#/sesi/baru')))),
     h(
       'div',
       { class: 'grid g4' },
-      stat('Total soal di bank', stats.total, '#8B5CF6', 'S'),
-      stat('Mata pelajaran', subjects.size, '#3BA7FF', 'M'),
-      stat('Sesi sedang aktif', active.length, '#2FBF71', 'A'),
-      stat('Total sesi', sessions.items.length, '#FF8A3D', 'R'),
+      stat('Total soal di bank', stats.total, '#1568bd', 'S'),
+      stat('Mata pelajaran', subjects.size, '#1568bd', 'M'),
+      stat('Sesi sedang aktif', active.length, '#17713f', 'A'),
+      stat('Total sesi', sessions.items.length, '#b56a00', 'R'),
     ),
     stats.total === 0
       ? h(
@@ -64,9 +64,9 @@ export async function homeView(): Promise<HTMLElement> {
                   h(
                     'tr',
                     null,
-                    h('td', { style: 'font-weight:900' }, s.title),
+                    h('td', { style: 'font-weight:700' }, s.title),
                     h('td', null, s.class_name),
-                    h('td', { style: 'font-family:Fredoka;letter-spacing:.08em' }, s.code),
+                    h('td', { style: 'font-family:var(--judul);font-weight:700;letter-spacing:.08em' }, s.code),
                     h('td', null, h('span', { class: `status ${s.status}`, style: 'font-size:14px' }, STATUS[s.status] ?? s.status)),
                     h('td', null, String(s.students)),
                     h('td', null, String(s.answers)),

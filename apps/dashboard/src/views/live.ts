@@ -191,7 +191,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
               'tr',
               null,
               h('td', null, String(s.absen)),
-              h('td', { style: 'font-weight:900' }, s.nama),
+              h('td', { style: 'font-weight:700' }, s.nama),
               h(
                 'td',
                 null,
@@ -199,7 +199,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
                 !s.claimed ? 'Belum masuk' : !s.approved ? h('span', { class: 'chip oranye' }, 'Perlu disetujui') : s.online ? 'Online' : 'Terputus',
               ),
               h('td', null, s.online ? `${SCENE[s.scene ?? ''] ?? '—'}${s.zoneName ? ' · ' + s.zoneName : ''}${s.mode && s.mode !== 'Berjalan' ? ' · ' + s.mode : ''}` : '—'),
-              h('td', { style: 'font-family:Fredoka;font-size:18px' }, String(s.poin)),
+              h('td', { style: 'font-family:var(--judul);font-weight:700;font-size:18px' }, String(s.poin)),
               h('td', { title: 'Uang virtual untuk jual beli di Kota Hidup (tidak memengaruhi poin)' }, s.saldo === undefined ? '—' : `Rp${s.saldo.toLocaleString('id-ID')} · ${s.barang ?? 0} barang`),
               h('td', null, charBadge(s.avatar)),
               h('td', null, `${s.benar} benar / ${s.dijawab - s.benar} salah`),
@@ -232,9 +232,9 @@ export async function liveView(id: string): Promise<HTMLElement> {
             h(
               'div',
               { class: 'row', style: 'padding:8px 10px;border-radius:12px;background:#F5F8FD;flex-wrap:nowrap' },
-              h('div', { style: `width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:Fredoka;font-weight:700;background:${medal[(s.rank ?? 9) - 1] ?? '#E4EAF4'}` }, String(s.rank)),
-              h('div', { class: 'grow', style: 'font-weight:900' }, `${s.nama} `, h('span', { class: 'muted' }, `(${s.absen})`)),
-              h('div', { style: 'font-family:Fredoka;font-size:20px' }, String(s.poin)),
+              h('div', { style: `width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:var(--judul);font-weight:700;font-weight:700;background:${medal[(s.rank ?? 9) - 1] ?? '#E4EAF4'}` }, String(s.rank)),
+              h('div', { class: 'grow', style: 'font-weight:700' }, `${s.nama} `, h('span', { class: 'muted' }, `(${s.absen})`)),
+              h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:20px' }, String(s.poin)),
             ),
           )
         : [h('p', { class: 'muted' }, 'Papan skor muncul setelah ada jawaban.')]),
@@ -318,10 +318,10 @@ export async function liveView(id: string): Promise<HTMLElement> {
             h(
               'div',
               { class: 'card col', style: `align-items:center;min-width:160px;padding:12px;background:${rk === 1 ? '#FFF6D6' : rk === 2 ? '#F1F4F9' : '#FBEBDD'}` },
-              h('div', { style: 'font-family:Fredoka;font-size:28px' }, `Juara ${rk}`),
-              h('div', { style: 'font-weight:900;font-size:18px' }, `${s!.nama} (${s!.absen})`),
+              h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:28px' }, `Juara ${rk}`),
+              h('div', { style: 'font-weight:700;font-size:18px' }, `${s!.nama} (${s!.absen})`),
               charBadge(s!.avatar),
-              h('div', { style: 'font-family:Fredoka;font-size:22px' }, `${s!.poin} poin`),
+              h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:22px' }, `${s!.poin} poin`),
             ),
           ),
       ),
@@ -333,7 +333,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
           'table',
           null,
           h('thead', null, h('tr', null, ...['Peringkat', 'Absen', 'Nama', 'Poin', 'Benar', 'Dijawab', 'Ketepatan'].map((t) => h('th', null, t)))),
-          h('tbody', null, ...r.rows.map((x) => h('tr', null, h('td', null, `#${x.rank}`), h('td', null, String(x.absen)), h('td', { style: 'font-weight:900' }, x.nama), h('td', null, String(x.poin)), h('td', null, String(x.benar)), h('td', null, String(x.dijawab)), h('td', null, `${x.ketepatan}%`)))),
+          h('tbody', null, ...r.rows.map((x) => h('tr', null, h('td', null, `#${x.rank}`), h('td', null, String(x.absen)), h('td', { style: 'font-weight:700' }, x.nama), h('td', null, String(x.poin)), h('td', null, String(x.benar)), h('td', null, String(x.dijawab)), h('td', null, `${x.ketepatan}%`)))),
         ),
       ),
       r.recent.length

@@ -139,8 +139,9 @@ export function runLeave() {
   cleanups = [];
 }
 
-export function modal(content: HTMLElement) {
-  const m = h('div', { class: 'modal', onclick: (e: Event) => e.target === m && m.remove() }, content);
+/** `sticky` = ketukan di luar kotak tidak menutup (isian guru tidak hilang karena salah sentuh). */
+export function modal(content: HTMLElement, sticky = false) {
+  const m = h('div', { class: 'modal', onclick: (e: Event) => !sticky && e.target === m && m.remove() }, content);
   document.body.appendChild(m);
   return { close: () => m.remove() };
 }

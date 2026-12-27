@@ -11,9 +11,9 @@ export function loginView(onDone: () => void): HTMLElement {
   const name = h('input', { class: 'in', autocomplete: 'name', placeholder: 'mis. Bu Sari' }) as HTMLInputElement;
   const code = h('input', { class: 'in', placeholder: 'Dari admin sekolah (kosongkan untuk guru pertama)' }) as HTMLInputElement;
   const extra = h('div', { class: 'col' }, h('label', { class: 'f' }, 'Nama guru', name), h('label', { class: 'f' }, 'Kode pendaftaran guru', code));
-  const title = h('h2', null, 'Masuk Dashboard Guru');
+  const title = h('h1', null, 'Masuk Dashboard Guru');
   const switcher = h('a', { href: '#' });
-  const submit = btn('Masuk', 'hijau besar', async () => {
+  const submit = btn('Masuk', 'utama', async () => {
     err.textContent = '';
     try {
       if (mode === 'daftar') {
@@ -41,20 +41,31 @@ export function loginView(onDone: () => void): HTMLElement {
   });
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && submit.click());
   render();
+  const eye = h('button', { type: 'button', 'aria-pressed': 'false' }, 'Lihat');
+  eye.addEventListener('click', () => {
+    const on = pw.type === 'password';
+    pw.type = on ? 'text' : 'password';
+    eye.textContent = on ? 'Tutup' : 'Lihat';
+    eye.setAttribute('aria-pressed', String(on));
+  });
   return h(
     'div',
-    { class: 'login' },
+    { class: 'masuk' },
+    h('div', { class: 'masuk-logo' }, h('img', { src: `${import.meta.env.BASE_URL}icon.svg`, alt: '' }), h('b', null, 'EDUVERSE'), h('span', null, 'The Learning Adventure')),
     h(
       'div',
-      { class: 'card col' },
-      h('div', { style: 'font-family:Fredoka;font-size:40px;font-weight:700;color:#3BA7FF;text-align:center' }, 'EDUVERSE'),
-      title,
-      h('label', { class: 'f' }, 'Email', email),
-      h('label', { class: 'f' }, 'Kata sandi', pw),
-      extra,
-      err,
-      submit,
-      switcher,
+      { class: 'masuk-isi' },
+      h(
+        'div',
+        { class: 'kotak' },
+        h('div', { class: 'kepala' }, title, h('p', null, 'Kelola soal, sesi permainan, dan hasil belajar kelas Anda.')),
+        h('label', { class: 'f' }, 'Email', email),
+        h('label', { class: 'f' }, 'Kata sandi', h('span', { class: 'sandi' }, pw, eye)),
+        extra,
+        err,
+        submit,
+        switcher,
+      ),
     ),
   );
 }

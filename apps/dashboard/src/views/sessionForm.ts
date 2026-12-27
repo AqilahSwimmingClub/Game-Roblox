@@ -1,6 +1,7 @@
 /** Buat sesi: kelas, mapel/paket soal, dunia aktif, durasi, poin, aturan, daftar siswa (opsional). */
 import { plainText, DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_SOURCE_LABEL, type SessionSettings, type QuestionRecord } from '@eduverse/shared';
-import { h, api, btn, modal } from '../lib.js';
+import { h, api, btn, modal, toast } from '../lib.js';
+import { listPaket, paketIds, paketName, typeSummary, type PaketKey } from './questions.js';
 
 export function sessionFormView(): HTMLElement {
   const s: SessionSettings = { ...DEFAULT_SETTINGS };
@@ -38,29 +39,58 @@ export function sessionFormView(): HTMLElement {
     ...(['guru', 'bawaan', 'gabungan'] as const).map((v) => h('option', { value: v, selected: v === 'guru' }, QUESTION_SOURCE_LABEL[v])),
   ) as HTMLSelectElement;
   const diffChecks = (['mudah', 'sedang', 'sulit'] as const).map((d) => ({ d, ...check(d[0]!.toUpperCase() + d.slice(1), false) }));
-  const pickMode = h('select', { class: 'in', 'data-field': 'pickMode' }, h('option', { value: 'semua' }, 'Semua soal yang cocok'), h('option', { value: 'acak' }, 'Acak sejumlah soal'), h('option', { value: 'pilih' }, 'Pilih soal tertentu')) as HTMLSelectElement;
+  const pickMode = h('select', { class: 'in', 'data-field': 'pickMode' }, h('option', { value: 'semua' }, 'Semua soal yang cocok'), h('option', { value: 'paket' }, 'Paket soal tertentu'), h('option', { value: 'acak' }, 'Acak sejumlah soal'), h('option', { value: 'pilih' }, 'Pilih soal tertentu')) as HTMLSelectElement;
   const randomN = num(20, 1, 10000);
   const chosen = new Set<string>();
-  const chosenInfo = h('span', { class: 'muted', style: 'font-weight:800' }, 'Belum ada soal dipilih');
-  const poolInfo = h('div', { class: 'pool-info', style: 'font-weight:800' }, 'Menghitung soal…');
+  /** Paket yang dicentang → daftar id soalnya. */
+  const pakets = new Map<string, string[]>();
+  const paketKey = (p: PaketKey) => `${p.subject}|${p.grade}|${p.topic}|${p.source}`;
+  const paketWrap = h('div', { class: 'col', style: 'display:none;gap:.2rem;max-height:300px;overflow:auto' });
+  const pickedIds = () => (pickMode.value === 'pilih' ? [...chosen] : pickMode.value === 'paket' ? [...pakets.values()].flat() : undefined);
+  async function drawPaket(first?: PaketKey) {
+    const all = await listPaket();
+    paketWrap.replaceChildren(
+      ...(all.length ? [] : [h('p', { class: 'muted' }, 'Belum ada paket di Bank Soal.')]),
+      ...all.map((p) => {
+        const cb = h('input', { type: 'checkbox', 'data-paket': paketName(p) }) as HTMLInputElement;
+        const toggle = async () => {
+          if (cb.checked) {
+            pakets.set(paketKey(p), await paketIds(p));
+            if (p.source === 'bawaan' && sourceSel.value === 'guru') sourceSel.value = 'gabungan';
+          } else pakets.delete(paketKey(p));
+          updateCount();
+        };
+        cb.addEventListener('change', () => void toggle().catch((e: Error) => toast(e.message, true)));
+        if (first && paketKey(first) === paketKey(p)) {
+          cb.checked = true;
+          void toggle();
+        }
+        return h('label', { class: 'check', style: 'align-items:flex-start' }, cb, h('span', null, paketName(p), h('div', { class: 'muted', style: 'font-weight:400;font-size:.9rem' }, `${p.subject}, kelas ${p.grade}. ${typeSummary(p.types)}${p.source === 'bawaan' ? ' (soal contoh)' : ''}`)));
+      }),
+    );
+  }
+  const chosenInfo = h('span', { class: 'muted', style: 'font-weight:600' }, 'Belum ada soal dipilih');
+  const poolInfo = h('div', { class: 'pool-info', style: 'font-weight:600' }, 'Menghitung soal…');
   const randomWrap = h('label', { class: 'f', style: 'display:none' }, 'Jumlah soal acak untuk sesi ini', randomN);
-  const pickWrap = h('div', { class: 'row', style: 'display:none;gap:8px;align-items:center' }, btn('Pilih Soal…', 'putih kecil', () => void openPicker()), chosenInfo);
+  const pickWrap = h('div', { class: 'row', style: 'display:none;gap:8px;align-items:center' }, btn('Pilih Soal…', 'kecil', () => void openPicker()), chosenInfo);
   let poolTotal = -1;
   const currentPool = () => ({
     settings: { subjects: subjectChecks.filter((c) => c.i.checked).map((c) => c.sub), grade: grade.value ? Number(grade.value) : null, questionSource: sourceSel.value as SessionSettings['questionSource'], difficulties: diffChecks.filter((x) => x.i.checked).map((x) => x.d) },
-    questionIds: pickMode.value === 'pilih' ? [...chosen] : undefined,
+    questionIds: pickedIds(),
   });
   let countTimer = 0;
   const updateCount = () => {
     randomWrap.style.display = pickMode.value === 'acak' ? '' : 'none';
+    paketWrap.style.display = pickMode.value === 'paket' ? 'flex' : 'none';
+    if (pickMode.value === 'paket' && !paketWrap.childElementCount) void drawPaket();
     pickWrap.style.display = pickMode.value === 'pilih' ? 'flex' : 'none';
     chosenInfo.textContent = chosen.size ? `${chosen.size} soal dipilih` : 'Belum ada soal dipilih';
     clearTimeout(countTimer);
     countTimer = window.setTimeout(async () => {
-      if (pickMode.value === 'pilih' && !chosen.size) {
+      if (pickedIds()?.length === 0) {
         poolTotal = 0;
         poolInfo.style.color = '#C2410C';
-        poolInfo.textContent = 'Pilih minimal satu soal.';
+        poolInfo.textContent = pickMode.value === 'paket' ? 'Centang minimal satu paket.' : 'Pilih minimal satu soal.';
         submit.disabled = true;
         return;
       }
@@ -111,17 +141,17 @@ export function sessionFormView(): HTMLElement {
         { class: 'card col', style: 'max-width:760px' },
         h('h2', null, `Pilih Soal (${items.length} di bank)`),
         search,
-        h('div', { class: 'row' }, btn('Pilih semua yang tampil', 'putih kecil', () => {
+        h('div', { class: 'row' }, btn('Pilih semua yang tampil', 'kecil', () => {
           list.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((c) => {
             c.checked = true;
             chosen.add(c.dataset.qid!);
           });
-        }), btn('Kosongkan', 'putih kecil', () => {
+        }), btn('Kosongkan', 'kecil', () => {
           chosen.clear();
           render();
         })),
         list,
-        btn('Selesai', 'hijau', () => {
+        btn('Selesai', 'utama', () => {
           m.close();
           updateCount();
         }),
@@ -131,7 +161,7 @@ export function sessionFormView(): HTMLElement {
   const roster = h('textarea', { class: 'in', placeholder: '1 Adit\n2 Bima\n3 Citra\n… (satu siswa per baris: nomor absen lalu nama panggilan)' }) as HTMLTextAreaElement;
   mode.addEventListener('change', () => (count.parentElement!.style.display = mode.value === 'jumlah' ? '' : 'none'));
 
-  const submit = btn('Buat Sesi & Kode Kelas', 'hijau besar', async () => {
+  const submit = btn('Buat Sesi & Kode Kelas', 'utama besar', async () => {
     err.textContent = '';
     const rosterRows = roster.value
       .split('\n')
@@ -166,7 +196,7 @@ export function sessionFormView(): HTMLElement {
     if (!settings.worlds!.length) return void (err.textContent = 'Aktifkan minimal satu dunia.');
     try {
       if (poolTotal === 0) return void (err.textContent = 'Bank soal untuk pilihan ini kosong. Tambahkan soal Anda dulu.');
-      const r = await api<{ id: string }>('/sessions', { method: 'POST', json: { title: title.value.trim(), className: cls.value.trim(), settings, questionIds: pickMode.value === 'pilih' ? [...chosen] : undefined, roster: rosterRows.length ? rosterRows : undefined } });
+      const r = await api<{ id: string }>('/sessions', { method: 'POST', json: { title: title.value.trim(), className: cls.value.trim(), settings, questionIds: pickedIds(), roster: rosterRows.length ? rosterRows : undefined } });
       location.hash = `#/sesi/${r.id}`;
     } catch (e) {
       err.textContent = (e as Error).message;
@@ -174,9 +204,21 @@ export function sessionFormView(): HTMLElement {
   });
 
   const countWrap = h('label', { class: 'f', style: 'display:none' }, 'Jumlah soal per siswa', count);
-  const sec = (t: string, ...c: (HTMLElement | null)[]) => h('div', { class: 'card col' }, h('h3', null, t), ...c);
+  const sec = (t: string, ...c: (HTMLElement | null)[]) => h('div', { class: 'card col' }, h('h2', null, t), ...c);
   for (const el of [sourceSel, pickMode, randomN, grade, ...diffChecks.map((x) => x.i), ...subjectChecks.map((c) => c.i)]) el.addEventListener('change', updateCount);
   randomN.addEventListener('input', updateCount);
+  // datang dari tombol "Mainkan paket ini" di Bank Soal
+  try {
+    const p = JSON.parse(sessionStorage.getItem('eduverse.paket') ?? 'null') as PaketKey | null;
+    sessionStorage.removeItem('eduverse.paket');
+    if (p) {
+      pickMode.value = 'paket';
+      title.value = paketName(p).slice(0, 100);
+      void drawPaket(p);
+    }
+  } catch {
+    /* abaikan */
+  }
   updateCount();
   return h(
     'main',
@@ -190,14 +232,15 @@ export function sessionFormView(): HTMLElement {
         'Sumber & pilihan soal',
         h('label', { class: 'f' }, 'Sumber soal', sourceSel),
         h('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Hanya Soal Guru = memakai soal buatan/impor Anda saja (disarankan untuk pembelajaran resmi). Soal bawaan EDUVERSE tidak dicampur tanpa izin Anda.'),
-        h('div', { style: 'font-weight:800' }, 'Tingkat kesulitan (kosongkan = semua)'),
+        h('div', { style: 'font-weight:600' }, 'Tingkat kesulitan (kosongkan = semua)'),
         h('div', { class: 'row', style: 'gap:12px' }, ...diffChecks.map((x) => x.el)),
         h('label', { class: 'f' }, 'Soal yang dimainkan', pickMode),
         randomWrap,
+        paketWrap,
         pickWrap,
         poolInfo,
       ),
-      sec('Paket soal', h('div', { style: 'font-weight:800' }, 'Mata pelajaran (kosongkan = semua)'), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px' }, ...subjectChecks.map((c) => c.el)), h('label', { class: 'f' }, 'Tingkat kelas soal', grade), h('label', { class: 'f' }, 'Mode soal', mode), countWrap),
+      sec('Saringan soal', h('div', { style: 'font-weight:600' }, 'Mata pelajaran (kosongkan = semua)'), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px' }, ...subjectChecks.map((c) => c.el)), h('label', { class: 'f' }, 'Tingkat kelas soal', grade), h('label', { class: 'f' }, 'Mode soal', mode), countWrap),
       sec('Dunia & durasi', ...worldChecks.map((w) => w.el), h('label', { class: 'f' }, 'Durasi (menit)', duration), h('label', { class: 'f' }, 'Kepadatan titik soal', density)),
       sec('Poin & aturan', h('label', { class: 'f' }, 'Poin dasar per soal', base), h('label', { class: 'f' }, 'Mode titik soal', pointMode), allowRepeat.el, secondChance.el, approval.el, showLb.el),
       sec('Interaksi siswa', allowGifts.el, allowTrades.el, h('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Bisa diubah kapan saja dari halaman sesi. Uang virtual tidak pernah bisa dipindahkan antarsiswa.')),

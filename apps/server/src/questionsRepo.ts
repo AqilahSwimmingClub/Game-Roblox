@@ -59,6 +59,9 @@ export interface ListFilter {
   type?: string;
   source?: QuestionSource;
   difficulty?: string;
+  /** Judul paket, harus sama persis. */
+  topic?: string;
+  oldestFirst?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -90,15 +93,47 @@ export async function listQuestions(teacherId: string, f: ListFilter) {
     params.push(f.difficulty);
     where.push(`difficulty = $${params.length}`);
   }
+  if (f.topic !== undefined) {
+    params.push(f.topic);
+    where.push(`topic = $${params.length}`);
+  }
   const pageSize = Math.min(500, Math.max(1, f.pageSize ?? 25));
   const page = Math.max(1, f.page ?? 1);
   const total = Number((await query<{ n: string }>(`SELECT count(*)::text AS n FROM questions WHERE ${where.join(' AND ')}`, params)).rows[0]?.n ?? 0);
   params.push(pageSize, (page - 1) * pageSize);
   const rows = await query<Row>(
-    `SELECT * FROM questions WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    `SELECT * FROM questions WHERE ${where.join(' AND ')} ORDER BY created_at ${f.oldestFirst ? 'ASC' : 'DESC'}, id LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
   return { total, page, pageSize, items: rows.rows.map(rowToQuestion) };
+}
+
+export interface PaketKey {
+  subject: string;
+  grade: number;
+  topic: string;
+}
+
+/** Paket soal = kumpulan soal dengan mapel, kelas, judul (topik), dan asal yang sama. Tidak butuh tabel tersendiri. */
+export async function listPaket(teacherId: string) {
+  const r = await query<PaketKey & { source: QuestionSource; n: number; types: Record<string, number>; updated_at: Date }>(
+    `SELECT subject, grade, topic, source, sum(n)::int AS n, jsonb_object_agg(type, n) AS types, max(u) AS updated_at
+     FROM (SELECT subject, grade, topic, source, type, count(*)::int AS n, max(created_at) AS u FROM questions WHERE teacher_id = $1 GROUP BY 1,2,3,4,5) t
+     GROUP BY 1,2,3,4 ORDER BY (source = 'bawaan'), max(u) DESC`,
+    [teacherId],
+  );
+  return r.rows;
+}
+
+/** Ubah judul/mapel/kelas seluruh soal di satu paket (soal bawaan tidak diubah massal). */
+export async function renamePaket(teacherId: string, from: PaketKey, to: PaketKey): Promise<number> {
+  const phase = to.grade <= 2 ? 'A' : to.grade <= 4 ? 'B' : 'C';
+  const r = await query(
+    `UPDATE questions SET subject=$5, grade=$6, topic=$7, phase=$8, updated_at=now()
+     WHERE teacher_id=$1 AND subject=$2 AND grade=$3 AND topic=$4 AND source='guru'`,
+    [teacherId, from.subject, from.grade, from.topic, to.subject, to.grade, to.topic, phase],
+  );
+  return r.rowCount ?? 0;
 }
 
 export async function getQuestion(teacherId: string, id: string): Promise<QuestionRecord | null> {
@@ -108,8 +143,8 @@ export async function getQuestion(teacherId: string, id: string): Promise<Questi
 
 async function insertOne(c: PoolClient | null, teacherId: string, q: QuestionInput, batch: string | null, source: QuestionSource = 'guru'): Promise<string> {
   const fp = questionFingerprint(q);
-  const sql = `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, import_batch, source, image, stimulus, option_images)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`;
+  const sql = `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, import_batch, source, image, stimulus, option_images, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,clock_timestamp()) RETURNING id`;
   const params = [
     teacherId,
     q.subject,
