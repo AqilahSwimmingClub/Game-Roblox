@@ -2,11 +2,11 @@
  * Sambungan Socket.IO siswa (namespace /play).
  * - Token klaim identitas disimpan per kode kelas → saat tersambung ulang, siswa kembali
  *   ke identitas yang sama tanpa memilih lagi (dan tidak bisa diduplikasi perangkat lain).
- * - Jam server diperkirakan dari serverNow agar timer & bus sama di semua perangkat.
+ * - Jam server diukur pulang-pergi (ServerClock) agar timer & bus sama di semua perangkat.
  */
 import { io, type Socket } from 'socket.io-client';
 import { SERVER_URL, SERVER_LABEL } from './server.js';
-import { EV, type ItemOffer, type ItemLine, type OfferKind, type Bag, type WalletMsg, type VehicleStateMsg, type AnswerPayload, type AvatarConfig, type SceneId, type SessionPublicState, type RosterEntry, type PublicQuestion, type AnswerResultMsg, type ActivePoint } from '@eduverse/shared';
+import { EV, ServerClock, type PodiumShowMsg, type ItemOffer, type ItemLine, type OfferKind, type Bag, type WalletMsg, type VehicleStateMsg, type AnswerPayload, type AvatarConfig, type SceneId, type SessionPublicState, type RosterEntry, type PublicQuestion, type AnswerResultMsg, type ActivePoint } from '@eduverse/shared';
 
 export interface Me {
   absen: number;
@@ -27,6 +27,8 @@ export interface JoinOk {
   preset: boolean;
   requireApproval: boolean;
   me: Me | null;
+  /** Acara podium yang sedang/telah berlangsung (server baru) — dilanjutkan, tidak diulang. */
+  podium?: PodiumShowMsg | null;
 }
 export type Fail = { ok: false; error: string };
 
@@ -35,7 +37,8 @@ const tokenKey = (code: string) => `eduverse.claim.${code.toUpperCase()}`;
 export class NetClient {
   readonly socket: Socket;
   code = '';
-  private clockOffset = 0;
+  private clock = new ServerClock();
+  private clockTimer = 0;
   private reconnectHandlers = new Set<() => void>();
   connected = false;
   /** Pernah tersambung sejak halaman dibuka (membedakan "server belum bisa dihubungi" dari "putus sementara"). */
@@ -52,6 +55,7 @@ export class NetClient {
       this.everConnected = true;
       this.lastError = '';
       this.emitStatus();
+      this.startClock();
       if (was || this.code) for (const h of this.reconnectHandlers) h();
     });
     this.socket.on('disconnect', () => {
@@ -62,7 +66,7 @@ export class NetClient {
       this.lastError = e.message;
       this.emitStatus();
     });
-    this.socket.on(EV.session, (s: SessionPublicState) => this.syncClock(s.serverNow));
+    this.socket.on(EV.session, (s: SessionPublicState) => this.clock.addOneWay(s.serverNow, Date.now()));
   }
 
   onStatus(fn: (s: { connected: boolean; error: string }) => void) {
@@ -82,13 +86,23 @@ export class NetClient {
     this.reconnectHandlers.add(fn);
   }
 
-  syncClock(serverNow: number) {
-    const off = serverNow - Date.now();
-    this.clockOffset = this.clockOffset === 0 ? off : this.clockOffset * 0.7 + off * 0.3;
+  /** Ukur jam server pulang-pergi: beberapa kali rapat setelah tersambung, lalu berkala. Server lama tidak menjawab → diabaikan. */
+  private startClock() {
+    clearTimeout(this.clockTimer);
+    let n = 0;
+    const ping = () => {
+      if (!this.connected) return;
+      const t0 = Date.now();
+      this.socket.timeout(5000).emit(EV.clock, (err: Error | null, serverNow: number) => {
+        if (!err) this.clock.addRoundTrip(t0, serverNow, Date.now());
+      });
+      this.clockTimer = window.setTimeout(ping, ++n < 8 ? 400 : 20_000);
+    };
+    ping();
   }
 
   serverNow() {
-    return Date.now() + this.clockOffset;
+    return Date.now() + this.clock.offset();
   }
 
   private call<T>(ev: string, data?: unknown, timeout = 8000): Promise<T | Fail> {
@@ -121,7 +135,7 @@ export class NetClient {
     const r = await this.call<JoinOk>(EV.join, { code: c, claimToken: this.claimToken(c) });
     if (r.ok) {
       this.code = c;
-      this.syncClock(r.state.serverNow);
+      this.clock.addOneWay(r.state.serverNow, Date.now());
     }
     return r;
   }

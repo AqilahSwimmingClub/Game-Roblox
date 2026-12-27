@@ -34,3 +34,20 @@ Semua titik soal, termasuk pedagang/NPC misi, mengambil soal dari **Bank Soal Gu
 - tab Dashboard.
 
 Semua pengujian ini otomatis (Chromium + emulasi HP). Belum ada uji pada HP fisik.
+
+## Gaya grafis: mainan fisik
+
+- **Bahan** (`apps/game/src/engine/toy.ts`): sudut membulat dan bahan PBR (plastik, plastik kilap, kain, emas, krom, karet, kaca). Kualitas Rendah memakai bahan ringan dengan bentuk yang sama.
+- **Kendaraan** (`world/living/meshes.ts`): jenis dan aturannya tetap; bentuknya mengikuti dunia. `mobil` = Mobil Mini / Jeep 4x4 / Rover Bulan, `motor` = Skuter / Motor Angkasa, `perahu` = Perahu Motor / Jet Ski (menurut warna).
+- **Dunia** (`engine/worldView.ts`): paving, jendela, serat kayu, lumut, pasir, dan kawah digambar oleh shader. Bayangan bangunan dan pohon dipanggang sekali; bayangan dinamis hanya untuk karakter, kendaraan, dan pedagang.
+- **Hiasan khusus** (`world/hiasan.ts`): kubah kaca stasiun, panel surya, parabola, sorot mercusuar.
+- **Pak Fahmi** berdiri di lobi sebagai tokoh penyambut; karakternya tidak bisa dipilih siswa.
+- Tabrakan bangunan lama tidak berubah. Yang baru dan bisa ditabrak: kuil kuno di Hutan serta batang pohon taman kecil di Kota.
+
+## Suasana dan Jurnal Penjelajah
+
+- **Waktu berjalan**: satu hari = 12 menit menurut jam server, jadi semua siswa melihat pagi, senja, malam, hujan, dan pelangi yang sama.
+- **Isi dunia**: beragam pohon, bunga, terumbu karang, dan kristal; hewan khas tiap dunia (hiasan di perangkat siswa, tidak membebani server). Jumlahnya mengikuti kualitas grafis.
+- **Jurnal Penjelajah** (menu): 8 tempat tersembunyi di setiap dunia, masing-masing dengan petunjuk dan fakta pelajaran. Tidak memberi poin; catatannya disimpan di perangkat siswa.
+- **Keluar dari air**: siswa yang berenang ke tepi otomatis memanjat bila tepinya paling tinggi 1,4 m dari permukaan air.
+- Pratinjau untuk pengembang: `npx vite apps/game` lalu buka `/pratinjau.html`; tangkapan layar dengan `tests/visual/dunia.mjs`.

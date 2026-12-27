@@ -1,15 +1,18 @@
 /** REST API: autentikasi guru, sesi, bank soal, impor/ekspor, endpoint publik. */
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, QUESTION_SOURCE_LABEL, questionFingerprint, type SessionSettings } from '@eduverse/shared';
+import { DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, QUESTION_SOURCE_LABEL, questionFingerprint, type SessionSettings } from '@eduverse/shared';
 import { query } from './db/pool.js';
 import { config } from './config.js';
 import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, COOKIE, revokeToken, tokenFrom } from './auth.js';
 import * as repo from './questionsRepo.js';
-import { parseXlsx, parseDocx, templateXlsx, type PreviewRow } from './importer.js';
+import { templateXlsx, normSubject } from './importer.js';
+import { importSources, ImportError, type ImportResult } from './importFiles.js';
 import { templateDocx } from './wordTemplate.js';
 import { resultsXlsx, resultsPdf, sessionResults } from './exporter.js';
 import { SAMPLE_QUESTIONS } from './data/sampleQuestions.js';
@@ -51,6 +54,8 @@ const settingsSchema = z
 
 const keySchema = z.union([
   z.object({ type: z.literal('pg'), index: z.number().int() }),
+  z.object({ type: z.literal('pgk'), indices: z.array(z.number().int()).max(OPTIONS_MAX) }),
+  z.object({ type: z.literal('kategori'), values: z.array(z.number().int()).max(OPTIONS_MAX) }),
   z.object({ type: z.literal('bs'), value: z.boolean() }),
   z.object({ type: z.literal('isian'), accepted: z.array(z.string().max(40)).max(10) }),
   z.object({ type: z.literal('jodoh'), pairs: z.array(z.number().int()).max(5) }),
@@ -62,9 +67,11 @@ const questionSchema = z.object({
   phase: z.string().max(2).default('C'),
   topic: z.string().max(200).default(''),
   learningOutcome: z.string().max(500).default(''),
-  type: z.enum(['pg', 'bs', 'isian', 'jodoh']),
-  prompt: z.string().max(500),
-  options: z.array(z.string().max(120)).max(5).default([]),
+  type: z.enum(['pg', 'pgk', 'kategori', 'bs', 'isian', 'jodoh']),
+  prompt: z.string().max(PROMPT_MAX),
+  stimulus: z.string().max(STIMULUS_MAX).default(''),
+  options: z.array(z.string().max(OPTION_MAX)).max(OPTIONS_MAX).default([]),
+  optionImages: z.array(z.string().max(OPTION_IMAGE_MAX).nullable()).max(OPTIONS_MAX).default([]),
   right: z.array(z.string().max(120)).max(5).default([]),
   key: keySchema,
   explanation: z.string().max(1000).default(''),
@@ -82,6 +89,15 @@ function poolOf(settings: Partial<SessionSettings>, ids: string[] | null | undef
 
 const ACTIVE_WORLDS = new Set(WORLDS.filter((w) => w.tersedia).map((w) => w.id));
 
+/** SHA commit yang ditulis workflow deploy (apps/server/BUILD_COMMIT) saat image dibangun dari unggahan langsung. */
+function buildCommitFile(): string {
+  try {
+    return fs.readFileSync(path.resolve(process.cwd(), 'BUILD_COMMIT'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 export function apiRouter(registry: RuntimeRegistry) {
   const r = express.Router();
   const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan masuk. Coba lagi 15 menit lagi.' } });
@@ -89,11 +105,17 @@ export function apiRouter(registry: RuntimeRegistry) {
   const publicLimiter = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 25 * 1024 * 1024, files: 1 },
-    fileFilter: (_req, file, cb) => cb(null, /\.(xlsx|docx)$/i.test(file.originalname)),
+    limits: { fileSize: 25 * 1024 * 1024, files: 3, fieldSize: 4 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => cb(null, /\.(xlsx|docx|doc|txt|md)$/i.test(file.originalname)),
   });
 
-  r.get('/health', (_req, res) => res.json({ ok: true, time: Date.now() }));
+  // Versi kode yang sedang berjalan (Railway/Render mengisi SHA commit otomatis) — untuk memastikan backend sudah terbaru.
+  const build = {
+    commit: (process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.RENDER_GIT_COMMIT ?? process.env.GIT_SHA ?? buildCommitFile()).slice(0, 7) || null,
+    branch: process.env.RAILWAY_GIT_BRANCH ?? process.env.RENDER_GIT_BRANCH ?? null,
+    fitur: ['heartbeat-20-25', 'rejoin-pulih', 'podium-sinkron'],
+  };
+  r.get('/health', (_req, res) => res.json({ ok: true, time: Date.now(), build }));
 
   // ───────── Publik (siswa) ─────────
   r.get(
@@ -397,6 +419,8 @@ export function apiRouter(registry: RuntimeRegistry) {
           type: q.type,
           source: q.source === 'guru' || q.source === 'bawaan' ? q.source : undefined,
           difficulty: q.difficulty,
+          topic: q.topic === undefined ? undefined : String(q.topic).slice(0, 200),
+          oldestFirst: q.urut === 'lama',
           page: q.page ? Number(q.page) : 1,
           pageSize: q.pageSize ? Number(q.pageSize) : 25,
         }),
@@ -413,6 +437,23 @@ export function apiRouter(registry: RuntimeRegistry) {
       const src = await query<{ source: string; n: number }>('SELECT source, count(*)::int n FROM questions WHERE teacher_id = $1 GROUP BY 1', [t.sub]);
       const bySource = { guru: 0, bawaan: 0, ...Object.fromEntries(src.rows.map((x) => [x.source, x.n])) };
       res.json({ total: s.rows.reduce((a, x) => a + x.n, 0), bySubject: s.rows, bySource, subjects: SUBJECTS, imports: b.rows });
+    }),
+  );
+
+  // Paket soal (seperti di aplikasi CBT): soal dikelompokkan menurut mapel + kelas + judul
+  r.get(
+    '/questions/paket',
+    wrap(async (_req, res) => {
+      res.json({ items: await repo.listPaket(teacherOf(res).sub) });
+    }),
+  );
+  r.put(
+    '/questions/paket',
+    wrap(async (req, res) => {
+      const key = z.object({ subject: z.string().trim().min(1).max(100), grade: z.number().int().min(1).max(6), topic: z.string().trim().max(200) });
+      const b = z.object({ from: z.object({ subject: z.string().max(100), grade: z.number().int(), topic: z.string().max(200) }), to: key }).safeParse(req.body);
+      if (!b.success || !(SUBJECTS as readonly string[]).includes(b.data.to.subject)) return res.status(400).json({ error: 'Isi judul, mata pelajaran, dan kelas paket.' });
+      res.json({ updated: await repo.renamePaket(teacherOf(res).sub, b.data.from, b.data.to) });
     }),
   );
 
@@ -513,21 +554,32 @@ export function apiRouter(registry: RuntimeRegistry) {
   r.post(
     '/questions/import/preview',
     (req, res, next) =>
-      upload.single('file')(req, res, (err: unknown) => {
-        if (err) return res.status(400).json({ error: 'File terlalu besar (maks 25 MB) atau tidak valid. Bagi menjadi beberapa file.' });
+      upload.array('file', 3)(req, res, (err: unknown) => {
+        if (err) return res.status(400).json({ error: 'File terlalu besar (maks 25 MB), lebih dari 3 file, atau tidak valid.' });
         next();
       }),
     wrap(async (req, res) => {
-      const f = req.file;
-      if (!f) return res.status(400).json({ error: 'Unggah file .xlsx atau .docx.' });
-      // Periksa tanda tangan ZIP (xlsx/docx adalah arsip ZIP) — bukan sekadar ekstensi
-      if (f.buffer.length < 4 || f.buffer.readUInt32LE(0) !== 0x04034b50) return res.status(400).json({ error: 'Isi file bukan dokumen Excel/Word yang valid.' });
-      let rows: PreviewRow[];
+      const files = ((req.files ?? []) as Express.Multer.File[]).map((f) => ({ name: Buffer.from(f.originalname, 'latin1').toString('utf8'), buffer: f.buffer }));
+      // bawaan untuk soal yang tidak menyebut mapel/kelas sendiri (berkas CBT memang tidak menyebutkannya)
+      const b = z
+        .object({
+          text: z.string().max(3_000_000).default(''),
+          subject: z.string().max(60).default(''),
+          grade: z.coerce.number().int().min(1).max(6).default(5),
+          topic: z.string().max(200).default(''),
+          difficulty: z.enum(['mudah', 'sedang', 'sulit']).default('sedang'),
+        })
+        .safeParse(req.body ?? {});
+      if (!b.success) return res.status(400).json({ error: 'Isian impor tidak valid.' });
+      if (!files.length && !b.data.text.trim()) return res.status(400).json({ error: 'Unggah file .docx atau .xlsx, atau tempel teks soalnya.' });
+      let out: ImportResult;
       try {
-        rows = /\.xlsx$/i.test(f.originalname) ? await parseXlsx(f.buffer) : await parseDocx(f.buffer);
-      } catch {
-        return res.status(400).json({ error: 'File tidak dapat dibaca. Gunakan template EDUVERSE.' });
+        out = await importSources(files, b.data.text, { ...b.data, subject: normSubject(b.data.subject) });
+      } catch (e) {
+        if (!(e instanceof ImportError)) console.error('[impor]', (e as Error).message);
+        return res.status(400).json({ error: e instanceof ImportError ? e.message : 'File tidak dapat dibaca. Simpan ulang sebagai .docx atau .xlsx lalu coba lagi.' });
       }
+      const { rows } = out;
       const fps = rows.map((x) => x.fingerprint).filter((x): x is string => !!x);
       const have = await repo.existingFingerprints(teacherOf(res).sub, fps);
       const inFile = new Set<string>();
@@ -537,11 +589,13 @@ export function apiRouter(registry: RuntimeRegistry) {
         inFile.add(row.fingerprint);
       }
       res.json({
-        filename: f.originalname.replace(/[^\w.\- ]/g, '_').slice(0, 120),
+        filename: (files.map((f) => f.name).join(' + ') || 'Teks tempelan').replace(/[^\w.\- ]/g, '_').slice(0, 120),
         total: rows.length,
         valid: rows.filter((x) => !x.errors.length).length,
         duplicates: rows.filter((x) => x.duplicate).length,
         rows,
+        images: out.images,
+        notes: out.notes,
       });
     }),
   );

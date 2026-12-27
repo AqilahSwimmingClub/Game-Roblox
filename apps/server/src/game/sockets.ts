@@ -49,6 +49,9 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
     let stateCount = 0;
     let stateWindow = Date.now();
 
+    // Hanya menjawab jam server: tanpa basis data, tanpa data sesi
+    socket.on(EV.clock, (ack: unknown) => ackOf(ack)(Date.now()));
+
     socket.on(EV.join, async (raw: unknown, ack: unknown) => {
       const done = ackOf(ack);
       try {
@@ -66,6 +69,7 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
           roster: rt.rosterList(),
           preset: [...rt.students.values()].some((x) => x.preset),
           requireApproval: rt.settings.requireApproval,
+          podium: rt.podiumPayload(),
           me: s ? { absen: s.absen, nama: s.nama, avatar: s.avatar, approved: s.approved, poin: s.score, benar: s.correct, dijawab: s.answered, lastScene: s.lastScene, dompet: { saldo: s.wallet, tas: { ...s.bag } } } : null,
         });
       } catch (e) {

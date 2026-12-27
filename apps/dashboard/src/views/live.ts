@@ -5,7 +5,7 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
-import { EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
+import { plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
 import { h, api, btn, toast, onLeave, fmtDate, modal, download, getToken } from '../lib.js';
 import { SERVER_URL } from '../server.js';
 
@@ -78,13 +78,21 @@ const SCENE: Record<string, string> = { lobi: 'Lobi', kota: 'Dunia Kota', hutan:
 
 export async function liveView(id: string): Promise<HTMLElement> {
   const d = await api<SessionDetail>(`/sessions/${id}`);
+  // Tautan siswa harus menuju host game yang sedang diuji, bukan PUBLIC_URL backend
+  // yang bisa tertinggal di domain produksi lama.
+  const studentUrl = new URL('/', window.location.origin);
+  studentUrl.searchParams.set('kode', d.code);
+  // Pertahankan tautan berbagi Vercel pada preview terlindungi jika tersedia.
+  const share = new URLSearchParams(window.location.search).get('_vercel_share');
+  if (share) studentUrl.searchParams.set('_vercel_share', share);
+  const studentLink = studentUrl.toString();
   let live = d.live;
   let offset = live.state.serverNow - Date.now();
   const feed: FeedItem[] = [];
 
   // ---------- kepala: kode + tautan + QR ----------
   const qr = h('canvas', { style: 'width:150px;height:150px;border-radius:12px;background:#fff' }) as HTMLCanvasElement;
-  void QRCode.toCanvas(qr, d.link, { width: 150, margin: 1, color: { dark: '#1E2A4A', light: '#FFFFFF' } }).catch(() => undefined);
+  void QRCode.toCanvas(qr, studentLink, { width: 150, margin: 1, color: { dark: '#1E2A4A', light: '#FFFFFF' } }).catch(() => undefined);
   const statusEl = h('span', { class: 'status' });
   const timerEl = h('div', { class: 'kode', style: 'font-size:clamp(32px,5vw,48px);letter-spacing:.04em' }, '--:--');
   const countsEl = h('div', { class: 'row' });
@@ -183,7 +191,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
               'tr',
               null,
               h('td', null, String(s.absen)),
-              h('td', { style: 'font-weight:900' }, s.nama),
+              h('td', { style: 'font-weight:700' }, s.nama),
               h(
                 'td',
                 null,
@@ -191,7 +199,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
                 !s.claimed ? 'Belum masuk' : !s.approved ? h('span', { class: 'chip oranye' }, 'Perlu disetujui') : s.online ? 'Online' : 'Terputus',
               ),
               h('td', null, s.online ? `${SCENE[s.scene ?? ''] ?? '—'}${s.zoneName ? ' · ' + s.zoneName : ''}${s.mode && s.mode !== 'Berjalan' ? ' · ' + s.mode : ''}` : '—'),
-              h('td', { style: 'font-family:Fredoka;font-size:18px' }, String(s.poin)),
+              h('td', { style: 'font-family:var(--judul);font-weight:700;font-size:18px' }, String(s.poin)),
               h('td', { title: 'Uang virtual untuk jual beli di Kota Hidup (tidak memengaruhi poin)' }, s.saldo === undefined ? '—' : `Rp${s.saldo.toLocaleString('id-ID')} · ${s.barang ?? 0} barang`),
               h('td', null, charBadge(s.avatar)),
               h('td', null, `${s.benar} benar / ${s.dijawab - s.benar} salah`),
@@ -224,9 +232,9 @@ export async function liveView(id: string): Promise<HTMLElement> {
             h(
               'div',
               { class: 'row', style: 'padding:8px 10px;border-radius:12px;background:#F5F8FD;flex-wrap:nowrap' },
-              h('div', { style: `width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:Fredoka;font-weight:700;background:${medal[(s.rank ?? 9) - 1] ?? '#E4EAF4'}` }, String(s.rank)),
-              h('div', { class: 'grow', style: 'font-weight:900' }, `${s.nama} `, h('span', { class: 'muted' }, `(${s.absen})`)),
-              h('div', { style: 'font-family:Fredoka;font-size:20px' }, String(s.poin)),
+              h('div', { style: `width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:var(--judul);font-weight:700;font-weight:700;background:${medal[(s.rank ?? 9) - 1] ?? '#E4EAF4'}` }, String(s.rank)),
+              h('div', { class: 'grow', style: 'font-weight:700' }, `${s.nama} `, h('span', { class: 'muted' }, `(${s.absen})`)),
+              h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:20px' }, String(s.poin)),
             ),
           )
         : [h('p', { class: 'muted' }, 'Papan skor muncul setelah ada jawaban.')]),
@@ -310,10 +318,10 @@ export async function liveView(id: string): Promise<HTMLElement> {
             h(
               'div',
               { class: 'card col', style: `align-items:center;min-width:160px;padding:12px;background:${rk === 1 ? '#FFF6D6' : rk === 2 ? '#F1F4F9' : '#FBEBDD'}` },
-              h('div', { style: 'font-family:Fredoka;font-size:28px' }, `Juara ${rk}`),
-              h('div', { style: 'font-weight:900;font-size:18px' }, `${s!.nama} (${s!.absen})`),
+              h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:28px' }, `Juara ${rk}`),
+              h('div', { style: 'font-weight:700;font-size:18px' }, `${s!.nama} (${s!.absen})`),
               charBadge(s!.avatar),
-              h('div', { style: 'font-family:Fredoka;font-size:22px' }, `${s!.poin} poin`),
+              h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:22px' }, `${s!.poin} poin`),
             ),
           ),
       ),
@@ -325,11 +333,11 @@ export async function liveView(id: string): Promise<HTMLElement> {
           'table',
           null,
           h('thead', null, h('tr', null, ...['Peringkat', 'Absen', 'Nama', 'Poin', 'Benar', 'Dijawab', 'Ketepatan'].map((t) => h('th', null, t)))),
-          h('tbody', null, ...r.rows.map((x) => h('tr', null, h('td', null, `#${x.rank}`), h('td', null, String(x.absen)), h('td', { style: 'font-weight:900' }, x.nama), h('td', null, String(x.poin)), h('td', null, String(x.benar)), h('td', null, String(x.dijawab)), h('td', null, `${x.ketepatan}%`)))),
+          h('tbody', null, ...r.rows.map((x) => h('tr', null, h('td', null, `#${x.rank}`), h('td', null, String(x.absen)), h('td', { style: 'font-weight:700' }, x.nama), h('td', null, String(x.poin)), h('td', null, String(x.benar)), h('td', null, String(x.dijawab)), h('td', null, `${x.ketepatan}%`)))),
         ),
       ),
       r.recent.length
-        ? h('details', null, h('summary', { style: 'font-weight:800;cursor:pointer' }, 'Jawaban terakhir (50)'), h('div', { class: 'feed', style: 'margin-top:8px' }, ...r.recent.map((a) => h('div', null, `${fmtDate(a.created_at)} · ${a.nickname} (${a.absen}) · ${a.subject ?? ''} · ${a.correct ? 'benar +' + a.points : 'belum tepat'} — ${a.prompt.slice(0, 90)}`))))
+        ? h('details', null, h('summary', { style: 'font-weight:800;cursor:pointer' }, 'Jawaban terakhir (50)'), h('div', { class: 'feed', style: 'margin-top:8px' }, ...r.recent.map((a) => h('div', null, `${fmtDate(a.created_at)} · ${a.nickname} (${a.absen}) · ${a.subject ?? ''} · ${a.correct ? 'benar +' + a.points : 'belum tepat'} — ${plainText(a.prompt).slice(0, 90)}`))))
         : null,
     ));
   }
@@ -466,13 +474,29 @@ export async function liveView(id: string): Promise<HTMLElement> {
 
   const showQr = () => {
     const big = h('canvas') as HTMLCanvasElement;
-    void QRCode.toCanvas(big, d.link, { width: 480, margin: 2 });
-    const m = modal(h('div', { class: 'card col', style: 'align-items:center;text-align:center' }, h('h2', null, `Kode kelas: ${d.code}`), big, h('div', { style: 'font-weight:800;word-break:break-all' }, d.link), btn('Tutup', 'putih', () => m.close())));
+    void QRCode.toCanvas(big, studentLink, { width: 480, margin: 2 });
+    const m = modal(h('div', { class: 'card col', style: 'align-items:center;text-align:center' }, h('h2', null, `Kode kelas: ${d.code}`), big, h('div', { style: 'font-weight:800;word-break:break-all' }, studentLink), btn('Tutup', 'putih', () => m.close())));
   };
 
   const worlds = live.state.worlds.map((w) => WORLDS.find((x) => x.id === w)?.nama ?? w).join(', ');
   apply(live);
   renderFeed();
+  const linkInput = h('input', { class: 'in', readonly: true, value: studentLink, style: 'max-width:440px', onfocus: (e: Event) => (e.target as HTMLInputElement).select() }) as HTMLInputElement;
+  const copyStudentLink = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API tidak tersedia');
+      await navigator.clipboard.writeText(studentLink);
+      toast('Tautan siswa berhasil disalin');
+    } catch {
+      // Fallback untuk sebagian browser HP/tablet yang menolak Clipboard API.
+      linkInput.focus();
+      linkInput.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch { /* tidak didukung */ }
+      if (copied) toast('Tautan siswa berhasil disalin');
+      else toast('Tidak bisa menyalin otomatis. Tekan lama tautan lalu pilih Salin.', true);
+    }
+  };
 
   return h(
     'main',
@@ -489,11 +513,8 @@ export async function liveView(id: string): Promise<HTMLElement> {
         h(
           'div',
           { class: 'row' },
-          h('input', { class: 'in', readonly: true, value: d.link, style: 'max-width:440px', onfocus: (e: Event) => (e.target as HTMLInputElement).select() }),
-          btn('Salin Tautan', 'putih', async () => {
-            await navigator.clipboard.writeText(d.link).catch(() => undefined);
-            toast('Tautan disalin');
-          }),
+          linkInput,
+          btn('Salin Tautan', 'putih', copyStudentLink),
         ),
         countsEl,
       ),

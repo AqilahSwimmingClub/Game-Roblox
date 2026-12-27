@@ -4,27 +4,26 @@
  * Semua karakter berbagi animasi prosedural (idle, jalan, lari, lompat, renang, duduk, emote), sehingga
  * animasi baru cukup ditambahkan sekali di update().
  *
+ * Gaya mainan fisik (lihat toy.ts): kotak bersudut bulat, kulit & sepatu plastik semi-matte, seragam/batik kain matte,
+ * pin & gesper logam mengilap — semua dari satu material karena sifat bahannya disimpan per titik sudut.
+ *
  * Optimasi HP: kotak-kotak tiap bagian digabung menjadi SATU mesh berwarna-verteks dengan SATU material
  * bersama → ±6–8 draw call per avatar (hiasan bertekstur seperti batik/nomor/lambang menambah 1–2).
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AVATAR_OPTIONS, CHARACTERS, type AvatarConfig } from '@eduverse/shared';
+import { blobShadow, blobsOn, fuse, paint, toyBox, toyMaterial, toyTrio, type Finish } from './toy.js';
 
 export const ANIM = { idle: 0, walk: 1, run: 2, air: 3, swim: 4, sit: 5 } as const;
 
 type Part = 'body' | 'head' | 'armL' | 'armR' | 'legL' | 'legR';
-type Piece = { g: THREE.BufferGeometry; c: THREE.Color };
-
-/** Material bersama semua avatar (warna dari atribut verteks). */
-const SHARED = new THREE.MeshLambertMaterial({ vertexColors: true });
-SHARED.userData.shared = true;
+type Piece = THREE.BufferGeometry;
 
 // ───────────────── tekstur hiasan (dibuat sekali, dipakai bersama) ─────────────────
-const texCache = new Map<string, THREE.MeshLambertMaterial>();
-function decal(key: string, size: [number, number], draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, transparent = false) {
-  let m = texCache.get(key);
-  if (m) return m;
+const texCache = new Map<string, () => THREE.Material>();
+function decal(key: string, size: [number, number], draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, transparent = false): THREE.Material {
+  const old = texCache.get(key);
+  if (old) return old();
   const cv = document.createElement('canvas');
   cv.width = size[0];
   cv.height = size[1];
@@ -32,18 +31,20 @@ function decal(key: string, size: [number, number], draw: (g: CanvasRenderingCon
   draw(g, cv.width, cv.height);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  m = new THREE.MeshLambertMaterial({ map: t, transparent, alphaTest: transparent ? 0.3 : 0 });
-  m.userData.shared = true;
-  texCache.set(key, m);
-  return m;
+  t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  // kain: matte, tanpa kilap
+  const o = { map: t, transparent, alphaTest: transparent ? 0.3 : 0 };
+  const now = toyTrio(new THREE.MeshLambertMaterial(o), new THREE.MeshStandardMaterial({ ...o, roughness: 0.85 }));
+  texCache.set(key, now);
+  return now();
 }
 /** Motif batik kawung sederhana (pola geometris tradisional). */
 const batik = (base: string, ink: string, dot: string) =>
-  decal(`batik-${base}-${ink}`, [64, 64], (g, w) => {
+  decal(`batik-${base}-${ink}`, [128, 128], (g, w) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, w);
-    const s = 16;
+    const s = w / 4;
     for (let y = 0; y < w; y += s)
       for (let x = 0; x < w; x += s) {
         g.fillStyle = ink;
@@ -63,7 +64,7 @@ const batik = (base: string, ink: string, dot: string) =>
   });
 /** Lambang bintang-buku EDUVERSE (orisinal) untuk karakter pahlawan. */
 const emblem = (bg: string, fg: string) =>
-  decal(`emblem-${bg}-${fg}`, [64, 64], (g, w) => {
+  decal(`emblem-${bg}-${fg}`, [128, 128], (g, w) => {
     g.fillStyle = bg;
     g.beginPath();
     g.arc(w / 2, w / 2, w * 0.46, 0, Math.PI * 2);
@@ -79,24 +80,37 @@ const emblem = (bg: string, fg: string) =>
     g.fillRect(w * 0.28, w * 0.7, w * 0.44, w * 0.06); // "buku" di bawah bintang
   }, true);
 const jerseyNo = (n: string) =>
-  decal(`no-${n}`, [64, 64], (g, w) => {
+  decal(`no-${n}`, [128, 128], (g, w) => {
     g.fillStyle = '#FFFFFF';
-    g.font = 'bold 46px sans-serif';
+    g.font = 'bold 92px sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(n, w / 2, w / 2 + 3);
+    g.fillText(n, w / 2, w / 2 + 6);
   }, true);
 
 // ───────────────── pembangun bagian ─────────────────
 class Kit {
   parts: Record<Part, Piece[]> = { body: [], head: [], armL: [], armR: [], legL: [], legR: [] };
   decals: { part: Part; mesh: THREE.Mesh }[] = [];
+  constructor(private skin: string) {}
+  /** Bahan otomatis: kulit/kepala/sepatu plastik, badan & lengan kain, hiasan kecil emas/perak jadi logam. */
+  private finish(part: Part, c: string, w: number, h: number, d: number): Finish {
+    const big = w * h * d;
+    if ((c === '#C9A227' || c === '#FFC93C' || c === '#E5B021') && big < 0.002) return 'emas';
+    if (c === '#C9D3E0' && big < 0.004) return 'krom';
+    if (/^#(39FF6A|39E07A|5CF2C8)$/.test(c)) return 'lampu';
+    if (c === this.skin || part === 'head') return 'plastik';
+    if (part === 'legL' || part === 'legR') return h < 0.17 ? 'plastik' : 'kain'; // telapak = sepatu plastik
+    return 'kain';
+  }
+  /** Bahan bawaan untuk bagian berikutnya (mis. zirah robot, jilbab); null = otomatis. */
+  mode: Finish | null = null;
   /** Kotak w×h×d berwarna c, titik pusat (x,y,z) relatif terhadap poros bagian. */
   box(part: Part, w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0, rx = 0, rz = 0) {
-    const g = new THREE.BoxGeometry(w, h, d);
+    const g = toyBox(w, h, d);
     if (rx || rz) g.rotateX(rx).rotateZ(rz);
     g.translate(x, y, z);
-    this.parts[part].push({ g, c: new THREE.Color(c) });
+    this.parts[part].push(paint(g, c, this.mode ?? this.finish(part, c, w, h, d)));
   }
   /** Sama untuk kedua sisi (lengan/kaki kiri-kanan, atau hiasan simetris di badan/kepala). */
   pair(part: 'arm' | 'leg', w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0) {
@@ -115,7 +129,18 @@ class Kit {
     this.decals.push({ part, mesh: m });
   }
   texturedBox(part: Part, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const g = toyBox(w, h, d);
+    // uv dari posisi: motif menyelimuti badan tanpa melar (satu petak motif = 0,72 m)
+    const p = g.getAttribute('position');
+    const q = g.getAttribute('normal');
+    const uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const side = Math.abs(q.getX(i)) > Math.abs(q.getZ(i));
+      uv[i * 2] = (side ? p.getZ(i) : p.getX(i)) / 0.72 + 0.5;
+      uv[i * 2 + 1] = (Math.abs(q.getY(i)) > 0.8 ? p.getZ(i) : p.getY(i)) / 0.72 + 0.5;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
     this.decals.push({ part, mesh: m });
@@ -163,9 +188,11 @@ function human(k: Kit, l: Look) {
   face(k, '#1E2A4A');
 }
 function face(k: Kit, eye: string, blush = true) {
-  k.sym('head', 0.09, 0.12, 0.02, eye, 0.13, 0.36, 0.305);
-  k.sym('head', 0.035, 0.035, 0.02, '#FFFFFF', 0.115, 0.39, 0.317);
-  k.box('head', 0.16, 0.04, 0.02, '#9B3B3B', 0, 0.19, 0.305);
+  k.sym('head', 0.1, 0.14, 0.02, eye, 0.13, 0.35, 0.303);
+  k.sym('head', 0.04, 0.045, 0.02, '#FFFFFF', 0.112, 0.39, 0.309);
+  k.sym('head', 0.12, 0.028, 0.02, '#3A2416', 0.13, 0.475, 0.303); // alis
+  k.box('head', 0.15, 0.036, 0.02, '#9B3B3B', 0, 0.185, 0.303); // senyum
+  k.sym('head', 0.036, 0.05, 0.02, '#9B3B3B', 0.082, 0.203, 0.303);
   if (blush) k.sym('head', 0.08, 0.04, 0.02, '#F28C8C', 0.22, 0.25, 0.303);
 }
 
@@ -217,11 +244,13 @@ function hair(k: Kit, style: Hair, c: string, accent = '#FFC93C') {
   }
 }
 function jilbab(k: Kit, c: string) {
+  k.mode = 'kain';
   k.box('head', 0.7, 0.18, 0.66, c, 0, 0.68);
   k.sym('head', 0.08, 0.74, 0.66, c, 0.35, 0.3);
   k.box('head', 0.72, 0.76, 0.12, c, 0, 0.32, -0.31);
   k.box('head', 0.66, 0.08, 0.06, c, 0, 0.6, 0.31);
   k.box('body', 0.78, 0.3, 0.46, c, 0, 1.38); // kain menutup bahu & dada atas
+  k.mode = null;
 }
 function tie(k: Kit, c: string, collar = '#FFFFFF') {
   k.sym('body', 0.16, 0.08, 0.04, collar, 0.1, 1.46, 0.2);
@@ -230,6 +259,13 @@ function tie(k: Kit, c: string, collar = '#FFFFFF') {
 }
 function badge(k: Kit, c = '#FFC93C') {
   k.box('body', 0.1, 0.08, 0.02, c, -0.2, 1.34, 0.21);
+}
+/** Pin/bros emas di dada (di atas kain batik). */
+function pin(k: Kit) {
+  k.mode = 'emas';
+  k.box('body', 0.11, 0.11, 0.03, '#F2B705', -0.2, 1.36, 0.222);
+  k.box('body', 0.055, 0.055, 0.03, '#FFE08A', -0.2, 1.36, 0.236);
+  k.mode = null;
 }
 function backpack(k: Kit, c: string, strap = '#1E2A4A') {
   k.box('body', 0.54, 0.6, 0.22, c, 0, 1.12, -0.31);
@@ -293,9 +329,11 @@ const BUILDERS: Builder[] = [
     k.box('body', 0.6, 0.66, 0.28, '#E3E8F0', 0, 1.14, -0.34); // ransel oksigen
     k.box('body', 0.4, 0.12, 0.04, '#E53935', 0, 1.3, -0.49);
     k.box('head', 0.82, 0.78, 0.78, suit, 0, 0.34); // helm
-    k.box('head', 0.62, 0.48, 0.04, '#1565C0', 0, 0.36, 0.39);
-    k.box('head', 0.5, 0.36, 0.02, '#2F8BE6', 0, 0.38, 0.405);
+    k.mode = 'panel';
+    k.box('head', 0.62, 0.48, 0.05, '#1565C0', 0, 0.36, 0.385);
+    k.box('head', 0.5, 0.36, 0.05, '#2F8BE6', 0, 0.38, 0.395);
     k.box('head', 0.16, 0.1, 0.02, '#BFE3FF', -0.15, 0.5, 0.415);
+    k.mode = null;
     k.sym('head', 0.06, 0.24, 0.24, '#DCE3EE', 0.42, 0.36);
   },
   // 1 Robot Cyber — zirah merah & hitam, visor hijau menyala
@@ -303,19 +341,24 @@ const BUILDERS: Builder[] = [
     const red = '#C62828';
     const dark = '#262A33';
     const glow = '#39FF6A';
+    k.mode = 'kilap';
     k.pair('leg', 0.3, 0.62, 0.32, dark, 0, -0.31);
     k.pair('leg', 0.33, 0.26, 0.35, red, 0, -0.2);
     k.pair('leg', 0.34, 0.18, 0.42, red, 0, -0.7, 0.03);
     k.box('body', 0.76, 0.74, 0.42, red, 0, 1.14);
     k.box('body', 0.52, 0.34, 0.03, dark, 0, 1.0, 0.215);
     for (const y of [0.9, 1.0, 1.1]) k.box('body', 0.4, 0.04, 0.035, '#3A404C', 0, y, 0.23);
+    k.mode = 'lampu';
     k.box('body', 0.22, 0.14, 0.04, glow, 0, 1.28, 0.23); // inti dada hijau
+    k.mode = 'kilap';
     k.sym('body', 0.3, 0.16, 0.5, red, 0.42, 1.5); // pelindung bahu
     k.pair('arm', 0.24, 0.62, 0.27, dark, 0, -0.3);
     k.pair('arm', 0.28, 0.3, 0.31, red, 0, -0.5);
+    k.mode = 'lampu';
     k.pair('arm', 0.29, 0.04, 0.32, glow, 0, -0.36);
-    k.box('head', 0.64, 0.62, 0.62, red, 0, 0.32);
     k.box('head', 0.56, 0.16, 0.04, glow, 0, 0.38, 0.32); // visor
+    k.mode = 'kilap';
+    k.box('head', 0.64, 0.62, 0.62, red, 0, 0.32);
     k.box('head', 0.3, 0.14, 0.04, dark, 0, 0.16, 0.32);
     k.sym('head', 0.1, 0.32, 0.3, dark, 0.36, 0.36); // telinga helm
     k.box('head', 0.12, 0.2, 0.5, dark, 0, 0.7, 0);
@@ -324,14 +367,17 @@ const BUILDERS: Builder[] = [
   (k) => {
     const steel = '#8EA4BF';
     const dark = '#4A5B70';
+    k.mode = 'krom';
     k.pair('leg', 0.24, 0.6, 0.26, steel, 0, -0.32);
     for (const y of [-0.16, -0.32, -0.48]) k.pair('leg', 0.28, 0.04, 0.3, dark, 0, y);
     k.pair('leg', 0.34, 0.16, 0.42, dark, 0, -0.7, 0.03);
     k.box('body', 0.8, 0.76, 0.46, steel, 0, 1.14);
+    k.mode = null;
     k.box('body', 0.46, 0.32, 0.03, '#1E2A3A', 0, 1.2, 0.24); // layar
     for (const [x, y] of [[-0.16, 1.16], [-0.1, 1.24], [-0.04, 1.14], [0.02, 1.28], [0.08, 1.18], [0.14, 1.22]] as const)
       k.box('body', 0.05, 0.05, 0.03, '#39E07A', x, y, 0.255);
     for (const [x, c] of [[-0.14, '#E53935'], [0, '#FFC93C'], [0.14, '#2FBF71']] as const) k.box('body', 0.07, 0.07, 0.04, c, x, 0.98, 0.25);
+    k.mode = 'krom';
     k.pair('arm', 0.18, 0.5, 0.2, steel, 0, -0.27);
     for (const y of [-0.16, -0.34]) k.pair('arm', 0.22, 0.04, 0.24, dark, 0, y);
     k.pair('arm', 0.24, 0.12, 0.24, dark, 0, -0.58);
@@ -340,6 +386,7 @@ const BUILDERS: Builder[] = [
     k.box('armR', 0.06, 0.16, 0.08, dark, -0.07, -0.7, 0.06);
     k.box('armR', 0.06, 0.16, 0.08, dark, 0.07, -0.7, 0.06);
     k.box('head', 0.68, 0.54, 0.58, steel, 0, 0.29);
+    k.mode = null;
     k.sym('head', 0.18, 0.18, 0.03, '#1E2A3A', 0.15, 0.36, 0.3);
     k.sym('head', 0.08, 0.08, 0.03, '#8FD0FF', 0.15, 0.36, 0.315);
     k.box('head', 0.34, 0.1, 0.03, '#1E2A3A', 0, 0.16, 0.3);
@@ -504,6 +551,7 @@ const BUILDERS: Builder[] = [
     human(k, { skin, top: '#B3261E', bottom: '#1A1A1A', shoe: '#1A1A1A', sleeve: 'pendek' });
     k.texturedBox('body', batik('#B3261E', '#1A0A0A', '#F2C14E'), 0.735, 0.62, 0.415, 0, 1.19, 0);
     k.pair('arm', 0.26, 0.05, 0.3, '#1A0A0A', 0, -0.28);
+    pin(k);
     belt(k, '#1A1A1A', '#C9D3E0');
     hair(k, 'pendek', HAIR_DARK);
   },
@@ -513,6 +561,7 @@ const BUILDERS: Builder[] = [
     k.texturedBox('body', batik('#B3261E', '#2A0A0A', '#F2C14E'), 0.735, 0.6, 0.415, 0, 1.2, 0);
     k.texturedBox('body', batik('#8A5A2E', '#3E2410', '#E9C27A'), 0.82, 0.56, 0.48, 0, 0.6, 0); // kain panjang
     k.pair('leg', 0.31, 0.24, 0.33, '#7A4A26', 0, -0.4);
+    pin(k);
     braids(k, '#24140A');
   },
   // 18 Chef Cilik — jas koki putih berkancing ganda, topi koki tinggi, syal merah, sendok kayu
@@ -562,6 +611,25 @@ const BUILDERS: Builder[] = [
   },
 ];
 
+/** Karakter tokoh (bukan pilihan siswa): Pak Fahmi, guru berkemeja batik biru dengan pin emas. */
+export const PAK_FAHMI = 100;
+const TOKOH: Record<number, Builder> = {
+  [PAK_FAHMI]: (k, skin) => {
+    human(k, { skin, top: '#1F4E9E', bottom: '#20242E', shoe: '#15171D', sleeve: 'pendek' });
+    k.texturedBox('body', batik('#1F4E9E', '#0B2350', '#F2C14E'), 0.735, 0.68, 0.415, 0, 1.16, 0);
+    k.sym('body', 0.15, 0.07, 0.05, '#183E80', 0.1, 1.475, 0.2); // kerah
+    for (const y of [1.36, 1.2, 1.04]) k.box('body', 0.035, 0.035, 0.02, '#F2C14E', 0, y, 0.216);
+    k.pair('arm', 0.265, 0.05, 0.3, '#0B2350', 0, -0.28);
+    pin(k);
+    k.box('body', 0.2, 0.12, 0.02, '#FFFFFF', 0.19, 1.33, 0.216); // papan nama
+    k.box('body', 0.15, 0.025, 0.02, '#1E2A4A', 0.19, 1.33, 0.222);
+    belt(k, '#15171D', '#C9A227');
+    hair(k, 'pendek', '#1B120C');
+    glasses(k, '#15171D');
+    k.box('armL', 0.25, 0.05, 0.27, '#C9A227', 0, -0.56); // jam tangan
+  },
+};
+
 if (BUILDERS.length !== CHARACTERS.length) console.warn('[avatar] jumlah pembangun karakter tidak sama dengan CHARACTERS');
 
 export class AvatarMesh {
@@ -572,6 +640,7 @@ export class AvatarMesh {
   private armR = new THREE.Group();
   private legL = new THREE.Group();
   private legR = new THREE.Group();
+  private blob = blobShadow(0.55);
   private phase = 0;
   emote = -1;
   private emoteT = 0;
@@ -580,7 +649,7 @@ export class AvatarMesh {
 
   constructor(cfg: AvatarConfig) {
     this.build(cfg);
-    this.root.add(this.body);
+    this.root.add(this.body, this.blob);
   }
 
   build(cfg: AvatarConfig) {
@@ -601,8 +670,8 @@ export class AvatarMesh {
     }
     this.body.clear();
     const skin = AVATAR_OPTIONS.kulit[cfg.kulit]?.warna ?? '#C68A5B';
-    const k = new Kit();
-    (BUILDERS[cfg.karakter] ?? BUILDERS[14]!)(k, skin);
+    const k = new Kit(skin);
+    (BUILDERS[cfg.karakter] ?? TOKOH[cfg.karakter] ?? BUILDERS[14]!)(k, skin);
 
     // Poros rig (sama untuk semua karakter)
     this.legL.position.set(-0.17, 0.78, 0);
@@ -614,19 +683,9 @@ export class AvatarMesh {
     for (const part of Object.keys(groups) as Part[]) {
       const pieces = k.parts[part];
       if (!pieces.length) continue;
-      const geos = pieces.map(({ g, c }) => {
-        const n = g.attributes.position!.count;
-        const col = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        g.deleteAttribute('uv');
-        return g;
-      });
-      const merged = mergeGeometries(geos, false);
-      geos.forEach((g) => g.dispose());
-      if (!merged) continue;
-      const mesh = new THREE.Mesh(merged, SHARED);
+      const mesh = new THREE.Mesh(fuse(pieces), toyMaterial());
       mesh.castShadow = true;
+      mesh.receiveShadow = part === 'body';
       groups[part].add(mesh);
     }
     for (const d of k.decals) groups[d.part].add(d.mesh);
@@ -636,6 +695,7 @@ export class AvatarMesh {
   /** Perbarui pose. anim: kode ANIM; speed 0..1 relatif terhadap lari. */
   update(dt: number, anim: number, speed01: number) {
     const b = this.body;
+    this.blob.visible = blobsOn() && anim !== ANIM.air && anim !== ANIM.swim && anim !== ANIM.sit;
     let swing = 0;
     let armSwing = 0;
     b.rotation.x = 0;
@@ -722,7 +782,7 @@ export class AvatarMesh {
   dispose() {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) {
+      if (m.isMesh && !m.userData.blob) {
         m.geometry.dispose();
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         for (const mat of mats) if (!mat.userData.shared) mat.dispose();

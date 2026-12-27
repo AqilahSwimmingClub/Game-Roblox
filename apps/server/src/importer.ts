@@ -3,9 +3,10 @@
  * Menghasilkan pratinjau per baris (soal + daftar galat) sebelum disimpan.
  */
 import ExcelJS from 'exceljs';
-import mammoth from 'mammoth';
 import { questionFingerprint, validateQuestion, SUBJECTS, type AnswerKey, type QuestionType, type Difficulty } from '@eduverse/shared';
 import type { QuestionInput } from './questionsRepo.js';
+import { resolveKey } from './cbtText.js';
+import type { ImportDefaults } from './importFiles.js';
 
 export interface PreviewRow {
   row: number;
@@ -13,11 +14,20 @@ export interface PreviewRow {
   errors: string[];
   fingerprint: string | null;
   duplicate: boolean;
+  /** Catatan untuk guru (bukan galat). */
+  notes?: string[];
+  /** Gambar dari berkas (kunci di `images` hasil pratinjau). */
+  imageId?: string;
+  optionImageIds?: (string | null)[];
 }
 
 const TYPE_MAP: Record<string, QuestionType> = {
   pg: 'pg',
   'pilihan ganda': 'pg',
+  pgk: 'pgk',
+  'pg kompleks': 'pgk',
+  'pilihan ganda kompleks': 'pgk',
+  kategori: 'kategori',
   bs: 'bs',
   'benar/salah': 'bs',
   'benar salah': 'bs',
@@ -31,8 +41,10 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 // Batas pengaman per file (bukan batas jumlah soal di bank). Penyimpanan dikirim bertahap per 500 soal.
 const MAX_ROWS = 50_000;
 
-function clean(v: unknown): string {
+export function cellText(v: unknown): string {
   if (v === null || v === undefined) return '';
+  // Excel mengubah ketikan "1/2" menjadi tanggal 1 Februari → kembalikan menjadi 1/2
+  if (v instanceof Date) return `${v.getUTCDate()}/${v.getUTCMonth() + 1}`;
   if (typeof v === 'object' && v && 'text' in (v as Record<string, unknown>)) return String((v as { text: unknown }).text).trim();
   if (typeof v === 'object' && v && 'richText' in (v as Record<string, unknown>)) {
     return ((v as { richText: { text: string }[] }).richText ?? []).map((t) => t.text).join('').trim();
@@ -44,7 +56,7 @@ function clean(v: unknown): string {
     .trim();
 }
 
-function normSubject(s: string): string {
+export function normSubject(s: string): string {
   const found = SUBJECTS.find((x) => x.toLowerCase() === s.toLowerCase());
   if (found) return found;
   if (/pancasila|ppkn|pkn/i.test(s)) return 'Pendidikan Pancasila';
@@ -61,7 +73,7 @@ function normDifficulty(s: string): Difficulty {
   return 'sedang';
 }
 
-function phaseForGrade(g: number): string {
+export function phaseForGrade(g: number): string {
   return g <= 2 ? 'A' : g <= 4 ? 'B' : 'C';
 }
 
@@ -82,13 +94,13 @@ export interface RawFields {
 }
 
 /** Ubah satu baris mentah menjadi soal + galat. Dipakai Excel dan Word. */
-export function buildQuestion(f: RawFields): { question: QuestionInput | null; errors: string[] } {
+export function buildQuestion(f: RawFields, d?: ImportDefaults): { question: QuestionInput | null; errors: string[] } {
   const errors: string[] = [];
   const type = TYPE_MAP[f.tipe.toLowerCase().trim()] ?? (f.tipe ? null : 'pg');
-  if (!type) return { question: null, errors: [`Tipe "${f.tipe}" tidak dikenal (PG, BS, ISIAN, JODOH)`] };
-  const grade = Number.parseInt(f.kelas, 10);
+  if (!type) return { question: null, errors: [`Tipe "${f.tipe}" tidak dikenal (PG, PGK, KATEGORI, BS, ISIAN, JODOH)`] };
+  const grade = f.kelas.trim() || !d ? Number.parseInt(f.kelas, 10) : d.grade;
   const opsi = f.opsi.map((o) => o.trim()).filter((o) => o.length > 0);
-  let key: AnswerKey;
+  let key: AnswerKey = { type: 'pg', index: -1 };
   let options: string[] = [];
   let right: string[] = [];
   switch (type) {
@@ -99,6 +111,18 @@ export function buildQuestion(f: RawFields): { question: QuestionInput | null; e
       const byText = opsi.findIndex((o) => o.toLowerCase() === f.kunci.trim().toLowerCase());
       key = { type: 'pg', index: idx >= 0 ? idx : byText };
       if (key.index < 0) errors.push('Kunci PG harus huruf A–E sesuai opsi');
+      break;
+    }
+    case 'pgk':
+    case 'kategori': {
+      options = opsi;
+      const k = resolveKey(f.kunci, type === 'kategori' ? 'Benar/Salah' : '', opsi.length);
+      if (typeof k === 'string') errors.push(k);
+      else if (k.type === 'pgk' || k.type === 'pg') key = { type: 'pgk', indices: k.type === 'pgk' ? k.indices : [k.index] };
+      else if (k.type === 'kategori') {
+        key = { type: 'kategori', values: k.values };
+        right = k.labels;
+      }
       break;
     }
     case 'bs': {
@@ -130,10 +154,10 @@ export function buildQuestion(f: RawFields): { question: QuestionInput | null; e
     }
   }
   const q: QuestionInput = {
-    subject: normSubject(f.mapel),
+    subject: normSubject(f.mapel) || d?.subject || '',
     grade: Number.isFinite(grade) ? grade : 0,
     phase: (f.fase || (Number.isFinite(grade) ? phaseForGrade(grade) : 'C')).toUpperCase().slice(0, 1),
-    topic: f.materi.slice(0, 200),
+    topic: (f.materi || d?.topic || '').slice(0, 200),
     learningOutcome: f.capaian.slice(0, 500),
     type,
     prompt: f.soal,
@@ -141,7 +165,7 @@ export function buildQuestion(f: RawFields): { question: QuestionInput | null; e
     right,
     key,
     explanation: f.pembahasan.slice(0, 1000),
-    difficulty: normDifficulty(f.kesulitan),
+    difficulty: f.kesulitan || !d ? normDifficulty(f.kesulitan) : d.difficulty,
     points: f.poin ? Number.parseInt(f.poin, 10) || 100 : 100,
     world: ['kota', 'hutan', 'laut', 'angkasa'].includes(f.dunia.toLowerCase()) ? f.dunia.toLowerCase() : 'semua',
   };
@@ -151,19 +175,19 @@ export function buildQuestion(f: RawFields): { question: QuestionInput | null; e
 
 const XLSX_HEADERS = ['kelas', 'fase', 'mapel', 'materi', 'capaian', 'tipe', 'soal', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e', 'kunci', 'pembahasan', 'kesulitan', 'poin', 'dunia'];
 
-export async function parseXlsx(buf: Buffer): Promise<PreviewRow[]> {
+export async function parseXlsx(buf: Buffer, d?: ImportDefaults): Promise<PreviewRow[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
   const ws = wb.worksheets[0];
   if (!ws) return [{ row: 0, question: null, errors: ['File Excel tidak memiliki sheet'], fingerprint: null, duplicate: false }];
-  const header = (ws.getRow(1).values as unknown[]).map((v) => clean(v).toLowerCase());
+  const header = (ws.getRow(1).values as unknown[]).map((v) => cellText(v).toLowerCase());
   const col = (name: string) => header.indexOf(name);
   if (col('soal') < 0) return [{ row: 1, question: null, errors: ['Kolom "soal" tidak ditemukan. Gunakan template EDUVERSE.'], fingerprint: null, duplicate: false }];
   const out: PreviewRow[] = [];
   ws.eachRow((row, n) => {
     if (n === 1 || out.length >= MAX_ROWS) return;
     const v = row.values as unknown[];
-    const get = (name: string) => (col(name) >= 0 ? clean(v[col(name)]) : '');
+    const get = (name: string) => (col(name) >= 0 ? cellText(v[col(name)]) : '');
     if (!get('soal')) return;
     const f: RawFields = {
       kelas: get('kelas'),
@@ -180,26 +204,21 @@ export async function parseXlsx(buf: Buffer): Promise<PreviewRow[]> {
       poin: get('poin'),
       dunia: get('dunia'),
     };
-    const { question, errors } = buildQuestion(f);
+    const { question, errors } = buildQuestion(f, d);
     out.push({ row: n, question, errors, fingerprint: question ? questionFingerprint(question) : null, duplicate: false });
   });
   return out;
 }
 
 /**
- * Format Word: blok soal dipisah baris kosong. Baris berlabel:
+ * Format Word EDUVERSE: blok soal dipisah baris kosong. Baris berlabel:
  * Soal:, Tipe:, A./B./C./D./E. (opsi), 1./2./… "kiri = kanan" (menjodohkan),
  * Kunci:, Pembahasan:, Mapel:, Kelas:, Materi:, Capaian:, Kesulitan:, Poin:, Dunia:
  */
-export async function parseDocx(buf: Buffer): Promise<PreviewRow[]> {
-  const { value } = await mammoth.extractRawText({ buffer: buf });
-  return parseWordText(value);
-}
-
-export function parseWordText(text: string): PreviewRow[] {
+export function parseWordText(text: string, d?: ImportDefaults): PreviewRow[] {
   const blocks = text
     .replace(/\r/g, '')
-    .split(/\n\s*\n(?=\s*(?:\d+\s*[.)]\s*)?soal\s*:)/i)
+    .split(/\n(?=\s*(?:\d+\s*[.)]\s*)?soal\s*:)/i)
     .map((b) => b.trim())
     .filter((b) => /^(?:\d+\s*[.)]\s*)?soal\s*:/i.test(b));
   const out: PreviewRow[] = [];
@@ -207,7 +226,7 @@ export function parseWordText(text: string): PreviewRow[] {
     const f: RawFields = { kelas: '', fase: '', mapel: '', materi: '', capaian: '', tipe: '', soal: '', opsi: [], kunci: '', pembahasan: '', kesulitan: '', poin: '', dunia: '' };
     let last: keyof RawFields | null = null;
     for (const raw of block.split('\n')) {
-      const line = clean(raw);
+      const line = cellText(raw);
       if (!line) continue;
       const label = line.match(/^(?:\d+\s*[.)]\s*)?(soal|tipe|kunci|pembahasan|mapel|kelas|materi|capaian|kesulitan|poin|dunia|fase)\s*:\s*(.*)$/i);
       const opt = line.match(/^([A-Ea-e])\s*[.)]\s+(.+)$/);
@@ -227,7 +246,7 @@ export function parseWordText(text: string): PreviewRow[] {
       }
     }
     if (!f.tipe) f.tipe = f.opsi.some((o) => /=|->/.test(o)) ? 'jodoh' : f.opsi.length ? 'pg' : /^(benar|salah)$/i.test(f.kunci.trim()) ? 'bs' : 'isian';
-    const { question, errors } = buildQuestion(f);
+    const { question, errors } = buildQuestion(f, d);
     out.push({ row: i + 1, question, errors, fingerprint: question ? questionFingerprint(question) : null, duplicate: false });
   });
   if (!out.length) out.push({ row: 0, question: null, errors: ['Tidak ditemukan blok soal. Setiap soal harus diawali "Soal:".'], fingerprint: null, duplicate: false });
@@ -247,7 +266,7 @@ export async function templateXlsx(): Promise<Buffer> {
   const info = wb.addWorksheet('Petunjuk');
   [
     'Satu baris = satu soal. Jangan mengubah judul kolom di baris 1.',
-    'tipe: PG (pilihan ganda), BS (benar/salah), ISIAN (isian singkat), JODOH (menjodohkan).',
+    'tipe: PG (pilihan ganda), PGK (jawaban benar lebih dari satu, kunci "A, C"), KATEGORI (benar/salah per pernyataan, kunci "B, S, B"), BS (benar/salah), ISIAN (isian singkat), JODOH (menjodohkan).',
     'PG: isi opsi_a..opsi_e, kunci = huruf (A–E).',
     'BS: kunci = Benar atau Salah.',
     'ISIAN: kunci = jawaban yang diterima, pisahkan dengan | (contoh 60|enam puluh).',

@@ -10,6 +10,8 @@
  * Kendaraan NPC kosmetik (tidak disinkronkan antarpemain), tetapi deterministik pada lintasan yang sama.
  */
 import * as THREE from 'three';
+import { paint, toyBox, toyCyl, toyMaterial } from '../../engine/toy.js';
+import { busBody, npcAxle, npcCarPaint, npcCarTrim, skuterBody, toyGeo, toyPart } from './meshes.js';
 import { lightFor, type LivingLayout, type Pt, type TrafficLoop } from '@eduverse/shared';
 
 interface Seg {
@@ -137,6 +139,14 @@ function rand(seed: number) {
   };
 }
 
+/** Kepala pejalan: rambut & wajah menempel (warna kulit mengalikan warna gelap rambut, jadi tetap gelap). */
+function pedHead() {
+  return toyGeo((p) => {
+    p.box(0.5, 0.48, 0.48, 0xffffff, 'plastik', 0, 0, 0).box(0.54, 0.16, 0.52, 0x33241c, 'plastik', 0, 0.23, -0.02).box(0.54, 0.3, 0.1, 0x33241c, 'plastik', 0, 0.12, -0.23);
+    p.pair(0.07, 0.1, 0.02, 0x141822, 'plastik', 0.1, 0.02, 0.243).box(0.12, 0.03, 0.02, 0x7a2e2e, 'plastik', 0, -0.12, 0.243);
+  });
+}
+
 const m4 = new THREE.Matrix4();
 const q = new THREE.Quaternion();
 const e = new THREE.Euler();
@@ -145,8 +155,10 @@ const sc = new THREE.Vector3(1, 1, 1);
 
 /** InstancedMesh untuk satu bagian (badan mobil, roda, kepala pejalan, dst). */
 function inst(geo: THREE.BufferGeometry, color: number, n: number, perInstanceColor: boolean) {
-  const mat = new THREE.MeshLambertMaterial({ color: perInstanceColor ? 0xffffff : color });
-  const m = new THREE.InstancedMesh(geo, mat, n);
+  // geometri mentah (bagian tubuh pejalan) dicat putih agar warnanya datang dari tiap instans
+  if (!geo.getAttribute('aPbr')) paint(geo, perInstanceColor ? 0xffffff : color, 'plastik');
+  const m = new THREE.InstancedMesh(geo, toyMaterial(), n);
+  m.castShadow = true;
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   m.count = 0;
   m.frustumCulled = false; // posisi berubah tiap frame; jumlah kecil → lebih murah daripada hitung ulang bounding
@@ -189,7 +201,7 @@ export class TrafficSystem {
   private pedArmR: THREE.InstancedMesh;
   private lightLamps: { mesh: THREE.Mesh; axis: 'x' | 'z'; color: 'merah' | 'kuning' | 'hijau' }[] = [];
   private lampOn: Record<string, THREE.MeshBasicMaterial>;
-  private lampOff = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+  private lampOff = new THREE.MeshLambertMaterial({ color: 0x2b3444 });
   /** Jumlah kendaraan & pejalan yang dirender (diatur kualitas grafis). */
   maxCars = 18;
   maxPeds = 30;
@@ -232,17 +244,18 @@ export class TrafficSystem {
     }
     const nC = this.cars.length;
     const nP = this.peds.length;
-    this.carBody = inst(new THREE.BoxGeometry(1.9, 0.8, 4), 0xffffff, nC, true);
-    this.carCabin = inst(new THREE.BoxGeometry(1.7, 0.7, 2.1), 0xbfe6ff, nC, false);
-    this.carWheel = inst(new THREE.BoxGeometry(2.1, 0.62, 0.62), 0x1e2a4a, nC * 2, false);
-    this.busBody = inst(new THREE.BoxGeometry(2.6, 2.6, 9), 0xff8a3d, nC, true);
-    this.bikeBody = inst(new THREE.BoxGeometry(0.35, 0.7, 1.8), 0xffffff, nC, true);
-    this.riderBody = inst(new THREE.BoxGeometry(0.6, 0.75, 0.35), 0xffffff, nC, true);
-    this.riderHead = inst(new THREE.BoxGeometry(0.45, 0.45, 0.45), 0xffc93c, nC, false); // helm
-    const legGeo = new THREE.BoxGeometry(0.22, 0.75, 0.24).translate(0, -0.37, 0);
-    const armGeo = new THREE.BoxGeometry(0.18, 0.66, 0.2).translate(0, -0.3, 0);
-    this.pedBody = inst(new THREE.BoxGeometry(0.62, 0.72, 0.34), 0xffffff, nP, true);
-    this.pedHead = inst(new THREE.BoxGeometry(0.46, 0.46, 0.44), 0xffffff, nP, true);
+    this.carBody = inst(toyGeo(npcCarPaint), 0xffffff, nC, true);
+    this.carCabin = inst(toyGeo(npcCarTrim), 0xffffff, nC, false);
+    this.carWheel = inst(toyGeo(npcAxle), 0xffffff, nC * 2, false);
+    this.busBody = inst(toyGeo((p) => busBody(p, 0xff8a3d)), 0xffffff, nC, false);
+    this.bikeBody = inst(toyGeo((p) => (skuterBody(p, 0xffffff), p.cyl(0.34, 0.14, 0x23262d, 'karet', 0, 0.34, 0.8, 'x').cyl(0.34, 0.16, 0x23262d, 'karet', 0, 0.34, -0.66, 'x').box(0.72, 0.06, 0.06, 0x20252f, 'karet', 0, 1.3, 0.62).box(0.08, 0.5, 0.08, 0xdfe6f0, 'krom', 0, 1.08, 0.64).cyl(0.1, 0.08, 0xfff2b8, 'lampu', 0, 1.12, 0.72, 'z'))), 0xffffff, nC, true);
+    this.riderBody = inst(toyGeo((p) => p.box(0.6, 0.72, 0.36, 0xffffff, 'kain', 0, 0, 0).pair(0.18, 0.2, 0.62, 0xffffff, 'kain', 0.34, 0.06, 0.34, 0.25).pair(0.22, 0.24, 0.6, 0x2b3444, 'kain', 0.17, -0.3, 0.3)), 0xffffff, nC, true);
+    this.riderHead = inst(toyGeo((p) => p.box(0.5, 0.46, 0.5, 0xffc93c, 'kilap', 0, 0, 0, 0, 0, 0, 0.17).box(0.4, 0.18, 0.06, 0x24405f, 'panel', 0, 0.0, 0.235)), 0xffffff, nC, false); // helm
+    const limb = (w: number, h: number, d: number, dy: number, f: 'kain' | 'plastik') => paint(toyBox(w, h, d).translate(0, dy, 0), 0xffffff, f);
+    this.pedBody = inst(limb(0.64, 0.74, 0.36, 0, 'kain'), 0xffffff, nP, true);
+    this.pedHead = inst(pedHead(), 0xffffff, nP, true);
+    const legGeo = limb(0.25, 0.77, 0.27, -0.37, 'kain');
+    const armGeo = limb(0.2, 0.68, 0.22, -0.3, 'plastik');
     this.pedLegL = inst(legGeo, 0xffffff, nP, true);
     this.pedLegR = inst(legGeo, 0xffffff, nP, true);
     this.pedArmL = inst(armGeo, 0xffffff, nP, true);
@@ -279,10 +292,7 @@ export class TrafficSystem {
 
   /** Tiang + kepala lampu di keempat sudut tiap simpang berlampu. */
   private buildLights() {
-    const pole = new THREE.BoxGeometry(0.25, 4.2, 0.25);
-    const box = new THREE.BoxGeometry(0.5, 1.4, 0.4);
-    const lamp = new THREE.BoxGeometry(0.32, 0.32, 0.1);
-    const poleMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const lamp = toyCyl(0.17, 0.1, 14).rotateX(Math.PI / 2);
     for (const l of this.L.lights) {
       // kepala lampu menghadap kendaraan yang datang dari ±x dan ±z
       const heads: { x: number; z: number; ry: number; axis: 'x' | 'z' }[] = [
@@ -295,12 +305,13 @@ export class TrafficSystem {
         const g = new THREE.Group();
         g.position.set(hd.x, 0, hd.z);
         g.rotation.y = hd.ry;
-        const p = new THREE.Mesh(pole, poleMat);
-        p.position.y = 2.1;
-        g.add(p);
-        const b = new THREE.Mesh(box, poleMat);
-        b.position.set(0, 4.6, 0);
-        g.add(b);
+        g.add(
+          toyPart('lampulalin', (p) => {
+            p.cyl(0.12, 4.2, 0x3d4960, 'plastik', 0, 2.1, 0, 'y', 12).cyl(0.26, 0.3, 0xffc93c, 'plastik', 0, 0.15, 0, 'y', 14);
+            p.box(0.56, 1.5, 0.4, 0x242c3a, 'plastik', 0, 4.6, 0, 0, 0, 0, 0.12).box(0.64, 0.1, 0.5, 0xffc93c, 'plastik', 0, 5.4, 0);
+            for (let i = 0; i < 3; i++) p.box(0.4, 0.05, 0.2, 0x242c3a, 'plastik', 0, 5.24 - i * 0.44, 0.28);
+          }),
+        );
         (['merah', 'kuning', 'hijau'] as const).forEach((c, i) => {
           const m = new THREE.Mesh(lamp, this.lampOff);
           m.position.set(0, 5.05 - i * 0.44, 0.22);
@@ -456,24 +467,23 @@ export class TrafficSystem {
     let nr = 0;
     for (const c of near) {
       if (c.kind === 'mobil') {
-        setPart(this.carBody, nc, c.x, 0, c.z, c.h, 0, 0.75, 0);
+        setPart(this.carBody, nc, c.x, 0, c.z, c.h, 0, 0, 0);
         this.carBody.setColorAt(nc, c.color);
-        setPart(this.carCabin, nc, c.x, 0, c.z, c.h, 0, 1.45, -0.2);
+        setPart(this.carCabin, nc, c.x, 0, c.z, c.h, 0, 0, 0);
         setPart(this.carWheel, nw++, c.x, 0, c.z, c.h, 0, 0.36, 1.3, c.wheel);
         setPart(this.carWheel, nw++, c.x, 0, c.z, c.h, 0, 0.36, -1.3, c.wheel);
         nc++;
       } else if (c.kind === 'bus') {
-        setPart(this.busBody, nb, c.x, 0, c.z, c.h, 0, 1.75, 0);
-        this.busBody.setColorAt(nb, c.color);
-        setPart(this.carWheel, nw++, c.x, 0, c.z, c.h, 0.25, 0.45, 3, c.wheel);
-        setPart(this.carWheel, nw++, c.x, 0, c.z, c.h, 0.25, 0.45, -3, c.wheel);
+        setPart(this.busBody, nb, c.x, 0, c.z, c.h, 0, 0, 0);
+        setPart(this.carWheel, nw++, c.x, 0, c.z, c.h, 0, 0.36, 3, c.wheel);
+        setPart(this.carWheel, nw++, c.x, 0, c.z, c.h, 0, 0.36, -3, c.wheel);
         nb++;
       } else {
-        setPart(this.bikeBody, nk, c.x, 0, c.z, c.h, 0, 0.55, 0);
+        setPart(this.bikeBody, nk, c.x, 0, c.z, c.h, 0, 0, 0);
         this.bikeBody.setColorAt(nk, c.color);
-        setPart(this.riderBody, nr, c.x, 0, c.z, c.h, 0, 1.3, -0.15);
+        setPart(this.riderBody, nr, c.x, 0, c.z, c.h, 0, 1.34, -0.22);
         this.riderBody.setColorAt(nr, c.kind === 'motor' ? new THREE.Color(0x1e2a4a) : c.color);
-        setPart(this.riderHead, nr, c.x, 0, c.z, c.h, 0, 1.92, -0.12);
+        setPart(this.riderHead, nr, c.x, 0, c.z, c.h, 0, 1.94, -0.2);
         nk++;
         nr++;
       }

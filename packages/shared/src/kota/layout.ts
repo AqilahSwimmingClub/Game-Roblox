@@ -892,6 +892,8 @@ export function buildKota(): KotaLayout {
     spawns.push({ id, x, y, z, zone, object, hidden, subject, difficulty: hidden ? 'sulit' : 'sedang', ...(always ? { always: true } : {}) });
   });
 
+  tamanKecil(b, H, spawns);
+
   cached = {
     boxes: b.boxes,
     discs: b.discs,
@@ -910,6 +912,30 @@ export function buildKota(): KotaLayout {
     living,
   };
   return cached;
+}
+
+/**
+ * Petak hijau kecil di lahan kosong: rumput, bingkai, pagar tanaman, bunga, dan satu pohon.
+ * Hanya pohonnya yang bertabrakan; letaknya jauh dari titik soal, jalan, dan pintu.
+ */
+function tamanKecil(b: WorldBuilder, H: number, spawns: { x: number; z: number }[]) {
+  const rng = new Rng(4711);
+  for (let gx = -H + 14; gx < H - 12; gx += 19)
+    for (let gz = -H + 14; gz < H - 12; gz += 19) {
+      const x = gx + rng.float(-3, 3);
+      const z = gz + rng.float(-3, 3);
+      const w = rng.float(7, 11);
+      const d = rng.float(6, 9);
+      if (rng.float(0, 1) < 0.45) continue; // tidak semua lahan diisi: tetap lapang & ringan
+      if (Math.hypot(x, z) < 34 || (z > KOTA.riverZ0 - 9 && z < KOTA.riverZ1 + 9)) continue;
+      if (!b.isFree(x, z, Math.max(w, d) / 2 + 1) || spawns.some((s) => Math.hypot(s.x - x, s.z - z) < 8)) continue;
+      b.box(x, 0.05, z, w + 0.6, 0.1, d + 0.6, 0xf3ede0, 'decor');
+      b.box(x, 0.075, z, w, 0.1, d, 0x7ccf6b, 'decor');
+      const s = rng.pick([-1, 1]);
+      b.box(x, 0.4, z + s * (d / 2 - 0.4), w - 0.4, 0.6, 0.6, 0x4faa4c, 'decor');
+      for (let i = 0; i < 3; i++) b.box(x + (i - 1) * w * 0.27, 0.32, z - s * (d / 2 - 0.7), 0.5, 0.4, 0.5, [0xff7aa8, 0xffd24a, 0xffffff][i]!, 'decor');
+      b.tree(x + rng.float(-1.5, 1.5), z + rng.float(-0.8, 0.8), rng.float(0.9, 1.35));
+    }
 }
 
 /** Posisi bus kota pada waktu t (ms) — deterministik, sama di semua klien. */

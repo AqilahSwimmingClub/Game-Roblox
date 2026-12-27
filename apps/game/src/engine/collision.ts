@@ -105,6 +105,18 @@ export interface BodyState {
   grounded: boolean;
   swimming: boolean;
   submerged: number; // 0..1
+  /** Sedang memanjat tepi dari air (sungai, danau, dermaga, pulau). */
+  climb?: Climb | null;
+}
+
+/** Gerakan memanjat: naik di titik (px, pz) sampai `top`, lalu melangkah ke (tx, tz). `left` = sisa waktu (dtk). */
+export interface Climb {
+  top: number;
+  px: number;
+  pz: number;
+  tx: number;
+  tz: number;
+  left: number;
 }
 
 export const BODY = {
@@ -116,15 +128,78 @@ export const BODY = {
   walk: 4.5,
   run: 7.5,
   swim: 3.2,
+  /** Tepi setinggi ini di atas permukaan air masih bisa dipanjat dari air. */
+  ledge: 1.4,
 };
 
 const scratch: Aabb[] = [];
+
+/**
+ * Tepi yang bisa dipanjat dari air: kotak padat di dekat perenang, puncaknya sedikit di atas permukaan air dan
+ * ada ruang berdiri di atasnya. Harus searah gerak; bila hanya menekan Lompat, tepi terdekat yang dipakai.
+ */
+function findLedge(world: CollisionWorld, b: BodyState, wishX: number, wishZ: number, surface: number): Climb | null {
+  const len = Math.hypot(wishX, wishZ);
+  const reach = BODY.radius + 0.3;
+  let best: Climb | null = null;
+  let bestD = Infinity;
+  for (const a of world.query(b.x - reach, b.x + reach, b.z - reach, b.z + reach, []).slice()) {
+    if (a.y1 <= b.y + BODY.step || a.y1 > surface + BODY.ledge || a.y0 > b.y + BODY.height) continue;
+    const cx = Math.max(a.x0, Math.min(b.x, a.x1));
+    const cz = Math.max(a.z0, Math.min(b.z, a.z1));
+    const d = Math.hypot(cx - b.x, cz - b.z);
+    if (d > reach || d < 1e-4) continue;
+    const dx = (cx - b.x) / d;
+    const dz = (cz - b.z) / d;
+    if (len > 0.1 && (dx * wishX + dz * wishZ) / len < 0.35) continue; // tidak sedang menuju tepi ini
+    if (best && (a.y1 < best.top || (a.y1 === best.top && d >= bestD))) continue;
+    // Cari ruang berdiri di atas tepi: lurus dulu, lalu geser ke samping (mis. terhalang pagar jembatan)
+    for (const side of [0, 0.45, -0.45, 0.9, -0.9]) {
+      const px = b.x - dz * side; // titik naik, menempel tepi
+      const pz = b.z + dx * side;
+      const tx = px + dx * (d + BODY.radius);
+      const tz = pz + dz * (d + BODY.radius);
+      if (circleBlocked(world, tx, tz, BODY.radius * 0.9, a.y1 + BODY.step, a.y1 + BODY.height)) continue;
+      if (circleBlocked(world, px, pz, BODY.radius * 0.9, Math.max(b.y + BODY.step, a.y1), a.y1 + BODY.height)) continue;
+      best = { top: a.y1, px, pz, tx, tz, left: 1.5 };
+      bestD = d;
+      break;
+    }
+  }
+  return best;
+}
 
 export function stepBody(world: CollisionWorld, b: BodyState, wishX: number, wishZ: number, speed: number, wantJump: boolean, wantDive: boolean, dt: number, lowGravity = false) {
   const water = world.waterAt(b.x, b.z);
   const g = lowGravity ? BODY.gravity * 0.35 : BODY.gravity;
   b.swimming = !!water && b.y < water.surface - 0.6;
   b.submerged = water ? Math.max(0, Math.min(1, (water.surface - b.y) / BODY.height)) : 0;
+
+  // Memanjat tepi: dari air, berenang ke arah tepi (atau tekan Lompat di dekatnya)
+  if (!b.climb && water && !wantDive && b.y > water.surface - 1.8 && b.y < water.surface + 0.2 && (wantJump || Math.hypot(wishX, wishZ) > 0.3)) b.climb = findLedge(world, b, wishX, wishZ, water.surface);
+  if (b.climb) {
+    const c = b.climb;
+    c.left -= dt;
+    b.swimming = false;
+    const n = Math.max(1, Math.ceil(dt / 0.03));
+    for (let i = 0; i < n && b.climb; i++) {
+      const h = dt / n;
+      const up = b.y < c.top;
+      const gx = (up ? c.px : c.tx) - b.x;
+      const gz = (up ? c.pz : c.tz) - b.z;
+      const g = Math.hypot(gx, gz);
+      const v = Math.min(up ? 2.5 : BODY.walk, g / h);
+      b.vx = g > 1e-3 ? (gx / g) * v : 0;
+      b.vz = g > 1e-3 ? (gz / g) * v : 0;
+      b.vy = up ? 4.2 : 0;
+      moveHorizontal(world, b, b.vx * h, b.vz * h);
+      if (up) moveVertical(world, b, Math.min(b.vy * h, c.top - b.y + 0.02));
+      if (c.left <= 0 || (!up && g < 0.05)) b.climb = null;
+    }
+    b.grounded = false;
+    b.vy = 0;
+    return;
+  }
 
   // Kecepatan horizontal (percepatan halus)
   const accel = b.grounded || b.swimming ? 14 : 5;
@@ -171,6 +246,7 @@ export function stepBodyFly(world: CollisionWorld, b: BodyState, wishX: number, 
   b.vy += (targetVy - b.vy) * Math.min(1, 5 * dt);
   b.swimming = false;
   b.submerged = 0;
+  b.climb = null;
   const dist = Math.hypot(b.vx * dt, b.vz * dt, b.vy * dt);
   const steps = Math.max(1, Math.ceil(dist / 0.3));
   const h = dt / steps;

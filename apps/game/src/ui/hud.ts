@@ -1,12 +1,16 @@
 /**
- * HUD (dokumen bagian C): empat sudut + jalur tengah atas, panel putih 80%, teks navy.
- * Kiri atas: profil + poin + peringkat · Tengah atas: timer · Kanan atas: menu, papan skor, peta mini, progres
- * Kiri bawah: emote (+ area joystick) · Kanan bawah: Aksi (hanya saat dekat objek), Lompat, Lari, Selam.
+ * HUD responsif untuk game 3D mobile:
+ * - Bilah atas (grid, tanpa tumpang tindih): profil+poin · timer · Menu/Skor · peta mini; baris info ringkas
+ *   (peringkat → papan skor, dompet → tas, progres). Portrait: 2 baris; landscape/tablet/desktop: 1 baris lebar.
+ * - Kiri bawah dibiarkan KOSONG untuk joystick (lapisan HUD tidak menangkap sentuhan di luar tombolnya).
+ * - Kanan bawah: Aksi (hanya saat dekat objek), Lompat, Lari, Selam (hanya saat bisa menyelam), Emote kecil.
+ * Tinggi bilah atas & klaster kanan bawah diekspor sebagai --hud-top / --hud-br agar lapisan lain (notifikasi,
+ * telemetri kendaraan, oksigen) diletakkan di bawah/atasnya tanpa bertabrakan.
  */
 import { WORLDS, KOTA, worldZones, worldLayout, WORLD_ENV, type LeaderboardRow, type SessionPublicState, type WorldId } from '@eduverse/shared';
 import { h, btn, ui } from './dom.js';
 import type { QualitySetting } from '../engine/quality.js';
-import { setSound, soundOn } from '../world/audio.js';
+import { setSound, soundOn, music } from '../world/audio.js';
 import { drawLandmarks } from '../world/living/landmarks.js';
 
 export interface HudCallbacks {
@@ -21,20 +25,66 @@ export interface HudCallbacks {
   recover: () => void;
   toLobby: () => void;
   avatar: () => void;
+  jurnal: () => void;
+}
+
+/** Judul misi per dunia; hitungannya = soal yang sudah dijawab. */
+const MISI: Record<WorldId, string> = { kota: 'BANTU WARGA KOTA', hutan: 'JELAJAHI HUTAN', laut: 'JELAJAHI LAUT', angkasa: 'JELAJAHI ANGKASA' };
+
+const IKON: Record<string, string> = {
+  lompat: 'M12 3l7 8h-4v5H9v-5H5zM6 19h12v2H6z',
+  lari: 'M4 5l7 7-7 7zM12 5l7 7-7 7z',
+  peta: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',
+  selam: 'M12 21l-7-8h4V8h6v5h4zM6 3h12v2H6z',
+};
+function ikon(nama: string) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('class', `ikon ikon-${nama}`);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', IKON[nama]!);
+  s.appendChild(p);
+  return s;
 }
 
 const EMOTES = ['Lambai', 'Hore', 'Ke sana', 'Joget', 'Berpikir', 'Suka'];
+
+/** Bintang lima sudut (penanda misi di peta mini). */
+function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number) {
+  for (let i = 0; i < 10; i++) {
+    const a = rot - Math.PI / 2 + (i * Math.PI) / 5;
+    const q = i % 2 ? r * 0.48 : r;
+    c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  c.closePath();
+}
 
 export class Hud {
   readonly el: HTMLElement;
   private nameEl = h('div', { class: 'nama' });
   private initialEl = h('div', { class: 'foto' });
   private poinEl = h('span');
-  private rankEl = h('div', { class: 'panel tipis pill' }, 'Peringkat —');
-  private timerEl = h('div', { class: 'panel tipis timer' }, '--:--');
+  private rankEl = h('button', { type: 'button', class: 'panel tipis pill hud-chip', 'aria-label': 'Peringkat & papan skor', onclick: () => this.toggleLeaderboard() }, 'Peringkat —');
+  /** Tempat tombol dompet/tas (dipindahkan dari Mobility) di baris info. */
+  readonly walletSlot = h('div', { class: 'hud-wallet' });
+  private diveBtn!: HTMLButtonElement;
+  private canDive = false;
+  private timerEl = h('div', { class: 'panel tipis timer', role: 'timer' }, '--:--');
   private statusEl = h('div', { class: 'panel tipis pill', style: 'display:none' });
   private top3El = h('div', { class: 'panel tipis top3 desk-only' });
-  private progressEl = h('div', { class: 'panel tipis progress' });
+  private misiTeks = h('div', { class: 'misi-judul' });
+  private misiBar = h('i');
+  private misiArah = h('i', { class: 'misi-panah', 'aria-hidden': 'true' }, '▲');
+  private misiJarak = h('span');
+  /** Pelacak misi (ketuk = buka peta): kemajuan + arah & jarak soal terdekat. */
+  private progressEl = h('button', { type: 'button', class: 'panel tipis progress', onclick: () => this.openMap() }, this.misiTeks, h('div', { class: 'bar' }, this.misiBar), h('div', { class: 'misi-dekat' }, this.misiArah, this.misiJarak));
+  private energiBar = h('i');
+  private energiEl = h('div', { class: 'energi', role: 'meter', 'aria-label': 'Energi jetpack', 'aria-valuemin': '0', 'aria-valuemax': '100' }, this.energiBar);
+  private misiKe = '';
+  private dijawab = 0;
+  private target: number | null = null;
+  private energiKini = -1;
   private actionBtn: HTMLButtonElement;
   private worldBtn: HTMLButtonElement;
   private worldOnly: HTMLElement[] = [];
@@ -51,7 +101,7 @@ export class Hud {
   constructor(private cb: HudCallbacks) {
     this.actionBtn = btn('Aksi', 'kuning action-btn', () => cb.action(), { style: 'display:none' });
     const hold = (label: string, cls: string, fn: (down: boolean) => void, extra = '') => {
-      const b = h('button', { type: 'button', class: `btn ${cls}`, style: extra, 'aria-label': label }, label);
+      const b = h('button', { type: 'button', class: `btn ${cls}`, style: extra, 'aria-label': label }, ikon(label.toLowerCase()), h('span', null, label));
       const down = (e: Event) => {
         e.preventDefault();
         fn(true);
@@ -66,45 +116,66 @@ export class Hud {
       b.addEventListener('pointerleave', up);
       return b;
     };
-    const jumpBtn = hold('Lompat', 'biru bulat touch-only', cb.jump, 'width:80px;height:80px;font-size:16px');
-    const diveBtn = hold('Selam', 'putih bulat touch-only', cb.dive, 'width:64px;height:64px;font-size:14px');
-    const runBtn = btn('Lari', 'putih bulat touch-only', () => {
+    const jumpBtn = hold('Lompat', 'biru bulat touch-only hud-lompat', cb.jump);
+    this.diveBtn = hold('Selam', 'putih bulat touch-only hud-kecil', cb.dive);
+    const runBtn = btn('Lari', 'putih bulat touch-only hud-kecil', () => {
       this.runOn = !this.runOn;
       runBtn.classList.toggle('oranye', this.runOn);
       runBtn.classList.toggle('putih', !this.runOn);
+      runBtn.setAttribute('aria-pressed', String(this.runOn));
       cb.runToggle(this.runOn);
     });
-    runBtn.style.cssText = 'width:64px;height:64px;font-size:15px';
-    this.worldBtn = btn('PILIH DUNIA', 'oranye', () => cb.pilihDunia());
-    this.worldBtn.style.cssText = 'min-height:72px;font-size:22px';
-    this.miniWrap = h('div', { class: 'minimap', title: 'Ketuk untuk peta besar', onclick: () => this.openMap() }, this.minimap);
-    const lbBtn = btn('Skor', 'kuning kecil', () => this.toggleLeaderboard());
-    const menuBtn = btn('Menu', 'putih kecil', () => this.openMenu());
-    const emoteBtn = btn('Emote', 'ungu kecil', () => this.openEmotes());
-    const profil = h('div', { class: 'panel tipis profil' }, this.initialEl, h('div', null, this.nameEl, h('div', { class: 'poin' }, h('i', { class: 'star' }), this.poinEl)));
-    this.worldOnly = [this.timerEl, this.miniWrap, this.progressEl, this.top3El];
+    runBtn.prepend(ikon('lari'));
+    const petaBtn = btn('Peta', 'putih bulat hud-kecil hud-peta', () => this.openMap());
+    petaBtn.prepend(ikon('peta'));
+    this.worldBtn = btn('PILIH DUNIA', 'oranye hud-dunia', () => cb.pilihDunia());
+    this.miniWrap = h('button', { type: 'button', class: 'minimap', title: 'Ketuk untuk memperbesar', 'aria-label': 'Radar sekitar', onclick: () => this.openMap() }, this.minimap);
+    const lbBtn = btn('🏆', 'kuning hud-ikon', () => this.toggleLeaderboard(), { 'aria-label': 'Skor', title: 'Papan skor' });
+    const menuBtn = btn('☰', 'putih hud-ikon', () => this.openMenu(), { 'aria-label': 'Menu', title: 'Menu' });
+    const profil = h('div', { class: 'panel tipis profil' }, this.initialEl, h('div', { class: 'profil-teks' }, this.nameEl, this.energiEl, h('div', { class: 'poin' }, h('i', { class: 'star' }), this.poinEl)));
+    this.worldOnly = [this.timerEl, this.miniWrap, this.progressEl, this.top3El, this.energiEl, petaBtn];
     this.lobbyOnly = [this.worldBtn];
-    this.el = h(
+    const top = h(
       'div',
-      { class: 'hud', style: 'display:none' },
-      h('div', { class: 'tl' }, profil, this.rankEl, this.top3El),
-      h('div', { class: 'tc' }, this.timerEl, this.statusEl),
-      h('div', { class: 'tr' }, h('div', { class: 'col', style: 'gap:8px' }, menuBtn, lbBtn), h('div', { class: 'col', style: 'gap:8px;align-items:flex-end' }, this.miniWrap, this.progressEl)),
-      h('div', { class: 'joy-hint touch-only' }, 'Geser di sini untuk berjalan'),
-      h('div', { class: 'bl', style: 'bottom:calc(150px + var(--safe-b))' }, emoteBtn),
-      h('div', { class: 'br' }, h('div', { class: 'col', style: 'gap:10px;align-items:flex-end' }, this.worldBtn, this.actionBtn, diveBtn), h('div', { class: 'col', style: 'gap:10px;align-items:center' }, runBtn, jumpBtn)),
+      { class: 'hud-top' },
+      h('div', { class: 'hud-prof' }, profil),
+      h('div', { class: 'hud-timer' }, this.timerEl, this.statusEl),
+      h('div', { class: 'hud-right' }, h('div', { class: 'hud-btns' }, lbBtn, menuBtn)),
+      h('div', { class: 'hud-misi' }, this.progressEl),
+      h('div', { class: 'hud-chips' }, this.rankEl, this.walletSlot, this.top3El),
     );
+    const br = h('div', { class: 'hud-br' }, this.worldBtn, h('div', { class: 'hud-br-row' }, h('div', { class: 'hud-br-kecil' }, petaBtn, this.diveBtn, runBtn), jumpBtn));
+    this.el = h('div', { class: 'hud', style: 'display:none' }, top, h('div', { class: 'joy-hint touch-only' }, 'Geser di sini untuk berjalan'), this.miniWrap, br, h('div', { class: 'hud-aksi' }, this.actionBtn), this.oxyEl);
     ui.add(this.el);
-    this.el.appendChild(this.oxyEl);
-    if (matchMedia('(pointer: coarse)').matches) this.el.style.setProperty('--mm', '112px');
-    else this.el.style.setProperty('--mm', '168px');
+    this.setCanDive(false);
+    // Ekspor ukuran nyata bilah atas & klaster kanan bawah (berubah saat rotasi, zoom, bilah alamat, keyboard)
+    const root = document.documentElement.style;
+    const sync = () => {
+      if (this.el.style.display === 'none') return;
+      root.setProperty('--hud-top', `${Math.round(top.getBoundingClientRect().bottom)}px`);
+      root.setProperty('--hud-br', `${Math.round(window.innerHeight - br.getBoundingClientRect().top)}px`);
+    };
+    new ResizeObserver(sync).observe(top);
+    new ResizeObserver(sync).observe(br);
+    window.addEventListener('resize', sync);
+    this.syncLayout = sync;
+  }
+
+  private syncLayout: () => void = () => undefined;
+
+  /** Tombol Selam hanya ditampilkan bila bisa menyelam (Dunia Laut / sedang berenang). */
+  setCanDive(on: boolean) {
+    if (on === this.canDive && this.diveBtn.dataset.init) return;
+    this.canDive = on;
+    this.diveBtn.dataset.init = '1';
+    this.diveBtn.classList.toggle('hud-sembunyi', !on);
   }
 
   /** Meteran oksigen Dunia Laut (null = sembunyikan). */
   private oxyBar = h('div', { style: 'height:100%;width:100%;border-radius:8px;background:#1FB6D9;transition:width .2s' });
   private oxyEl = h(
     'div',
-    { class: 'oksigen', style: 'display:none;position:absolute;left:50%;top:64px;transform:translateX(-50%);width:min(260px,60vw);background:#fff;border:3px solid #1E2A4A;border-radius:12px;padding:3px;z-index:5;pointer-events:none' },
+    { class: 'oksigen', style: 'display:none;position:absolute;left:50%;top:calc(var(--hud-top, 64px) + 6px);transform:translateX(-50%);width:min(260px,60vw);background:#fff;border:3px solid #1E2A4A;border-radius:12px;padding:3px;z-index:5;pointer-events:none' },
     h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 13px Nunito,sans-serif;color:#1E2A4A' }, 'OKSIGEN'),
     h('div', { style: 'height:16px' }, this.oxyBar),
   );
@@ -125,11 +196,13 @@ export class Hud {
     for (const e of this.worldOnly) e.style.display = mode === 'dunia' ? '' : 'none';
     for (const e of this.lobbyOnly) e.style.display = mode === 'lobi' ? '' : 'none';
     if (mode !== 'dunia') this.top3El.style.display = 'none';
+    this.el.dataset.mode = mode;
+    requestAnimationFrame(() => this.syncLayout());
   }
 
   setProfile(nama: string, absen: number) {
     this.myAbsen = absen;
-    this.nameEl.textContent = `${nama} · ${String(absen).padStart(2, '0')}`;
+    this.nameEl.textContent = `${nama.toUpperCase()} · ${String(absen).padStart(2, '0')}`;
     this.initialEl.textContent = nama.slice(0, 1).toUpperCase();
   }
 
@@ -139,8 +212,34 @@ export class Hud {
   }
 
   setProgress(dijawab: number, target: number | null) {
-    const pct = target ? Math.min(100, (dijawab / target) * 100) : Math.max(4, ((dijawab % 10) / 10) * 100);
-    this.progressEl.replaceChildren(h('div', { style: 'font-weight:900;font-size:14px' }, target ? `Soal ${dijawab}/${target}` : `${dijawab} soal terjawab`), h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })));
+    this.dijawab = dijawab;
+    this.target = target;
+    this.misiKe = '';
+  }
+
+  /** Kemajuan misi; tanpa target dari guru, sasarannya naik tiap 5 soal. */
+  private drawMisi(world: WorldId, dekat: { d: number; a: number } | null) {
+    const n = this.target ?? (Math.floor(this.dijawab / 5) + 1) * 5;
+    const jarak = dekat ? `Soal terdekat ${Math.round(dekat.d)} m` : 'Semua soal di sini selesai!';
+    const key = `${world}|${this.dijawab}/${n}|${jarak}`;
+    if (key !== this.misiKe) {
+      this.misiKe = key;
+      this.misiTeks.replaceChildren(h('span', { class: 'misi-kata' }, 'MISI: '), h('span', { class: 'misi-nama' }, MISI[world]), h('b', null, ` (${this.dijawab}/${n})`));
+      this.misiBar.style.width = `${Math.min(100, (this.dijawab / n) * 100)}%`;
+      this.misiJarak.textContent = jarak;
+      this.misiArah.style.display = dekat ? '' : 'none';
+    }
+    if (dekat) this.misiArah.style.transform = `rotate(${dekat.a.toFixed(2)}rad)`;
+  }
+
+  /** Bilah energi jetpack di bawah nama (0..1). */
+  setEnergy(v: number) {
+    const p = Math.round(v * 100);
+    if (p === this.energiKini) return;
+    this.energiKini = p;
+    this.energiBar.style.width = `${p}%`;
+    this.energiEl.setAttribute('aria-valuenow', String(p));
+    this.energiEl.classList.toggle('habis', p < 25);
   }
 
   setLeaderboard(rows: LeaderboardRow[]) {
@@ -182,7 +281,9 @@ export class Hud {
     const W = this.minimap.width;
     const range = 160; // meter dari tengah ke tepi
     const k = W / 2 / range;
+    c.clearRect(0, 0, W, W);
     c.save();
+    c.globalAlpha = 0.72; // peta tembus pandang di atas dunia 3D
     c.fillStyle = world === 'kota' ? '#9ed98f' : WORLD_ENV[world].mapBg;
     c.fillRect(0, 0, W, W);
     c.translate(W / 2, W / 2);
@@ -211,6 +312,7 @@ export class Hud {
     c.fillStyle = '#ff8a3d';
     c.fillRect(tx(-5), tz(-5), 10 * k, 10 * k);
     }
+    c.globalAlpha = 1;
     drawLandmarks(c, tx, tz, 7, { upright: camYaw, clip: W, world });
     for (const o of others) {
       c.fillStyle = '#3BA7FF';
@@ -223,10 +325,17 @@ export class Hud {
       c.strokeStyle = '#1E2A4A';
       c.lineWidth = 2;
       c.beginPath();
-      c.arc(tx(p.x), tz(p.z), p.done ? 5 : 7, 0, Math.PI * 2);
+      if (p.done) c.arc(tx(p.x), tz(p.z), 4, 0, Math.PI * 2);
+      else star(c, tx(p.x), tz(p.z), 11, -camYaw);
       c.fill();
       c.stroke();
     }
+    let dekat: { d: number; a: number } | null = null;
+    for (const p of points) {
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (!p.done && (!dekat || d < dekat.d)) dekat = { d, a: Math.atan2(p.x - px, -(p.z - pz)) + camYaw };
+    }
+    this.drawMisi(world, dekat);
     c.restore();
     // Panah pemain (tengah)
     c.save();
@@ -254,7 +363,7 @@ export class Hud {
       this.lbPanel = null;
       return;
     }
-    this.lbPanel = h('div', { class: 'panel', style: 'position:fixed;right:max(14px,var(--safe-r));top:50%;transform:translateY(-50%);width:min(360px,90vw);max-height:80vh;padding:14px;display:flex;flex-direction:column;gap:8px;z-index:15' });
+    this.lbPanel = h('div', { class: 'panel papan-skor' });
     ui.add(this.lbPanel);
     this.renderLeaderboard();
   }
@@ -304,7 +413,7 @@ export class Hud {
         'button',
         {
           class: `opt${this.cb.currentQuality() === q ? ' pilih' : ''}`,
-          style: 'min-height:52px;font-size:16px',
+          'data-q': q,
           onclick: () => {
             this.cb.quality(q);
             close();
@@ -323,20 +432,27 @@ export class Hud {
       close();
       this.cb.toLobby();
     });
-    const soundBtn = btn(soundOn() ? 'Suara: Hidup' : 'Suara: Mati', 'putih lebar', () => {
+    const soundBtn = btn(soundOn() ? 'Suara: Hidup' : 'Suara: Mati', 'putih', () => {
       setSound(!soundOn());
       soundBtn.textContent = soundOn() ? 'Suara: Hidup' : 'Suara: Mati';
     });
+    const musicBtn = btn(music.enabled ? 'Musik: Hidup' : 'Musik: Mati', 'putih', () => {
+      music.setEnabled(!music.enabled);
+      musicBtn.textContent = music.enabled ? 'Musik: Hidup' : 'Musik: Mati';
+    });
+    const emoteBtn = btn('😀 Emote', 'ungu', () => (close(), this.openEmotes()));
     layer.appendChild(
       h(
         'div',
-        { class: 'panel card col pop', style: 'width:min(420px,100%)' },
+        { class: 'panel card col pop dialog-hud', style: 'width:min(440px,100%)' },
         h('h2', null, 'Menu'),
         btn('Lanjut Bermain', 'hijau lebar', close),
         h('div', { style: 'font-weight:900' }, 'Kualitas grafis'),
-        h('div', { class: 'grid', style: 'grid-template-columns:repeat(4,1fr)' }, ...qBtns),
-        soundBtn,
-        this.mode === 'lobi' ? btn('Ganti Avatar', 'ungu lebar', () => (close(), this.cb.avatar())) : null,
+        h('div', { class: 'grid-kualitas' }, ...qBtns),
+        h('div', { class: 'grid-dua' }, soundBtn, musicBtn),
+        this.mode === 'dunia' ? emoteBtn : null,
+        this.mode !== 'none' ? btn('Ganti Karakter', 'ungu lebar', () => (close(), this.cb.avatar())) : null,
+        btn('Jurnal Penjelajah', 'kuning lebar', () => (close(), this.cb.jurnal())),
         btn('Tidak bisa bergerak? Pulihkan', 'putih lebar', () => (close(), this.cb.recover())),
         this.mode === 'dunia' ? exitBtn : null,
       ),

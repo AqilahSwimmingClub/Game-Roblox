@@ -23,17 +23,50 @@ Saring menurut mapel (bisa lebih dari satu), kelas, dan tingkat kesulitan, lalu 
 
 Formulir menampilkan jumlah soal yang akan dipakai sebelum sesi dibuat.
 
+## Dashboard bergaya CBT
+
+- Halaman Bank Soal menampilkan **daftar paket** (dikelompokkan menurut topik/paket) seperti di aplikasi CBT. Ketuk satu paket untuk membuka, menyunting, atau menambah soalnya.
+- Saat membuat sesi, pilih **Paket soal tertentu** untuk memakai satu paket utuh.
+
 ## Menambah soal
 
 - **Manual**: tipe soal pilihan ganda, benar/salah, isian singkat, menjodohkan, dan lainnya. Isi kunci, pembahasan, kesulitan, poin, dan gambar opsional (PNG/JPEG/WebP; diperkecil otomatis di perangkat guru, maks ±400 KB).
-- **Excel (.xlsx) / Word (.docx)**: unduh templatenya di halaman Bank Soal, lalu ikuti langkah ini:
-  1. Unggah file (maks 25 MB, hingga 50.000 baris per file; untuk soal lebih banyak, bagi menjadi beberapa file).
-  2. Periksa **pratinjau**. Setiap baris bermasalah ditandai nomor baris dan alasannya; baris itu tidak ikut disimpan, dan soal lama tidak tersentuh.
-  3. Tentukan penanganan duplikat:
-     - **Lewati** (soal lama tetap)
-     - **Perbarui** (kunci, pembahasan, poin, dan lainnya diganti dari file)
-     - **Tetap simpan sebagai soal baru**
-  4. Simpan. Dashboard mengirim soal secara bertahap, jadi jumlah soal per file tidak dibatasi angka tetap.
+- **Unggah Soal (Word/Excel/AI)**: format sama dengan aplikasi CBT, jadi satu berkas bisa dipakai di keduanya.
+  1. Pilih **mapel** dan **kelas** (materi dan kesulitan opsional). Isian ini dipakai untuk soal yang tidak menyebutkannya sendiri.
+  2. Pilih cara: **Berkas Word/Excel** (maks 3 berkas @25 MB; berkas kunci terpisah dipilih sekaligus), **Tempel teks**, atau **Buat dengan AI** (salin perintah → tempel di ChatGPT/Gemini/Claude → tempel jawabannya).
+  3. **Periksa soal**: tampilan setiap soal beserta kunci, gambar, dan catatannya. Soal bermasalah muncul paling atas dengan alasannya dan tidak ikut disimpan. Gambar bisa dipasang di sini.
+  4. Tentukan penanganan soal yang sudah ada (**Lewati**, **Perbarui**, atau **Tetap simpan sebagai soal baru**), lalu simpan. Soal lama tidak tersentuh kecuali Anda memilih "Perbarui".
+
+### Format Word atau teks
+
+```
+Bacaan untuk soal nomor 1-2
+Bu Sari menjual kue.
+
+1. Pertanyaan ....
+A. pilihan
+B. pilihan
+Kunci: B
+Pembahasan: ...
+Bobot: 2
+```
+
+| Kunci | Bentuk soal di game | Poin bawaan |
+|---|---|---|
+| `B` | Pilihan ganda | 100 |
+| `A, C` | Pilihan ganda kompleks (harus tepat semua) | 200 |
+| `B, S, B` | Benar/Salah per pernyataan (label lain: `Label: Sesuai/Tidak Sesuai`) | 200 |
+| kata/angka, tanpa pilihan | Isian singkat (`60 atau enam puluh` = dua jawaban diterima) | 100 |
+
+- `Bobot: n` menjadi n × 100 poin.
+- Kunci boleh di bawah soal, di akhir berkas ("Kunci Jawaban"), dalam tabel, atau di berkas terpisah.
+- Terbaca dari Word: penomoran otomatis, tabel, gambar PNG/JPG (soal dan pilihan), garis bawah, pangkat, dan pecahan Equation. Di teks: `{3/4}`, `{2 1/2}`, `**tebal**`, tabel dengan `|`.
+- Uraian/isian tanpa kunci dilewati dan nomornya disebutkan. Perintah gambar otomatis CBT (`[gambar: ...]`, `[ilustrasi: ...]`) belum digambar di sini; soalnya tetap masuk dengan catatan agar gambarnya dipasang sendiri.
+- Urutan pilihan diacak di game, jadi hindari pilihan seperti "A dan B benar".
+
+### Format Excel
+
+Kolom CBT `No, Bacaan/Stimulus, Pertanyaan, A–E, Kunci, Label, Pembahasan, Bobot`, atau templat EDUVERSE (kolom `soal`, `tipe`, `mapel`, `kelas`, ...). Keduanya dikenali otomatis.
 
 ## Keamanan dan riwayat
 
@@ -42,4 +75,4 @@ Formulir menampilkan jumlah soal yang akan dipakai sebelum sesi dibuat.
 - Setiap jawaban siswa menyimpan **cuplikan soal** saat dijawab. Mengedit atau menghapus soal di bank tidak mengubah hasil maupun ekspor sesi lama.
 - Soal dipakai oleh semua titik soal di dunia game (pedagang/NPC misi, objek, zona). Mode Demo tetap memakai soal latihan lokal dan tidak memakai bank guru.
 
-Pengujian otomatis: `node tests/integration/question-bank.mjs` (dijalankan di CI).
+Pengujian otomatis (dijalankan di CI): `node tests/integration/question-bank.mjs`, `node tests/e2e/unggah-soal.mjs`, dan `apps/server/src/cbtImport.test.ts`.

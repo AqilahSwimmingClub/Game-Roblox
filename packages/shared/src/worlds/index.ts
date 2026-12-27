@@ -26,9 +26,9 @@ export interface WorldEnv {
 
 export const WORLD_ENV: Record<WorldId, WorldEnv> = {
   kota: { half: KOTA_WORLD_HALF, mapHalf: 600, sky: 0x9fd8ff, fog: 0xcfe9ff, lowGravity: false, oxygen: false, mapBg: '#BFE3A8' },
-  hutan: { half: HUTAN_HALF, mapHalf: HUTAN_HALF, sky: 0xa8e0b8, fog: 0xcdeccf, lowGravity: false, oxygen: false, mapBg: '#7FBF6A' },
+  hutan: { half: HUTAN_HALF, mapHalf: HUTAN_HALF, sky: 0xa8e0b8, fog: 0xe2eeb4, lowGravity: false, oxygen: false, mapBg: '#7FBF6A' },
   laut: { half: LAUT_HALF, mapHalf: LAUT_HALF, sky: 0x8fd8ff, fog: 0xbfe8ff, lowGravity: false, oxygen: true, mapBg: '#5CC8E8' },
-  angkasa: { half: ANGKASA_HALF, mapHalf: ANGKASA_HALF, sky: 0x0b1030, fog: 0x1b2150, lowGravity: true, oxygen: false, mapBg: '#2B3150' },
+  angkasa: { half: ANGKASA_HALF, mapHalf: ANGKASA_HALF, sky: 0x0b1030, fog: 0x2c1c5c, lowGravity: true, oxygen: false, mapBg: '#2B3150' },
 };
 
 /** Oksigen menyelam (detik) sebelum otomatis naik ke permukaan. */

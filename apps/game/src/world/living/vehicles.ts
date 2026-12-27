@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { VEHICLE_SPEC, FLIGHT, type VehicleKind, type VehicleStateMsg } from '@eduverse/shared';
 import { circleBlocked, groundBelow, type CollisionWorld } from '../../engine/collision.js';
-import { buildVehicle, disposeModel, type VehicleModel } from './meshes.js';
+import { buildVehicle, disposeModel, vehicleName, vehicleSkinAction, type VehicleModel } from './meshes.js';
 import { makeLabelSprite } from '../../engine/signs.js';
 
 export interface DriveInput {
@@ -39,7 +39,7 @@ export interface VehicleBody {
 export type DriveEvent = { type: 'bump' } | { type: 'crash'; text: string } | { type: 'recover'; text: string } | { type: 'boundary' } | { type: 'takeoff' } | { type: 'landing' };
 
 const LABEL: Record<VehicleKind, string> = { sepeda: 'Naik Sepeda', motor: 'Naik Motor', mobil: 'Masuk Mobil', bus: 'Kemudikan Bus', pesawat: 'Naik Pesawat', perahu: 'Naik Perahu', kapalselam: 'Masuk Kapal Selam' };
-export const vehicleActionLabel = (k: VehicleKind) => LABEL[k];
+export const vehicleActionLabel = (k: VehicleKind, color = -1) => vehicleSkinAction(k, color) ?? LABEL[k];
 
 export function newBody(v: { kind: string; x: number; y: number; z: number; heading: number }): VehicleBody {
   return { kind: v.kind as VehicleKind, x: v.x, y: v.y, z: v.z, heading: v.heading, speed: 0, vy: 0, pitch: 0, roll: 0, throttle: 0, grounded: true, steerVis: 0, stuck: 0 };
@@ -371,7 +371,7 @@ export class ParkedVehicles {
       if (visible && !it.model) {
         it.model = buildVehicle(s.kind as VehicleKind, s.color);
         poseModel(it.model, s, 0, false);
-        const lbl = makeLabelSprite(VEHICLE_SPEC[s.kind as VehicleKind].nama, { bg: '#FFFFFF', border: '#3BA7FF', scale: 0.009 });
+        const lbl = makeLabelSprite(vehicleName(s.kind as VehicleKind, s.color), { bg: '#FFFFFF', border: '#3BA7FF', scale: 0.009 });
         lbl.position.y = VEHICLE_SPEC[s.kind as VehicleKind].height + 1.3;
         it.model.group.add(lbl);
         it.label = lbl;

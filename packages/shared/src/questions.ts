@@ -2,10 +2,12 @@
  * Model soal EDUVERSE (Revisi bagian 8). Kunci jawaban hanya ada di server/database;
  * klien hanya pernah menerima `PublicQuestion`.
  */
-export type QuestionType = 'pg' | 'bs' | 'isian' | 'jodoh';
+export type QuestionType = 'pg' | 'pgk' | 'kategori' | 'bs' | 'isian' | 'jodoh';
 
 export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   pg: 'Pilihan Ganda',
+  pgk: 'Pilihan Ganda Kompleks',
+  kategori: 'Benar/Salah per Pernyataan',
   bs: 'Benar/Salah',
   isian: 'Isian Singkat',
   jodoh: 'Menjodohkan',
@@ -36,6 +38,12 @@ export const QUESTION_SOURCE_LABEL: Record<SessionQuestionSource, string> = {
 };
 /** Gambar soal: data URL png/jpeg/webp yang sudah diperkecil di Dashboard (maks ±300 KB). */
 export const QUESTION_IMAGE_MAX = 400_000;
+/** Gambar kecil pada pilihan jawaban (±110 KB). */
+export const OPTION_IMAGE_MAX = 150_000;
+export const PROMPT_MAX = 2000;
+export const OPTION_MAX = 300;
+export const STIMULUS_MAX = 8000;
+export const OPTIONS_MAX = 8;
 export const QUESTION_IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export type Difficulty = 'mudah' | 'sedang' | 'sulit';
@@ -43,6 +51,8 @@ export type Difficulty = 'mudah' | 'sedang' | 'sulit';
 /** Kunci jawaban per tipe. */
 export type AnswerKey =
   | { type: 'pg'; index: number }
+  | { type: 'pgk'; indices: number[] } // semua opsi yang benar
+  | { type: 'kategori'; values: number[] } // per pernyataan: 0 = label pertama, 1 = label kedua
   | { type: 'bs'; value: boolean }
   | { type: 'isian'; accepted: string[] }
   | { type: 'jodoh'; pairs: number[] }; // pairs[i] = indeks kanan yang benar untuk kiri ke-i
@@ -56,8 +66,8 @@ export interface QuestionRecord {
   learningOutcome: string;
   type: QuestionType;
   prompt: string;
-  options: string[]; // pg: opsi; jodoh: kiri; isian/bs: []
-  right: string[]; // jodoh: kolom kanan
+  options: string[]; // pg/pgk: opsi; kategori: pernyataan; jodoh: kiri; isian/bs: []
+  right: string[]; // jodoh: kolom kanan; kategori: dua label, mis. ['Benar', 'Salah']
   key: AnswerKey;
   explanation: string;
   difficulty: Difficulty;
@@ -65,6 +75,10 @@ export interface QuestionRecord {
   world: string; // 'semua' | WorldId
   /** Gambar pendukung (opsional). */
   image?: string | null;
+  /** Bacaan/stimulus sebelum pertanyaan. */
+  stimulus?: string;
+  /** Gambar tiap opsi, sejajar dengan `options` (null = tanpa gambar). */
+  optionImages?: (string | null)[];
   /** Asal soal (diisi server). */
   source?: QuestionSource;
 }
@@ -86,11 +100,16 @@ export interface PublicQuestion {
   surprise: boolean;
   /** Gambar pendukung soal (data URL), bila ada. */
   image?: string;
+  stimulus?: string;
+  /** Gambar opsi, dalam urutan tampilan. */
+  optionImages?: (string | null)[];
 }
 
 /** Jawaban dari klien. */
 export type AnswerPayload =
   | { type: 'pg'; index: number }
+  | { type: 'pgk'; indices: number[] }
+  | { type: 'kategori'; values: number[] }
   | { type: 'bs'; value: boolean }
   | { type: 'isian'; text: string }
   | { type: 'jodoh'; pairs: number[] };
@@ -114,6 +133,17 @@ export function parseAnswer(raw: unknown, type: QuestionType, optionCount: numbe
       return typeof r.index === 'number' && Number.isInteger(r.index) && r.index >= 0 && r.index < optionCount
         ? { type: 'pg', index: r.index }
         : null;
+    case 'pgk': {
+      const a = r.indices;
+      if (!Array.isArray(a) || !a.length || a.length > optionCount || new Set(a).size !== a.length) return null;
+      if (!a.every((p) => typeof p === 'number' && Number.isInteger(p) && p >= 0 && p < optionCount)) return null;
+      return { type: 'pgk', indices: (a as number[]).slice().sort((x, y) => x - y) };
+    }
+    case 'kategori': {
+      const a = r.values;
+      if (!Array.isArray(a) || a.length !== optionCount || !a.every((p) => p === 0 || p === 1)) return null;
+      return { type: 'kategori', values: a as number[] };
+    }
     case 'bs':
       return typeof r.value === 'boolean' ? { type: 'bs', value: r.value } : null;
     case 'isian':
@@ -135,6 +165,15 @@ export function checkAnswer(key: AnswerKey, answer: AnswerPayload, rightOrder?: 
   switch (key.type) {
     case 'pg':
       return (answer as { index: number }).index === key.index;
+    case 'pgk': {
+      // harus tepat semua: tidak kurang, tidak lebih
+      const a = (answer as { indices: number[] }).indices;
+      return a.length === key.indices.length && key.indices.every((i) => a.includes(i));
+    }
+    case 'kategori': {
+      const a = (answer as { values: number[] }).values;
+      return a.length === key.values.length && key.values.every((v, i) => a[i] === v);
+    }
     case 'bs':
       return (answer as { value: boolean }).value === key.value;
     case 'isian': {
@@ -156,7 +195,8 @@ export function checkAnswer(key: AnswerKey, answer: AnswerPayload, rightOrder?: 
 export function validateQuestion(q: Omit<QuestionRecord, 'id'>): string[] {
   const errors: string[] = [];
   if (!q.prompt || q.prompt.trim().length === 0) errors.push('Teks soal kosong');
-  if (q.prompt && q.prompt.length > 500) errors.push('Teks soal lebih dari 500 karakter');
+  if (q.prompt && q.prompt.length > PROMPT_MAX) errors.push(`Teks soal lebih dari ${PROMPT_MAX} karakter`);
+  if ((q.stimulus ?? '').length > STIMULUS_MAX) errors.push(`Bacaan lebih dari ${STIMULUS_MAX} karakter`);
   if (!q.subject) errors.push('Mata pelajaran wajib diisi');
   if (!Number.isInteger(q.grade) || q.grade < 1 || q.grade > 6) errors.push('Kelas harus 1–6');
   if (q.points < 10 || q.points > 1000) errors.push('Poin harus 10–1000');
@@ -164,13 +204,26 @@ export function validateQuestion(q: Omit<QuestionRecord, 'id'>): string[] {
     if (q.image.length > QUESTION_IMAGE_MAX) errors.push('Gambar terlalu besar (maks ±300 KB)');
     else if (!QUESTION_IMAGE_RE.test(q.image)) errors.push('Gambar harus PNG/JPEG/WEBP');
   }
+  const imgs = q.optionImages ?? [];
+  if (imgs.some((x) => x && (x.length > OPTION_IMAGE_MAX || !QUESTION_IMAGE_RE.test(x)))) errors.push('Gambar pilihan terlalu besar atau bukan PNG/JPEG/WEBP');
+  if (q.type === 'pg' || q.type === 'pgk' || q.type === 'kategori') {
+    const apa = q.type === 'kategori' ? 'pernyataan' : 'opsi';
+    if (q.options.length < 2 || q.options.length > OPTIONS_MAX) errors.push(`Butuh 2–${OPTIONS_MAX} ${apa}`);
+    if (q.options.some((o, i) => !o.trim() && !imgs[i])) errors.push(`Ada ${apa} kosong`);
+    // peka huruf besar-kecil: soal ejaan/huruf kapital sah memakai opsi yang hanya berbeda kapitalnya
+    const teks = q.options.map((o, i) => (imgs[i] ? `${o}#${i}` : o.trim().replace(/\s+/g, ' ')));
+    if (new Set(teks).size !== teks.length) errors.push(`Ada ${apa} kembar`);
+    if (q.options.some((o) => o.length > OPTION_MAX)) errors.push(`Ada ${apa} lebih dari ${OPTION_MAX} karakter`);
+  }
   switch (q.type) {
+    case 'pgk':
+      if (q.key.type !== 'pgk' || !q.key.indices.length || q.key.indices.some((i) => !Number.isInteger(i) || i < 0 || i >= q.options.length)) errors.push('Kunci tidak cocok dengan opsi');
+      break;
+    case 'kategori':
+      if (q.right.length !== 2 || q.right.some((l) => !l.trim() || l.length > 40)) errors.push('Butuh dua label, misalnya Benar dan Salah');
+      if (q.key.type !== 'kategori' || q.key.values.length !== q.options.length || q.key.values.some((v) => v !== 0 && v !== 1)) errors.push('Kunci setiap pernyataan harus ditentukan');
+      break;
     case 'pg': {
-      if (q.options.length < 2 || q.options.length > 5) errors.push('Pilihan ganda butuh 2–5 opsi');
-      if (q.options.some((o) => !o.trim())) errors.push('Ada opsi kosong');
-      // peka huruf besar-kecil: soal ejaan/huruf kapital sah memakai opsi yang hanya berbeda kapitalnya
-      if (new Set(q.options.map((o) => o.trim().replace(/\s+/g, ' '))).size !== q.options.length) errors.push('Ada opsi kembar');
-      if (q.options.some((o) => o.length > 120)) errors.push('Opsi lebih dari 120 karakter');
       if (q.key.type !== 'pg' || q.key.index < 0 || q.key.index >= q.options.length) errors.push('Kunci tidak cocok dengan opsi');
       break;
     }
@@ -201,4 +254,45 @@ export function questionFingerprint(q: Pick<QuestionRecord, 'type' | 'prompt' | 
     h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
   }
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
+/** Potongan teks soal yang sudah dikenali tandanya: **tebal**, *miring*, __garis bawah__, {3/4}, {2 3/4}. */
+export type RichToken = { t: 'teks'; s: string } | { t: 'tebal' | 'miring' | 'garis'; isi: RichToken[] } | { t: 'pecahan'; utuh: string; atas: string; bawah: string };
+export type RichBlock = { t: 'baris'; isi: RichToken[] } | { t: 'tabel'; baris: RichToken[][][] };
+
+const RICH = /\{(?:(\d+)\s+)?([^{}/\s]+)\/([^{}/\s]+)\}|\*\*(\S(?:.*?\S)?)\*\*|__(\S(?:.*?\S)?)__|\B\*(\S(?:[^*]*\S)?)\*(?![*\w])/g;
+function inline(s: string): RichToken[] {
+  const out: RichToken[] = [];
+  let at = 0;
+  for (const m of s.matchAll(RICH)) {
+    if (m.index! > at) out.push({ t: 'teks', s: s.slice(at, m.index) });
+    if (m[2] !== undefined) out.push({ t: 'pecahan', utuh: m[1] ?? '', atas: m[2], bawah: m[3]! });
+    else if (m[4] !== undefined) out.push({ t: 'tebal', isi: inline(m[4]) });
+    else if (m[5] !== undefined) out.push({ t: 'garis', isi: inline(m[5]) });
+    else out.push({ t: 'miring', isi: inline(m[6]!) });
+    at = m.index! + m[0].length;
+  }
+  if (at < s.length) out.push({ t: 'teks', s: s.slice(at) });
+  return out;
+}
+
+/** Urai teks soal menjadi baris & tabel (baris yang diawali "|"). Dipakai game dan Dashboard; tidak menghasilkan HTML. */
+export function parseRich(text: string): RichBlock[] {
+  const out: RichBlock[] = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (t.startsWith('|')) {
+      const row = t.replace(/^\||\|$/g, '').split('|').map((c) => inline(c.trim()));
+      const last = out[out.length - 1];
+      if (last?.t === 'tabel') last.baris.push(row);
+      else out.push({ t: 'tabel', baris: [row] });
+    } else out.push({ t: 'baris', isi: inline(line) });
+  }
+  return out;
+}
+
+/** Teks polos untuk daftar, laporan, dan label (tanpa tanda **, {}, dsb.). */
+export function plainText(text: string): string {
+  const flat = (ts: RichToken[]): string => ts.map((x) => (x.t === 'teks' ? x.s : x.t === 'pecahan' ? `${x.utuh ? `${x.utuh} ` : ''}${x.atas}/${x.bawah}` : flat(x.isi))).join('');
+  return parseRich(text).map((b) => (b.t === 'baris' ? flat(b.isi) : b.baris.map((r) => r.map(flat).join(' | ')).join(' / '))).join(' ').replace(/\s+/g, ' ').trim();
 }

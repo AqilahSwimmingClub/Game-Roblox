@@ -6,7 +6,7 @@
 import { Rng } from '../rng.js';
 import { WorldBuilder, Transform } from '../kota/builder.js';
 import type { KotaLayout, SpawnMarker, Zone } from '../kota/layout.js';
-import { MISSION_SUBJECT, type LivingLayout, type Vendor, type VehicleKind, type Rift, type JetpackStation, type VehicleSpawn, type Pt } from '../kota/living.js';
+import { JETSKI_COLORS, MISSION_SUBJECT, type LivingLayout, type Vendor, type VehicleKind, type Rift, type JetpackStation, type VehicleSpawn, type Pt } from '../kota/living.js';
 import { items } from '../kota/shop.js';
 
 type Obj = SpawnMarker['object'];
@@ -180,6 +180,32 @@ export const HUTAN_ZONES: Zone[] = [
   zone('setapak', 'Jalan Setapak', 'Papan petunjuk arah', 'Pendidikan Pancasila', 0xd9a066, 0, -50, 40, 125),
 ];
 
+/** Kuil kuno berlumut: undakan batu (tiap anak 0,4 m, bisa dinaiki), delapan tiang, atap bertingkat, dan stupa. */
+function kuil(b: AlamKit['b'], cx: number, cz: number) {
+  const batu = [0x8d938a, 0x9aa096, 0x7f867c];
+  [15, 13, 11].forEach((w, i) => b.box(cx, 0.2 + i * 0.4, cz, w, 0.4, w, batu[i]!));
+  const F = 1.2;
+  for (const sx of [-1, 1])
+    for (const [dx, dz] of [[4.2, 4.2], [4.2, -4.2], [1.9, 4.2], [1.9, -4.2]] as const) {
+      b.base(cx + sx * dx, F, cz + dz, 1.1, 0.4, 1.1, batu[2]!);
+      b.base(cx + sx * dx, F + 0.4, cz + dz, 0.75, 3, 0.75, batu[1]!);
+      b.base(cx + sx * dx, F + 3.4, cz + dz, 1.1, 0.35, 1.1, batu[2]!);
+    }
+  const R = F + 3.75;
+  [11, 8.6, 6.2, 3.8].forEach((w, i) => b.box(cx, R + 0.4 + i * 0.8, cz, w, 0.8, w, batu[i % 3]!));
+  b.disc(cx, R + 3.6, cz, 1.3, 0.8, 'y', batu[1]!, 'decor');
+  b.disc(cx, R + 4.4, cz, 0.8, 0.9, 'y', batu[2]!, 'decor');
+  b.disc(cx, R + 5.3, cz, 0.35, 1, 'y', 0xe0b040, 'decor');
+  // altar dengan permata, obor di kiri-kanan pintu
+  b.base(cx, F, cz, 1.8, 0.9, 1.8, batu[0]!);
+  b.box(cx, F + 1.35, cz, 0.6, 0.7, 0.6, 0x5cf2c8, 'neon');
+  for (const s of [-1, 1]) {
+    b.base(cx + s * 6.4, 0, cz - 8.4, 0.9, 1.7, 0.9, batu[2]!);
+    b.base(cx + s * 6.4, 1.7, cz - 8.4, 0.5, 0.5, 0.5, 0xffa63d, 'neon');
+  }
+  b.sign(cx, R + 0.4, cz - 5.6, 5.4, 1, 'KUIL KUNO', 'N', 0x4f5a4a, 0xffe08a);
+}
+
 let hutanCache: KotaLayout | null = null;
 export function buildHutan(): KotaLayout {
   if (hutanCache) return hutanCache;
@@ -188,7 +214,12 @@ export function buildHutan(): KotaLayout {
   const { b, rng } = k;
   // Tanah + dasar sungai (z 112..138)
   k.ground(-H, H, -H, 112, 0x5aa04a);
-  k.ground(-H, H, 138, H, 0x5aa04a);
+  // Tanah selatan dengan cekungan Danau Teratai (x −210..−120, z 215..265)
+  const D = { x0: -210, x1: -120, z0: 215, z1: 265 };
+  k.ground(-H, H, 138, D.z0, 0x5aa04a);
+  k.ground(-H, D.x0, D.z0, D.z1, 0x5aa04a);
+  k.ground(D.x1, H, D.z0, D.z1, 0x5aa04a);
+  k.ground(-H, H, D.z1, H, 0x5aa04a);
   b.box(0, -3.5, 125, 2 * H, 1, 26, 0x8b6b4a);
   for (const s of [-1, 1]) b.box(0, -1.5, 125 + s * 13.5, 2 * H, 3, 1, 0x6b8f3a); // tebing sungai
   k.water.push({ x0: -H, x1: H, z0: 112, z1: 138, surface: -0.4, bottom: -3 });
@@ -203,7 +234,8 @@ export function buildHutan(): KotaLayout {
   // Jalan setapak tanah
   b.box(0, 0.02, -40, 8, 0.04, 2 * H - 40, 0xc9a06a, 'decor');
   b.box(0, 0.02, -50, 2 * H - 40, 0.04, 6, 0xc9a06a, 'decor');
-  b.box(0, 0.02, 225, 2 * H - 40, 0.04, 6, 0xc9a06a, 'decor');
+  b.box((-H + 20 + D.x0) / 2, 0.02, 225, D.x0 + H - 20, 0.04, 6, 0xc9a06a, 'decor');
+  b.box((D.x1 + H - 20) / 2, 0.02, 225, H - 20 - D.x1, 0.04, 6, 0xc9a06a, 'decor');
   b.occupy(0, -40, 5, H - 20, 0);
   b.occupy(0, -50, H - 20, 4, 0);
   b.occupy(0, 225, H - 20, 4, 0);
@@ -300,11 +332,59 @@ export function buildHutan(): KotaLayout {
     b.box(cx, -3.5, cz, 90, 1, 50, 0x6b5a3c);
     k.water.push({ x0: cx - 45, x1: cx + 45, z0: cz - 25, z1: cz + 25, surface: -0.4, bottom: -3 });
     b.box(cx, -0.35, cz, 90, 0.1, 50, 0x4fb8d6, 'water');
-    // tanah di sekitar danau dipotong: ganti dengan tepi
+    // tebing danau (tanah sekitarnya dilubangi di atas)
+    for (const s of [-1, 1]) {
+      b.box(cx, -1.6, cz + s * 25.4, 92, 3.2, 0.8, 0x8b6b4a);
+      b.box(cx + s * 45.4, -1.6, cz, 0.8, 3.2, 52, 0x8b6b4a);
+    }
     for (let i = 0; i < 22; i++) b.disc(cx + rng.float(-40, 40), -0.25, cz + rng.float(-20, 20), rng.float(0.6, 1.3), 0.08, 'y', i % 4 ? 0x2fbf71 : 0xffa8d0, 'decor');
     b.occupy(cx, cz, 46, 26, 1);
     b.box(cx + 45, 0.1, cz, 14, 0.3, 4, 0xb07a45); // dermaga kecil
     b.sign(cx + 52, 2.6, cz - 3, 5, 1.2, 'DANAU TERATAI', 'S', 0x3ba7ff, 0xffffff);
+  }
+
+  // ── Air Terjun Pelangi: tebing batu di barat danau, anak tangga batu di sisi utara ──
+  {
+    const cz = 241;
+    for (const [x, w, d, h, c] of [[-217, 12, 20, 13, 0x8a8f98], [-222, 8, 26, 9, 0x7b818b], [-214, 7, 26, 5, 0x9499a2]] as const) b.base(x, -3, cz, w, h + 3, d, c);
+    b.box(-217, 13.04, cz, 12.1, 0.08, 5, 0x6fd0ee, 'water');
+    b.box(-210.4, 5.2, cz, 0.7, 15.8, 6, 0x8fe0f7, 'water');
+    b.box(-210.2, 5.2, cz, 0.5, 15.8, 3, 0xd8f6ff, 'water');
+    for (let i = 0; i < 9; i++) b.disc(-208.6 + (i % 3) * 0.9, -0.28 + (i % 2) * 0.05, cz - 3.6 + i * 0.9, 0.9, 0.1, 'y', 0xf3fbff, 'decor');
+    for (let i = 0; i < 12; i++) b.base(-233 + i * 1.75, 0, cz - 14.6, 2, 1.08 * (i + 1), 3.2, i % 2 ? 0x8a8f98 : 0x9aa0aa);
+    b.box(-213.6, 12.7, cz - 12, 4, 0.6, 5, 0x9aa0aa);
+    b.sign(-226, 2.2, cz - 17.2, 6, 1.1, 'AIR TERJUN PELANGI', 'N', 0x1fb6d9, 0xffffff);
+    b.occupy(-222, cz - 2, 15, 18, 1);
+    k.q(-219, 13, cz - 6, 'danau', 'kristal', { difficulty: 'sulit' });
+  }
+
+  // ── Pohon Purba: batang raksasa dengan tangga jamur melingkar sampai dek di puncak ──
+  {
+    const cx = -205;
+    const cz = -125;
+    for (const [w, d] of [[7, 7], [8.6, 4], [4, 8.6]] as const) b.base(cx, 0, cz, w, 26, d, 0x7a5230);
+    for (const [dx, dz] of [[5, 2], [-5, -2], [2, -5], [-2, 5]] as const) b.base(cx + dx, 0, cz + dz, 3.2, 1.6, 3.2, 0x6b4527);
+    const n = 20;
+    let top = 0;
+    for (let i = 0; i < n; i++) {
+      const a = i * 0.5;
+      top = 1 + i * 1.08;
+      const x = cx + Math.cos(a) * 7.3;
+      const z = cz + Math.sin(a) * 7.3;
+      b.box(x, top - 0.2, z, 3.1, 0.4, 3.1, [0xf0503c, 0xffb14a, 0xe86fa8, 0x8b5cf6][i % 4]!);
+      b.box(x, top - 0.45, z, 2.2, 0.2, 2.2, 0xfff3dc, 'decor');
+      b.box(x + 0.8, top + 0.02, z + 0.7, 0.6, 0.05, 0.6, 0xffffff, 'decor');
+      b.box(x - 0.7, top + 0.02, z - 0.5, 0.45, 0.05, 0.45, 0xffffff, 'decor');
+    }
+    const deck = top + 1;
+    b.box(cx, deck - 0.25, cz, 12, 0.5, 12, 0xb07a45);
+    // pagar dek, terbuka di sisi jamur terakhir
+    const last = (n - 1) * 0.5;
+    for (const [dx, dz, w, d] of [[0, -5.9, 12, 0.2], [0, 5.9, 12, 0.2], [-5.9, 0, 0.2, 12], [5.9, 0, 0.2, 12]] as const) if (Math.cos(last) * dx + Math.sin(last) * dz < 3) b.box(cx + dx, deck + 0.5, cz + dz, w, 1, d, 0x8b5a3c);
+    b.trees.push({ x: cx, y: deck - 14, z: cz, s: 4 });
+    b.sign(cx - 8, 3, cz + 9.5, 6, 1.2, 'POHON PURBA', 'S', 0x2fbf71, 0xffffff);
+    b.occupy(cx, cz, 10, 10, 1);
+    k.q(cx + 3.5, deck, cz + 3.5, 'rimba', 'kristal', { difficulty: 'sulit' });
   }
 
   // ── Hewan (dekorasi tanpa tabrakan) ──
@@ -364,6 +444,11 @@ export function buildHutan(): KotaLayout {
   k.vehicle('motor', 55.5, -225, Math.PI);
   b.box(47, 0.04, -225, 22, 0.06, 7, 0x8b7355, 'decor');
   b.occupy(47, -225, 11, 4, 1);
+  // Jeep 4x4 petualang di samping parkiran (jenisnya tetap 'mobil')
+  k.vehicle('mobil', 62.5, -225, Math.PI, 0, 0xffc93c);
+  k.vehicle('mobil', 66.8, -225, Math.PI, 0, 0xff8a3d);
+  b.box(64.6, 0.04, -225, 9.5, 0.06, 7, 0x8b7355, 'decor');
+  kuil(b, -40, -190);
   k.station('JH_KEMAH', 'Perkemahan', 20, -200);
   k.station('JH_POHON', 'Desa Rumah Pohon', 120, -110, DY);
   k.station('JH_DANAU', 'Danau Teratai', -100, 180);
@@ -412,12 +497,16 @@ export function buildLaut(): KotaLayout {
   const island = (cx: number, cz: number, r: number, sand = 0xf3dfa2, grass = 0x7cc86b) => {
     const top = 1;
     const tiers = [-1.4, -1.0, -0.6, -0.2, 0.2, 0.6];
+    // garis pantai membulat: lima kotak bertumpuk membentuk segi banyak
+    const tier = (rr: number, y0: number, y1: number, c: number, kind: 'solid' | 'decor' = 'solid') => {
+      for (const [fx, fz] of [[1, 0.32], [0.92, 0.55], [0.77, 0.77], [0.55, 0.92], [0.32, 1]] as const) b.box(cx, (y0 + y1) / 2, cz, rr * 2 * fx, y1 - y0, rr * 2 * fz, c, kind);
+    };
     tiers.forEach((ty, i) => {
       const rr = r + (tiers.length - i) * 1.6;
-      b.box(cx, (F + ty) / 2, cz, rr * 2, ty - F, rr * 2, sand);
+      tier(rr, F, ty, sand);
     });
-    b.box(cx, (F + top) / 2, cz, r * 2, top - F, r * 2, sand);
-    b.box(cx, top + 0.02, cz, r * 2 - 6, 0.04, r * 2 - 6, grass, 'decor');
+    tier(r, F, top, sand);
+    tier(r - 3, top, top + 0.04, grass, 'decor');
     b.occupy(cx, cz, r + 10, r + 10, 0);
     return top;
   };
@@ -506,6 +595,30 @@ export function buildLaut(): KotaLayout {
     for (let i = 0; i < 12; i++) b.base(cx + rng.float(-9, 9), F, cz + rng.float(-8, 8), 0.5, rng.float(0.6, 2), 0.5, 0x5cf2c8, 'neon');
   }
 
+  // ── Istana Karang: gerbang lengkung dan kubah mutiara di dasar laut ──
+  {
+    const cx = 75;
+    const cz = -75;
+    const col = [0xff8fb8, 0xffb86b, 0x8fe3d2, 0xb79cf5];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const x = cx + Math.cos(a) * 11;
+      const z = cz + Math.sin(a) * 11;
+      b.base(x, F, z, 1.5, 6.4, 1.5, col[i % 4]!);
+      b.base(x, F + 6.4, z, 2.1, 0.6, 2.1, 0xfff3dc);
+      b.disc(x, F + 7.5, z, 0.6, 0.9, 'y', 0xfff7d6, 'neon');
+    }
+    b.disc(cx, F + 0.25, cz, 8, 0.5, 'y', 0xf6e3c0, 'solid');
+    b.disc(cx, F + 0.75, cz, 4.4, 0.5, 'y', 0xffd1e3, 'solid');
+    // kerang raksasa bermutiara
+    b.box(cx, F + 1.25, cz + 1.4, 4.4, 0.5, 3, 0xe9a7c4);
+    b.box(cx, F + 2.7, cz + 2.9, 4.4, 2.6, 0.5, 0xf6c3d8);
+    b.disc(cx, F + 2.1, cz + 1.2, 0.8, 1.2, 'y', 0xffffff, 'neon');
+    b.sign(cx, F + 9, cz - 11, 6, 1.2, 'ISTANA KARANG', 'S', 0xe86fa8, 0xffffff);
+    b.occupy(cx, cz, 14, 14, 1);
+    k.q(cx - 2.4, F + 1, cz - 2.2, 'terumbu', 'kristal', { difficulty: 'sulit' });
+  }
+
   // ── Titik soal ──
   // bawah laut: harus menyelam (oksigen terbatas) atau memakai kapal selam
   for (let i = 0; i < 10; i++) k.q(130 + rng.float(-55, 55), F, 130 + rng.float(-55, 55), 'terumbu', i % 2 ? 'kristal' : 'peti', { difficulty: i % 3 ? 'sedang' : 'mudah' });
@@ -549,6 +662,9 @@ export function buildLaut(): KotaLayout {
   k.vehicle('kapalselam', 6.6, -67, Math.PI, -1.2, 0xff8a3d);
   k.vehicle('perahu', 160, -128, Math.PI / 2, 0);
   k.vehicle('perahu', -158, 128, -Math.PI / 2, 0);
+  // Jet Ski = perahu dengan warna khusus (lihat JETSKI_COLORS)
+  k.vehicle('perahu', 160, -117, Math.PI / 2, 0, JETSKI_COLORS[0]);
+  k.vehicle('perahu', -158, 117, -Math.PI / 2, 0, JETSKI_COLORS[1]);
   k.station('JL_DERMAGA', 'Dermaga', 22, -26, T);
   k.station('JL_MERCU', 'Mercusuar', 170, -136, T);
   k.rift('RL_DUNIA', 'Gerbang Antardunia', -24, -24, 0, '', T);
@@ -601,6 +717,27 @@ export function buildAngkasa(): KotaLayout {
   // jalur bercahaya
   b.box(0, 0.03, -60, 6, 0.04, 260, 0x5cf2c8, 'neon');
   b.box(0, 0.03, -40, 400, 0.04, 4, 0x5cf2c8, 'neon');
+
+  // ── Kebun Antariksa: rumah kaca berisi taman hijau ──
+  {
+    const cx = 72;
+    const cz = -130;
+    b.box(cx, 0.04, cz, 26, 0.08, 26, 0x6cc060, 'decor');
+    b.box(cx, 0.06, cz, 3, 0.09, 26, 0xe9d8b4, 'decor');
+    for (const s of [-1, 1]) {
+      b.box(cx + s * 13, 3, cz, 0.3, 6, 26, 0x9fe8ff, 'glass');
+      b.box(cx + s * 7.75, 3, cz - 13, 10.5, 6, 0.3, 0x9fe8ff, 'glass');
+      b.box(cx + s * 7.75, 3, cz + 13, 10.5, 6, 0.3, 0x9fe8ff, 'glass');
+      for (const q of [-1, 1]) b.base(cx + s * 13, 0, cz + q * 13, 0.6, 6.3, 0.6, 0xf4f8ff);
+    }
+    b.box(cx, 6.2, cz, 26.4, 0.3, 26.4, 0x9fe8ff, 'glass');
+    b.box(cx, 7.4, cz, 18, 2.2, 18, 0x9fe8ff, 'glass');
+    b.box(cx, 9.1, cz, 10, 1.4, 10, 0x9fe8ff, 'glass');
+    for (const [dx, dz] of [[-9, -8], [9, -8], [-9, 8], [9, 8], [-6, 0], [6, 0]] as const) b.tree(cx + dx, cz + dz, 0.9);
+    b.sign(cx, 7.2, cz - 13.3, 8, 1.2, 'KEBUN ANTARIKSA', 'N', 0x2fbf71, 0xffffff);
+    b.occupy(cx, cz, 14, 14, 1);
+    k.q(cx + 3.5, 0.1, cz + 9, 'stasiun', 'buku');
+  }
 
   // ── Kawah Bulan: dinding melingkar dari kotak (bisa dilompati dengan gravitasi rendah) ──
   const crater = (cx: number, cz: number, r: number, hgt: number) => {
@@ -748,7 +885,9 @@ export function buildAngkasa(): KotaLayout {
 
   // ── Penjelajah Bulan (rover), jetpack, lubang dimensi ──
   for (let i = 0; i < 4; i++) k.vehicle('mobil', 30 + i * 4.5, -190, Math.PI, 0, [0xf4f8ff, 0xffc93c, 0x3ba7ff, 0xff8a3d][i]);
-  b.box(37, 0.04, -190, 22, 0.06, 8, 0x64748b, 'decor');
+  k.vehicle('motor', 49.5, -190, Math.PI, 0, 0x8b5cf6); // Motor Angkasa
+  k.vehicle('motor', 52.8, -190, Math.PI, 0, 0xff5fa2);
+  b.box(40, 0.04, -190, 29, 0.06, 8, 0x64748b, 'decor');
   b.sign(26, 2.6, -185.5, 5, 1, 'PENJELAJAH BULAN', 'S', 0x1e1b4b, 0xffffff);
   b.occupy(37, -190, 11, 4, 1);
   k.station('JA_STASIUN', 'Stasiun Antariksa', -26, -190);
