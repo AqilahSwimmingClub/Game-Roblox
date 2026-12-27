@@ -18,7 +18,7 @@ function solids(world) {
   };
   for (const b of k.boxes) if (b.k !== 'decor') add({ x0: b.x - b.sx / 2, x1: b.x + b.sx / 2, y0: b.y - b.sy / 2, y1: b.y + b.sy / 2, z0: b.z - b.sz / 2, z1: b.z + b.sz / 2 });
   for (const d of k.discs) if (d.k !== 'decor' && d.axis === 'y') add({ x0: d.x - d.r, x1: d.x + d.r, y0: d.y - d.h / 2, y1: d.y + d.h / 2, z0: d.z - d.r, z1: d.z + d.r });
-  const m = { water: k.water, near: (x, z) => grid.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)) ?? [] };
+  const m = { water: k.water, gerbang: k.living?.rifts ?? [], near: (x, z) => grid.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)) ?? [] };
   peta.set(world, m);
   return m;
 }
@@ -31,6 +31,7 @@ function cari(world, a, b, dekat, r) {
   const kotak = (x, z) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].flatMap(([dx, dz]) => m.near(x + dx, z + dz));
   const stand = (x, z, y) => {
     if (m.water.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && y < w.surface + 0.3)) return null; // hindari air
+    if (m.gerbang.some((w) => Math.hypot(x - w.x, z - w.z) < 3.2 && Math.abs(y - w.y) < 4 && Math.hypot(a.x - w.x, a.z - w.z) > 3.2)) return null; // gerbang memindahkan pemain atau membuka menu dunia
     let g = -Infinity;
     for (const s of m.near(x, z)) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.y1 <= y + 0.45 && s.y1 > g) g = s.y1;
     if (g < y - 4) return null;

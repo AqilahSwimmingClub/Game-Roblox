@@ -199,7 +199,7 @@ export function vendorDialog(v: Vendor, act: VendorActions) {
     act.hasMission(v.id) || doneMission
       ? btn(doneMission ? 'MISI SELESAI ✓' : 'TERIMA MISI', 'hijau kecil', () => {
           if (act.missionDone(v.id)) return;
-          closeDialog();
+          close(); // lepas kunci gerak milik dialog ini; soal memasang kuncinya sendiri
           act.startMission(v);
         }, doneMission ? { disabled: true } : {})
       : null,

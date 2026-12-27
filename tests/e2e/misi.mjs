@@ -112,7 +112,8 @@ try {
       const p = await page.evaluate(() => {
         const me = window.__edu.pos;
         const d = window.__eduDebug;
-        return [...d.openPoints(), ...d.vendorMissions()].sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+        // Misi warga didahulukan bila ada: setelah selesai, siswa harus tetap bisa berjalan ke misi berikutnya
+        return [...d.openPoints(), ...d.vendorMissions()].sort((a, b) => Number(b.id.startsWith('V')) - Number(a.id.startsWith('V')) || Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
       });
       const warga = p.id.startsWith('V');
       // Robot memutari bangunan lewat rute dari peta, bukan berjalan lurus
