@@ -188,7 +188,12 @@ export function buildHutan(): KotaLayout {
   const { b, rng } = k;
   // Tanah + dasar sungai (z 112..138)
   k.ground(-H, H, -H, 112, 0x5aa04a);
-  k.ground(-H, H, 138, H, 0x5aa04a);
+  // Tanah selatan dengan cekungan Danau Teratai (x −210..−120, z 215..265)
+  const D = { x0: -210, x1: -120, z0: 215, z1: 265 };
+  k.ground(-H, H, 138, D.z0, 0x5aa04a);
+  k.ground(-H, D.x0, D.z0, D.z1, 0x5aa04a);
+  k.ground(D.x1, H, D.z0, D.z1, 0x5aa04a);
+  k.ground(-H, H, D.z1, H, 0x5aa04a);
   b.box(0, -3.5, 125, 2 * H, 1, 26, 0x8b6b4a);
   for (const s of [-1, 1]) b.box(0, -1.5, 125 + s * 13.5, 2 * H, 3, 1, 0x6b8f3a); // tebing sungai
   k.water.push({ x0: -H, x1: H, z0: 112, z1: 138, surface: -0.4, bottom: -3 });
@@ -203,7 +208,8 @@ export function buildHutan(): KotaLayout {
   // Jalan setapak tanah
   b.box(0, 0.02, -40, 8, 0.04, 2 * H - 40, 0xc9a06a, 'decor');
   b.box(0, 0.02, -50, 2 * H - 40, 0.04, 6, 0xc9a06a, 'decor');
-  b.box(0, 0.02, 225, 2 * H - 40, 0.04, 6, 0xc9a06a, 'decor');
+  b.box((-H + 20 + D.x0) / 2, 0.02, 225, D.x0 + H - 20, 0.04, 6, 0xc9a06a, 'decor');
+  b.box((D.x1 + H - 20) / 2, 0.02, 225, H - 20 - D.x1, 0.04, 6, 0xc9a06a, 'decor');
   b.occupy(0, -40, 5, H - 20, 0);
   b.occupy(0, -50, H - 20, 4, 0);
   b.occupy(0, 225, H - 20, 4, 0);
@@ -300,7 +306,11 @@ export function buildHutan(): KotaLayout {
     b.box(cx, -3.5, cz, 90, 1, 50, 0x6b5a3c);
     k.water.push({ x0: cx - 45, x1: cx + 45, z0: cz - 25, z1: cz + 25, surface: -0.4, bottom: -3 });
     b.box(cx, -0.35, cz, 90, 0.1, 50, 0x4fb8d6, 'water');
-    // tanah di sekitar danau dipotong: ganti dengan tepi
+    // tebing danau (tanah sekitarnya dilubangi di atas)
+    for (const s of [-1, 1]) {
+      b.box(cx, -1.6, cz + s * 25.4, 92, 3.2, 0.8, 0x8b6b4a);
+      b.box(cx + s * 45.4, -1.6, cz, 0.8, 3.2, 52, 0x8b6b4a);
+    }
     for (let i = 0; i < 22; i++) b.disc(cx + rng.float(-40, 40), -0.25, cz + rng.float(-20, 20), rng.float(0.6, 1.3), 0.08, 'y', i % 4 ? 0x2fbf71 : 0xffa8d0, 'decor');
     b.occupy(cx, cz, 46, 26, 1);
     b.box(cx + 45, 0.1, cz, 14, 0.3, 4, 0xb07a45); // dermaga kecil

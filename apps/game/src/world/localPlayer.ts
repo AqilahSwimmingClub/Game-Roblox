@@ -54,6 +54,7 @@ export class LocalPlayer {
     this.body.vy = 0;
     this.body.vz = 0;
     this.body.grounded = false;
+    this.body.climb = null;
     if (ry !== undefined) this.ry = ry;
     this.lastSafe = { x, y, z };
     this.sync();
