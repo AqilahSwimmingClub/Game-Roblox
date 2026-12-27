@@ -101,12 +101,20 @@ try {
     await teacher.getByPlaceholder('nama@sekolah.sch.id').fill(EMAIL);
     await teacher.getByPlaceholder('Minimal 8 karakter').fill(PASS);
     await teacher.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await teacher.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+    await teacher.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await shot(teacher, 'g1-beranda');
-    await teacher.getByRole('link', { name: 'Buat Sesi' }).click();
+    await teacher.getByRole('button', { name: 'Buat ujian' }).click();
+    const paket = teacher.locator('.modal [data-field=paket]');
+    // paket guru dengan soal terbanyak
+    await paket.selectOption(await paket.locator('option').evaluateAll((l) => l.map((o) => [Number(/\((\d+) soal\)/.exec(o.textContent)[1]), o.value]).sort((x, y) => y[0] - x[0])[0][1]));
+    // akun uji bisa saja sudah punya daftar Peserta: ujian ini memakai kode kelas
+    if (!(await teacher.getByPlaceholder('mis. 5B').isVisible())) {
+      await teacher.getByText('Pengaturan permainan lainnya').click();
+      await teacher.getByText('Siswa masuk dengan satu kode kelas').click();
+    }
     await teacher.getByPlaceholder('mis. 5B').fill('5B');
     await shot(teacher, 'g2-buat-sesi');
-    await teacher.getByRole('button', { name: 'Buat Sesi & Kode Kelas' }).click();
+    await teacher.locator('.modal').getByRole('button', { name: 'Buat ujian' }).click();
     await teacher.locator('.kode').first().waitFor({ timeout: 15000 });
     await teacher.getByText('Terhubung langsung').waitFor({ timeout: 15000 });
     const c = (await teacher.locator('.kode').first().innerText()).trim();

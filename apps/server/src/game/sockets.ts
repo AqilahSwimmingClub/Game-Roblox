@@ -2,7 +2,7 @@
 import { sessionFor, studentByCode } from '../classStudents.js';
 import type { Server, Socket } from 'socket.io';
 import { EV, isWorldId, type SceneId } from '@eduverse/shared';
-import { COOKIE, parseCookie, verifyTeacherToken } from '../auth.js';
+import { COOKIE, canManage, parseCookie, teacherFromToken } from '../auth.js';
 import type { RuntimeRegistry, SessionRuntime } from './runtime.js';
 import { config } from '../config.js';
 
@@ -76,7 +76,7 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
         let token: string | undefined;
         let baru = false;
         if (pemilik) {
-          const c = await rt.claimByCode(socket, pemilik.absen, pemilik.nama);
+          const c = await rt.claimByCode(socket, pemilik);
           if (!c.ok) {
             rt.detach(socket);
             rt = null;
@@ -237,10 +237,13 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
   // Dashboard guru: autentikasi lewat cookie httpOnly (atau token di handshake.auth untuk uji)
   teacher.use((socket, next) => {
     const token = parseCookie(socket.handshake.headers.cookie, COOKIE) ?? (socket.handshake.auth as { token?: string } | undefined)?.token;
-    const claims = verifyTeacherToken(token);
-    if (!claims) return next(new Error('unauthorized'));
-    socket.data.teacher = claims;
-    next();
+    teacherFromToken(token)
+      .then((t) => {
+        if (!t) return next(new Error('unauthorized'));
+        socket.data.teacher = t;
+        next();
+      })
+      .catch(() => next(new Error('server sibuk')));
   });
 
   teacher.on('connection', (socket) => {
@@ -249,7 +252,7 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
       const id = (raw as { sessionId?: unknown } | null)?.sessionId;
       if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return done({ ok: false, error: 'Sesi tidak valid.' });
       const rt = await registry.load(id).catch(() => null);
-      if (!rt || rt.teacherId !== socket.data.teacher.sub) return done({ ok: false, error: 'Sesi tidak ditemukan.' });
+      if (!rt || !canManage(socket.data.teacher, rt.teacherId)) return done({ ok: false, error: 'Sesi tidak ditemukan.' });
       for (const room of socket.rooms) if (room.startsWith('t:')) void socket.leave(room);
       void socket.join(rt.teacherRoom);
       done({ ok: true, live: rt.liveData() });

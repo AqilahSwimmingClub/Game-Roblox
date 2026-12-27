@@ -301,7 +301,7 @@ engine.onFrame((dt, t) => {
   cam.update(dt, ct.x, ct.y, ct.z, stage.collision);
   engine.followSun(b.x, b.y, b.z);
   stage.update(dt, t, b.x, b.z, Date.now());
-  currentPrompt = riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility.driving || mobility.prompt?.kind === 'pedagang' ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility.prompt);
+  currentPrompt = riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility.driving || (mobility.prompt?.kind === 'pedagang' && stage.vendorFirst(mobility.prompt.id, b.x, b.y, b.z)) ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility.prompt);
   const name = currentPrompt?.label ?? '';
   if (name !== prevPrompt) {
     prevPrompt = name;

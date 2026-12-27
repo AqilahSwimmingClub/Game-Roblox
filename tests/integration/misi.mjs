@@ -283,7 +283,7 @@ await check('Akhiri → hasil pribadi, podium, dan ekspor memakai urutan juara y
   expect(JSON.stringify(r.rows.slice(0, 3).map((x) => x.absen)) === JSON.stringify(juara) && r.rows.every((x) => x.waktuMs > 0 && x.mainMs >= x.waktuMs), JSON.stringify(r.rows.slice(0, 3)));
   const out = (await http(`/sessions/${sess.id}/export.csv`, { raw: true })).text;
   const baris = out.trim().split('\r\n');
-  expect(baris.length === N + 1 && baris[0].includes('Peringkat,No Absen,Nama,Total Nilai,Misi Selesai') && baris[1].startsWith(`1,${juara[0]},`), baris.slice(0, 2).join(' | '));
+  expect(baris.length === N + 1 && baris[0].includes('Peringkat,No Absen,Nama,Kelas,NISN,Nilai,Capaian,Total Poin,Misi Selesai') && baris[1].startsWith(`1,${juara[0]},`), baris.slice(0, 2).join(' | '));
   for (const f of ['xlsx', 'pdf']) expect((await http(`/sessions/${sess.id}/export.${f}`, { raw: true })).status === 200, `ekspor ${f}`);
 });
 await check('Lebih dari 100 soal ditolak dengan saran yang jelas; soal yang ditambah kemudian tidak mengubah misi sesi', async () => {

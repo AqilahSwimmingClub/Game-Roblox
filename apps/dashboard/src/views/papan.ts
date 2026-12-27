@@ -119,7 +119,7 @@ export async function papanView(id: string): Promise<HTMLElement> {
       timerEl,
       statusEl,
       conn,
-      h('div', { class: 'aksi' }, podiumBtn, endBtn, btn('🎵 Lagu Juara', 'kecil', pilihLagu), btn('Layar penuh', 'kecil', () => (document.fullscreenElement ? document.exitFullscreen() : main.requestFullscreen())), h('a', { class: 'btn kecil', href: `#/sesi/${id}` }, 'Kembali ke sesi')),
+      h('div', { class: 'aksi' }, podiumBtn, endBtn, btn('🎵 Lagu Juara', 'kecil', pilihLagu), btn('Layar penuh', 'kecil', () => (document.fullscreenElement ? document.exitFullscreen() : main.requestFullscreen())), h('a', { class: 'btn kecil', href: `#/sesi/${id}` }, 'Kembali')),
     ),
     ringkas,
     podium,

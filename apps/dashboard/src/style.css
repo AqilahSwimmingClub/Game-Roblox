@@ -288,3 +288,35 @@ pre.contoh { margin: .4rem 0; padding: .8rem; border-radius: 8px; background: #f
 
 .lagu-bar { position: fixed; z-index: 90; right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: .7rem; max-width: calc(100vw - 2rem); padding: .6rem .8rem; border-radius: 10px; background: var(--navy); color: #fff; font-weight: 600; box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
 .lagu-bar span { overflow-wrap: anywhere; }
+
+/* ---------- halaman seperti aplikasi CBT ---------- */
+.alamat { display: flex; align-items: center; gap: 1.4rem; }
+.alamat canvas { flex: none; width: 150px !important; height: 150px !important; }
+.alamat strong { display: block; margin: .15rem 0; font: 600 clamp(1rem, 2.4vw, 1.25rem)/1.35 var(--huruf); overflow-wrap: anywhere; }
+.alamat p, .catatan { margin: 0; }
+.catatan { padding: .7rem 1rem; border-radius: 10px; background: #ffedb8; color: #5c4300; }
+@media (max-width: 560px) { .alamat { flex-direction: column; text-align: center; } }
+.cek-kisi { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0 .8rem; }
+fieldset .samar { margin: .3rem 0 0; }
+summary { cursor: pointer; font-weight: 600; min-height: 40px; display: flex; align-items: center; }
+summary::before { content: '▸'; margin-right: .5rem; color: var(--biru-muda); }
+details[open] > summary::before { content: '▾'; }
+.angka { text-align: right; font-variant-numeric: tabular-nums; }
+th small { font-weight: 400; }
+.persen { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.persen progress { width: 5.5rem; accent-color: var(--biru-muda); }
+.daftar-bobot { display: grid; max-height: 45vh; overflow: auto; border: 1px solid var(--garis); border-radius: 8px; }
+.daftar-bobot label { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; align-items: center; gap: .8rem; padding: .4rem .7rem; border-top: 1px solid var(--garis); }
+.daftar-bobot label:first-child { border: 0; }
+@media (max-width: 640px) {
+  table.data { min-width: 0; }
+  table.data, table.data tbody, table.data tr, table.data td { display: block; }
+  table.data thead { display: none; }
+  table.data tr { padding: .7rem 0; border-top: 1px solid var(--garis); }
+  table.data tr:first-child { border: 0; padding-top: 0; }
+  table.data td { display: flex; justify-content: space-between; gap: 1rem; padding: .22rem 0; border: 0; text-align: right; }
+  table.data td::before { content: attr(data-label); flex: none; color: var(--abu); text-align: left; }
+  table.data td[data-label='']::before { display: none; }
+  table.data td .aksi { justify-content: flex-start; margin-top: .3rem; }
+  .judul > .aksi > .btn { flex: 1 1 auto; }
+}

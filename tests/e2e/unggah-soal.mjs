@@ -100,7 +100,7 @@ try {
     await teacher.getByPlaceholder('nama@sekolah.sch.id').fill(email);
     await teacher.getByPlaceholder('Minimal 8 karakter').fill('unggah-123');
     await teacher.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await teacher.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+    await teacher.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
     await teacher.getByRole('button', { name: 'Unggah soal' }).click();
     // gambar PNG kotak ungu 200×120 dibuat di browser
@@ -187,8 +187,9 @@ try {
     await teacher.getByRole('button', { name: 'Simpan', exact: true }).click();
     await teacher.getByRole('heading', { name: 'Kuis IPAS 1' }).waitFor({ timeout: 10000 });
     must((await http('/questions/paket')).body.items.find((x) => x.topic === 'Kuis IPAS 1')?.n === 2, 'judul paket tidak berubah');
-    await teacher.getByRole('button', { name: 'Mainkan paket ini' }).click();
+    await teacher.getByRole('button', { name: 'Buat ujian' }).click();
     await teacher.getByText('2 soal = 2 titik misi').waitFor({ timeout: 10000 });
+    await teacher.locator('.modal').getByRole('button', { name: 'Batal' }).click();
     await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
     teacher.once('dialog', (d) => d.accept());
     await teacher.locator('[data-paket="Kuis IPAS 1"]').getByRole('button', { name: 'Hapus' }).click();

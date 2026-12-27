@@ -4,7 +4,7 @@ import { h, api, btn, setToken } from '../lib.js';
 export function loginView(onDone: () => void): HTMLElement {
   let mode: 'masuk' | 'daftar' = 'masuk';
   const err = h('div', { class: 'err', role: 'alert' });
-  const email = h('input', { class: 'in', type: 'email', autocomplete: 'username', placeholder: 'nama@sekolah.sch.id' }) as HTMLInputElement;
+  const email = h('input', { class: 'in', type: 'text', inputmode: 'email', autocapitalize: 'none', autocomplete: 'username', placeholder: 'nama@sekolah.sch.id' }) as HTMLInputElement;
   // Ingat email saja pada perangkat ini. Kata sandi tetap dikelola Password Manager browser.
   try { email.value = localStorage.getItem('eduverse.guru.lastEmail') ?? ''; } catch { /* penyimpanan tidak tersedia */ }
   const pw = h('input', { class: 'in', type: 'password', autocomplete: 'current-password', placeholder: 'Minimal 8 karakter' }) as HTMLInputElement;
@@ -59,7 +59,7 @@ export function loginView(onDone: () => void): HTMLElement {
         'div',
         { class: 'kotak' },
         h('div', { class: 'kepala' }, title, h('p', null, 'Kelola soal, sesi permainan, dan hasil belajar kelas Anda.')),
-        h('label', { class: 'f' }, 'Email', email),
+        h('label', { class: 'f' }, 'Username atau email', email),
         h('label', { class: 'f' }, 'Kata sandi', h('span', { class: 'sandi' }, pw, eye)),
         extra,
         err,

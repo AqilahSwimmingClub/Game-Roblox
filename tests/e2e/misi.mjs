@@ -1,5 +1,5 @@
 /**
- * Uji ujung-ke-ujung mode Misi lewat UI: guru mengunggah CSV sederhana → "Mainkan" → siswa (HP) menuntaskan semua misi
+ * Uji ujung-ke-ujung mode Misi lewat UI: guru mengunggah CSV sederhana → "Buat ujian" → siswa (HP) menuntaskan semua misi
  * (termasuk yang dipegang warga) → Papan Peringkat guru & podium Juara.
  * Variabel: BASE_URL, WEB_URL, TEACHER_REGISTRATION_CODE, SHOTS (opsional). Butuh Playwright + Chromium.
  */
@@ -59,7 +59,7 @@ try {
     await teacher.getByPlaceholder('nama@sekolah.sch.id').fill(email);
     await teacher.getByPlaceholder('Minimal 8 karakter').fill('misi-e2e-123');
     await teacher.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await teacher.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+    await teacher.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
     await teacher.getByRole('button', { name: 'Unggah soal' }).click();
     await teacher.locator('.modal [data-field=subject]').selectOption('IPAS');
@@ -71,12 +71,12 @@ try {
     await teacher.getByRole('button', { name: 'Simpan 3 soal ke bank' }).click();
     await teacher.getByRole('heading', { name: 'kuis campuran' }).waitFor({ timeout: 10000 });
   });
-  const kode = await step('"Mainkan" → formulir menyebut 3 soal = 3 titik misi → sesi dibuat', async () => {
-    await teacher.getByRole('button', { name: /^Mainkan/ }).first().click();
+  const kode = await step('"Buat ujian" → formulir menyebut 3 soal = 3 titik misi → sesi dibuat', async () => {
+    await teacher.getByRole('button', { name: 'Buat ujian' }).first().click();
     await teacher.getByText('3 soal = 3 titik misi').waitFor({ timeout: 10000 });
     await teacher.getByPlaceholder('mis. 5B').fill('5B');
     await teacher.getByText('Guru menyetujui identitas siswa sebelum bermain').click();
-    await teacher.getByRole('button', { name: 'Buat Sesi & Kode Kelas' }).click();
+    await teacher.locator('.modal').getByRole('button', { name: 'Buat ujian' }).click();
     await teacher.locator('.kode').first().waitFor({ timeout: 15000 });
     await teacher.getByText('Terhubung langsung').waitFor({ timeout: 15000 });
     return (await teacher.locator('.kode').first().innerText()).trim();
@@ -117,15 +117,15 @@ try {
       });
       const warga = p.id.startsWith('V');
       // Robot memutari bangunan lewat rute dari peta, bukan berjalan lurus
-      const tujuan = warga ? 'pedagang' : 'soal';
+      const tujuan = p.id; // tepat target ini: warga atau bintang lain yang terlewati di jalan diabaikan
       const batas = Date.now() + 120_000;
-      const sampai = () => page.evaluate(() => window.__edu.prompt);
+      const sampai = () => page.evaluate(() => window.__edu.promptId);
       while ((await sampai()) !== tujuan) {
         const dari = await page.evaluate(() => window.__edu.pos);
         must(Date.now() < batas, `titik ${p.id} (${Math.round(p.x)}, ${Math.round(p.z)}) tidak tercapai dari ${JSON.stringify(dari)}`);
         for (const belok of rute('kota', dari, p) ?? [p]) {
           await page.evaluate(({ x, z }) => window.__eduDebug.goTo(x, z), belok);
-          const ok = await page.waitForFunction((k) => window.__edu.prompt === k || !window.__eduDebug.walking(), tujuan, { timeout: 4000, polling: 50 }).catch(() => null);
+          const ok = await page.waitForFunction((k) => window.__edu.promptId === k || !window.__eduDebug.walking(), tujuan, { timeout: 4000, polling: 50 }).catch(() => null);
           if (!ok || (await sampai()) === tujuan) break; // tersangkut → hitung ulang dari posisi sekarang
         }
       }

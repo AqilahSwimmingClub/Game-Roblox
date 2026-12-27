@@ -73,6 +73,7 @@ import {
 } from '@eduverse/shared';
 import { query, tx } from '../db/pool.js';
 import { getQuestion, loadQuestionPage, missionQuestions } from '../questionsRepo.js';
+import { gameName, type ClassStudent } from '../classStudents.js';
 import { planMissions, type Mission } from './missions.js';
 
 export const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
@@ -110,10 +111,15 @@ interface RosterRow {
   inventory?: unknown;
   play_ms?: number;
   finish_ms?: number | null;
+  student_id?: string | null;
+  class_name?: string | null;
 }
 
 export interface Student {
   rosterId: string;
+  /** Siswa di menu Peserta (null = masuk dengan kode kelas). */
+  studentId: string | null;
+  kelas: string | null;
   absen: number;
   nama: string;
   claimHash: string | null;
@@ -219,7 +225,8 @@ const MISSION_RULES: ScoringRules = { ...DEFAULT_RULES, speedBonus: 0, hiddenBon
 
 export class SessionRuntime {
   readonly id: string;
-  readonly teacherId: string;
+  /** Pemilik soal & ujian (berpindah ke admin bila akun gurunya dihapus). */
+  teacherId: string;
   code: string;
   title: string;
   className: string;
@@ -269,6 +276,8 @@ export class SessionRuntime {
   private studentFromRow(r: RosterRow): Student {
     return {
       rosterId: r.id,
+      studentId: r.student_id ?? null,
+      kelas: r.class_name ?? null,
       absen: r.absen,
       nama: r.nickname,
       claimHash: r.claim_hash,
@@ -456,25 +465,44 @@ export class SessionRuntime {
   }
 
   /** Masuk dengan kode pribadi: identitas sudah pasti, jadi perangkat terbaru yang memakai kodenya selalu menggantikan yang lama. */
-  async claimByCode(socket: Socket, absen: number, nama: string): Promise<{ ok: true; token: string; student: Student; baru: boolean } | { ok: false; error: string }> {
+  async claimByCode(socket: Socket, siswa: ClassStudent): Promise<{ ok: true; token: string; student: Student; baru: boolean } | { ok: false; error: string }> {
     const p = this.players.get(socket.id);
     if (!p) return { ok: false, error: 'Sambungan tidak dikenal.' };
-    let s = this.students.get(absen);
-    if (s?.kicked) return { ok: false, error: 'Kamu dikeluarkan dari permainan ini. Tanyakan kepada gurumu.' };
+    const nama = gameName(siswa.nama);
+    const punya = () => [...this.students.values()].find((x) => x.studentId === siswa.id);
+    if (punya()?.kicked) return { ok: false, error: 'Kamu dikeluarkan dari permainan ini. Tanyakan kepada gurumu.' };
     const token = crypto.randomBytes(24).toString('base64url');
     const h = hashToken(token);
-    // siswa yang baru ditambahkan setelah sesi dibuat ikut dimasukkan
-    const r = await query<RosterRow>(
-      `INSERT INTO session_roster (session_id, absen, nickname, preset, approved, claim_hash, claimed_at) VALUES ($1,$2,$3,true,true,$4,now())
-       ON CONFLICT (session_id, absen) DO UPDATE SET nickname = EXCLUDED.nickname, approved = true, claim_hash = EXCLUDED.claim_hash, claimed_at = now() RETURNING *`,
-      [this.id, absen, nama, h],
-    );
-    s = this.students.get(absen) ?? s;
+    let row: RosterRow | undefined;
+    // siswa yang baru ditambahkan setelah ujian dibuat ikut dimasukkan: nomor absennya, atau nomor kosong bila sudah terpakai
+    for (let i = 0; i < 100 && !row; i++) {
+      row = (
+        await query<RosterRow>(
+          `UPDATE session_roster SET nickname = $3, full_name = $4, class_name = $5, approved = true, claim_hash = $6, claimed_at = now()
+            WHERE session_id = $1 AND student_id = $2 AND NOT kicked RETURNING *`,
+          [this.id, siswa.id, nama, siswa.nama, siswa.className, h],
+        )
+      ).rows[0];
+      if (row) break;
+      let absen = this.students.has(siswa.absen) || i ? 0 : siswa.absen;
+      for (let n = 1 + Math.max(0, i - 1); !absen && n <= 99; n++) if (!this.students.has(n)) absen = n;
+      if (!absen) return { ok: false, error: 'Permainan ini sudah penuh (99 siswa). Beri tahu gurumu.' };
+      row = (
+        await query<RosterRow>(
+          `INSERT INTO session_roster (session_id, absen, nickname, preset, approved, claim_hash, claimed_at, student_id, full_name, class_name)
+           VALUES ($1,$2,$3,true,true,$4,now(),$5,$6,$7) ON CONFLICT DO NOTHING RETURNING *`,
+          [this.id, absen, nama, h, siswa.id, siswa.nama, siswa.className],
+        )
+      ).rows[0];
+    }
+    if (!row) return { ok: false, error: 'Server sedang sibuk. Coba lagi.' };
+    let s = punya();
     if (!s) {
-      s = this.studentFromRow(r.rows[0]!);
-      this.students.set(absen, s);
+      s = this.studentFromRow(row);
+      this.students.set(row.absen, s);
     }
     s.nama = nama;
+    s.kelas = siswa.className;
     s.claimHash = h;
     s.approved = true;
     if (this.players.get(socket.id) !== p) return { ok: false, error: 'Sambungan terputus. Coba lagi.' };
@@ -482,7 +510,7 @@ export class SessionRuntime {
     this.play.to(this.room).emit(EV.roster, this.rosterList());
     this.pushTeacher();
     // baru = belum pernah memilih karakter di sesi ini
-    return { ok: true, token, student: s, baru: !r.rows[0]!.avatar };
+    return { ok: true, token, student: s, baru: !row.avatar };
   }
 
   async setAvatar(socket: Socket, raw: unknown) {
@@ -546,6 +574,32 @@ export class SessionRuntime {
     s.socketId = null;
     await query('UPDATE session_roster SET claim_hash = NULL WHERE id = $1', [s.rosterId]);
     this.play.to(this.room).emit(EV.roster, this.rosterList());
+    this.pushTeacher();
+    return true;
+  }
+
+  /** Ulang dari awal: jawaban & nilai siswa ini di ujian ini dihapus, lalu ia masuk lagi. */
+  async restart(absen: number) {
+    const s = this.students.get(absen);
+    if (!s) return false;
+    if (s.socketId) {
+      const p = this.players.get(s.socketId);
+      if (p) {
+        p.pending = null;
+        p.student = null;
+        p.socket.emit(EV.kicked, { reason: 'Guru mengulang permainanmu dari awal. Tekan Muat Ulang, lalu masuk lagi.' });
+        p.socket.disconnect(true);
+      }
+    }
+    Object.assign(s, { claimHash: null, socketId: null, score: 0, correct: 0, answered: 0, lastCorrectAt: null, streak: 0, playMs: 0, finishMs: null, lastScene: 'lobi', lastPos: null, ready: false });
+    s.seen.clear();
+    s.done.clear();
+    s.tries.clear();
+    await tx(async (c) => {
+      await c.query('DELETE FROM answers WHERE roster_id = $1', [s.rosterId]);
+      await c.query('UPDATE session_roster SET claim_hash = NULL, score = 0, correct = 0, answered = 0, last_correct_at = NULL, play_ms = 0, finish_ms = NULL WHERE id = $1', [s.rosterId]);
+    });
+    this.lbDirty = true;
     this.pushTeacher();
     return true;
   }
@@ -1576,6 +1630,8 @@ export class SessionRuntime {
       if (!page.length)
         return `Bank soal untuk sesi ini kosong (sumber: ${QUESTION_SOURCE_LABEL[this.settings.questionSource ?? 'guru']}, Dunia ${w}). Tambahkan/impor soal Anda atau ubah sumber soal, mapel, kelas, atau tingkat kesulitan. Soal contoh tidak dipakai diam-diam.`;
     }
+    if (this.missions) await query('UPDATE sessions SET total_points = (SELECT sum(points) FROM questions WHERE id = ANY($2::uuid[])) WHERE id = $1', [this.id, [...this.missions.values()].map((m) => m.questionId)]);
+    if (this.status !== 'menunggu') return 'Sesi sudah dimulai.';
     this.status = 'hitung';
     this.broadcastState();
     let n = 3;
@@ -1633,6 +1689,36 @@ export class SessionRuntime {
     this.broadcastState();
     this.notifyAll(`Guru menambah waktu ${m} menit.`);
     return null;
+  }
+
+  /** Buka lagi permainan yang sudah diakhiri: nilai & misi yang selesai tetap, siswa melanjutkan sisanya. */
+  async reopen(minutes: number): Promise<string | null> {
+    if (this.status !== 'selesai') return 'Permainan belum diakhiri.';
+    const m = Math.max(1, Math.min(120, Math.trunc(minutes) || 10));
+    this.missionBank.clear();
+    await this.prepareMissions();
+    await this.restoreMissions();
+    this.podiumShown = false;
+    this.podiumAt = null;
+    this.endsAt = Date.now() + m * 60_000;
+    this.status = 'berjalan';
+    await query("UPDATE sessions SET status = 'berjalan', ends_at = $2, ended_at = NULL, podium_at = NULL, paused_remaining_ms = NULL WHERE id = $1", [this.id, new Date(this.endsAt)]);
+    this.broadcastState();
+    this.lbDirty = true;
+    this.pushTeacher();
+    return null;
+  }
+
+  /** Nilai dihitung ulang dari kunci terbaru (lihat nilai.ts): samakan yang ada di memori. */
+  applyScores(rows: { roster_id: string; score: number; correct: number }[]) {
+    const by = new Map(rows.map((r) => [r.roster_id, r]));
+    for (const s of this.students.values()) {
+      const r = by.get(s.rosterId);
+      if (r) Object.assign(s, { score: r.score, correct: r.correct });
+    }
+    this.missionBank.clear();
+    this.lbDirty = true;
+    this.pushTeacher();
   }
 
   ranking() {
@@ -1854,6 +1940,7 @@ export class SessionRuntime {
         return {
           absen: s.absen,
           nama: s.nama,
+          kelas: s.kelas,
           claimed: !!s.claimHash,
           approved: s.approved,
           online: !!p,

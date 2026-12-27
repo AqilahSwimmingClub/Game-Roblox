@@ -295,7 +295,7 @@ try {
     await tp.getByPlaceholder('nama@sekolah.sch.id').fill(EMAIL);
     await tp.getByPlaceholder('Minimal 8 karakter').fill(PASS);
     await tp.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await tp.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+    await tp.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await tp.goto(`${WEB}/guru/#/sesi/${sess.id}`);
     await tp.locator('[data-heat-world="laut"]').waitFor({ timeout: 15000 });
     await tp.waitForFunction(() => /\((1|2)\)/.test(document.querySelector('[data-heat-world="laut"]')?.textContent ?? ''), null, { timeout: 15000 });

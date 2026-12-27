@@ -68,7 +68,7 @@ npm start          # migrasi database otomatis, server di http://localhost:3000
 ```
 
 - Game siswa: **http://localhost:3000/** (dari HP di jaringan yang sama: `http://IP-komputer:3000/`)
-- Dashboard Guru: **http://localhost:3000/guru/** → daftar guru pertama (tanpa kode) → *Bank Soal → Muat Soal Contoh* → *Buat Sesi*.
+- Dashboard Guru: **http://localhost:3000/guru/** → daftar guru pertama (tanpa kode) → *Bank Soal → Muat Soal Contoh* → *Ujian → Buat ujian*. Panduan menu: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
 Mode pengembangan dengan hot reload: `npm run dev` (server) lalu `npm run dev -w @eduverse/game` (port 5173) dan `npm run dev -w @eduverse/dashboard` (port 5174, `/guru/`); keduanya mem-proxy `/api` dan `/socket.io` ke port 3000.
 

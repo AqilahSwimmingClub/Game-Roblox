@@ -4,7 +4,7 @@ Semua soal disimpan di PostgreSQL (Supabase atau Server Sekolah) per akun guru. 
 
 ## Sumber soal per sesi
 
-| Pilihan di "Buat Sesi" | Soal yang dipakai |
+| Pilihan API `questionSource` (dashboard mengisinya dari paket yang dipilih di "Buat ujian") | Soal yang dipakai |
 |---|---|
 | **Hanya Soal Guru** (bawaan, disarankan untuk sesi resmi) | Soal yang Anda buat/impor saja |
 | Soal Bawaan EDUVERSE | Soal contoh EDUVERSE saja (harus dimuat dulu dengan tombol **Muat Soal Bawaan**) |

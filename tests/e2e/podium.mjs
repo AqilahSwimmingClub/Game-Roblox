@@ -179,7 +179,7 @@ try {
     await teacher.getByPlaceholder('nama@sekolah.sch.id').fill(EMAIL);
     await teacher.getByPlaceholder('Minimal 8 karakter').fill(PASS);
     await teacher.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await teacher.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+    await teacher.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await teacher.goto(`${WEB}/guru/#/sesi/${sessionId}`);
     await teacher.getByRole('button', { name: /Tampilkan Podium 3D/ }).click({ timeout: 20000 });
   });

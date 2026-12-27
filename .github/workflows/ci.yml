@@ -135,6 +135,12 @@ jobs:
           SHOTS: e2e-shots
       - name: Kode pribadi siswa (satu kode untuk semua sesi, ganti perangkat, keamanan)
         run: node tests/integration/kode-siswa.mjs
+      - name: Dashboard seperti CBT (peserta, ujian banyak kelas, nilai, arsip, akun guru, pengaturan)
+        run: node tests/integration/dashboard-cbt.mjs
+      - name: Dashboard seperti CBT lewat UI (tablet & HP)
+        run: node tests/e2e/dashboard-cbt.mjs
+        env:
+          SHOTS: e2e-shots
       - name: Buat soal dengan AI (perintah, gambar otomatis, simpan ke bank)
         run: node tests/e2e/ai-soal.mjs
         env:

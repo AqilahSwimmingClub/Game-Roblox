@@ -1,0 +1,171 @@
+/** Hasil ujian seperti di aplikasi CBT: nilai 0–100 & capaian, analisis soal, lembar jawaban, Excel, dan PDF untuk orang tua. */
+import { h, api, btn, modal, toast, tabel, formDialog, field, input, download, angka, apiUrl, getToken } from '../lib.js';
+import { me } from '../sesi.js';
+import { namaKelas } from './ujian.js';
+
+interface Nilai {
+  id: string;
+  nama: string;
+  kelas: string;
+  ikut: boolean;
+  poin: number;
+  benar: number;
+  dijawab: number;
+  total: number;
+  nilai: number | null;
+  capaian: string;
+  waktu: string;
+}
+interface Analisis {
+  no: number;
+  tanya: string;
+  bentuk: string;
+  kunci: string;
+  benar: number;
+  n: number;
+  pilih: string;
+}
+interface Hasil {
+  ujian: { id: string; judul: string; kelas: string; status: string; mapel: string; misi: boolean };
+  baris: Nilai[];
+  analisis: Analisis[];
+  lembar: Record<string, { j: string; ket: 'benar' | 'kedua' | 'salah' | 'kosong'; poin: number }[]>;
+}
+const KET = { benar: 'Benar', kedua: 'Benar (kesempatan kedua)', salah: 'Salah', kosong: 'Belum dikerjakan' };
+const potong = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+
+function lembarJawab(d: Hasil, b: Nilai) {
+  const l = d.lembar[b.id] ?? [];
+  const m = modal(
+    h(
+      'div',
+      { class: 'card col' },
+      h('h2', null, `${b.nama}, nilai ${angka(b.nilai ?? 0)}`),
+      tabel(
+        ['No', 'Pertanyaan', 'Jawaban', 'Kunci', 'Hasil'],
+        d.analisis.map((a, i) => ({ cells: [String(a.no), potong(a.tanya, 80), l[i]?.j ?? '-', a.kunci, h('span', { class: l[i]?.ket === 'benar' || l[i]?.ket === 'kedua' ? 'ok' : l[i]?.ket === 'salah' ? 'err' : 'samar' }, KET[l[i]?.ket ?? 'kosong'])] })),
+        ['No'],
+      ),
+      h('div', { class: 'kaki-dialog' }, btn('Tutup', '', () => m.close())),
+    ),
+  );
+}
+
+/** Satu kelas per berkas, tanpa NISN dan tanpa jawaban. */
+function dialogPdf(d: Hasil) {
+  const ingat = (k: string, v?: string) => {
+    try {
+      if (v !== undefined) localStorage.setItem(k, v);
+      return localStorage.getItem(k);
+    } catch {
+      return null; // penyimpanan browser dimatikan
+    }
+  };
+  const kelas = [...new Set(d.baris.map((b) => b.kelas))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  const pilih = h('select', { class: 'in', 'data-field': 'kelas' }, ...kelas.map((k) => h('option', { value: k }, k)));
+  const guru = input('guru', { maxlength: 60, value: ingat('eduverse.pdf.guru') ?? me().name });
+  const kertas = h('select', { class: 'in', 'data-field': 'kertas' }, ...[['A4', 'A4 (21 × 29,7 cm)'], ['F4', 'F4 / Folio (21,5 × 33 cm)']].map(([v, t]) => h('option', { value: v, selected: ingat('eduverse.pdf.kertas') === v }, t!)));
+  const cap = h('input', { type: 'checkbox', checked: true });
+  const siapkan = () => {
+    ingat('eduverse.pdf.guru', guru.value.trim());
+    ingat('eduverse.pdf.kertas', kertas.value);
+    const q = new URLSearchParams({ kelas: pilih.value, guru: guru.value.trim(), kertas: kertas.value, capaian: cap.checked ? '1' : '0' });
+    return { path: `/sessions/${d.ujian.id}/export.pdf?${q}`, nama: `Hasil ${d.ujian.judul} ${pilih.value}.pdf`.replace(/[\\/:*?"<>|]+/g, '-') };
+  };
+  const bisaBagi = !!navigator.canShare?.({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] });
+  const dlg = formDialog(
+    'PDF untuk orang tua',
+    [
+      h('p', null, 'Berisi nama, jumlah benar, dan nilai siswa. NISN dan kode masuk tidak ikut.'),
+      kelas.length > 1 ? field('Kelas', pilih, 'Satu berkas untuk satu kelas, supaya nilai kelas lain tidak ikut terkirim.') : null,
+      field('Nama guru', guru, 'Untuk tanda tangan. Kosongkan bila tidak perlu.'),
+      field('Ukuran kertas', kertas),
+      h('label', { class: 'check' }, cap, 'Tampilkan capaian (Sangat Baik, Baik, Cukup, Kurang)'),
+    ],
+    'Unduh PDF',
+    async () => {
+      const { path, nama } = siapkan();
+      await download(path, nama, nama);
+    },
+  );
+  if (!bisaBagi) return;
+  // berkas disiapkan lebih dulu; membagikannya butuh ketukan baru di sebagian HP
+  const bagi = btn('Bagikan', '', async () => {
+    const { path, nama } = siapkan();
+    const res = await fetch(apiUrl(path), { headers: { authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error('PDF belum bisa dibuat. Coba lagi.');
+    try {
+      await navigator.share({ files: [new File([await res.blob()], nama, { type: 'application/pdf' })], title: nama });
+      dlg.close();
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') dlg.err.textContent = 'Tidak bisa membagikan langsung dari sini. Tekan Unduh PDF, lalu kirim berkasnya dari WhatsApp.';
+    }
+  });
+  dlg.kirim.before(bagi);
+}
+
+export async function hasilView(id: string): Promise<HTMLElement> {
+  const main = h('main');
+  async function muat() {
+    const d = await api<Hasil>(`/sessions/${id}/hasil`);
+    const u = d.ujian;
+    const nilai = d.baris.filter((b) => b.ikut).sort((a, b) => b.nilai! - a.nilai! || a.nama.localeCompare(b.nama));
+    const belum = d.baris.length - nilai.length;
+    const rata = nilai.length ? Math.round((nilai.reduce((a, b) => a + b.nilai!, 0) / nilai.length) * 10) / 10 : 0;
+    main.replaceChildren(
+      h(
+        'div',
+        { class: 'judul' },
+        h('div', null, h('h1', null, `Hasil ${u.judul}`), h('p', null, `${u.mapel ? `${u.mapel}. ` : ''}${namaKelas(u.kelas)}.`)),
+        h(
+          'div',
+          { class: 'aksi' },
+          h('a', { class: 'btn', href: `#/sesi/${id}` }, 'Pantau'),
+          h('a', { class: 'btn', href: `#/sesi/${id}/papan` }, 'Papan Peringkat'),
+          u.misi
+            ? btn('Perbarui kunci dan bobot', '', async () => {
+                if (!confirm('Perbarui kunci dan bobot dari Bank Soal?\n\nGunakan ini setelah membetulkan kunci atau mengatur bobot di Bank Soal. Nilai semua siswa dihitung ulang.')) return;
+                const r = await api<{ updated: number; skipped: number }>(`/sessions/${id}/sinkron`, { method: 'POST' });
+                toast(`${r.updated} soal diperbarui.${r.skipped ? ` ${r.skipped} soal dilewati.` : ''}`);
+                await muat();
+              })
+            : null,
+          btn('Unduh Excel', '', () => download(`/sessions/${id}/export.xlsx`, `Hasil ${u.judul}.xlsx`, `Hasil ${u.judul}.xlsx`), { disabled: !nilai.length }),
+          btn('PDF untuk orang tua', 'utama', () => dialogPdf(d), { disabled: !nilai.length }),
+        ),
+      ),
+      ...(u.status === 'selesai' ? [] : [h('p', { class: 'catatan' }, 'Permainan belum diakhiri, jadi nilai di bawah masih bisa berubah.')]),
+      h(
+        'section',
+        { class: 'card col' },
+        h('div', { class: 'judul' }, h('h2', null, 'Nilai siswa'), h('p', null, `${nilai.length} siswa ikut, ${belum} belum ikut${nilai.length ? `. Rata-rata ${angka(rata)}, tertinggi ${angka(nilai[0]!.nilai!)}, terendah ${angka(nilai.at(-1)!.nilai!)}` : ''}`)),
+        nilai.length
+          ? tabel(
+              ['No', 'Nama', 'Kelas', 'Benar', 'Nilai', 'Capaian', 'Waktu', ''],
+              nilai.map((b, i) => ({ attrs: { 'data-nilai': b.nama }, cells: [String(i + 1), h('strong', null, b.nama), b.kelas, `${b.benar}/${b.total}`, h('strong', null, angka(b.nilai!)), b.capaian, b.waktu, btn('Lihat jawaban', 'kecil', () => lembarJawab(d, b))] })),
+              ['No', 'Benar', 'Nilai'],
+            )
+          : h('p', null, 'Belum ada siswa yang bermain.'),
+      ),
+      h(
+        'section',
+        { class: 'card col' },
+        h('h2', null, 'Analisis soal'),
+        h('p', { class: 'samar' }, 'Soal dengan persentase rendah perlu dibahas ulang, atau kuncinya perlu diperiksa.'),
+        d.analisis.length
+          ? tabel(
+              ['No', 'Pertanyaan', 'Bentuk', 'Kunci', 'Dijawab benar', 'Pilihan siswa'],
+              d.analisis.map((a) => {
+                const p = a.n ? Math.round((a.benar / a.n) * 100) : 0;
+                return { cells: [String(a.no), potong(a.tanya, 90), a.bentuk, potong(a.kunci, 60), a.n ? h('span', { class: 'persen' }, h('progress', { max: 100, value: p }), `${p}% (${a.benar}/${a.n})`) : '-', a.n ? a.pilih : ''] };
+              }),
+              ['No'],
+            )
+          : h('p', null, 'Belum ada soal yang dijawab.'),
+        h('p', { class: 'samar' }, 'Pilihan siswa menghitung jawaban pertamanya. Hurufnya mengikuti urutan di Bank Soal, walaupun di layar siswa urutannya diacak.'),
+      ),
+    );
+  }
+  await muat();
+  return main;
+}

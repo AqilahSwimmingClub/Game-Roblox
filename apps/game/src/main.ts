@@ -411,6 +411,8 @@ net.on<SessionPublicState>(EV.session, (s) => {
   if (prev && prev !== s.status) {
     if (s.status === 'jeda') notify('Permainan dijeda guru.', 'peringatan');
     if (prev === 'jeda' && s.status === 'berjalan') notify('Permainan dilanjutkan!', 'sukses');
+    // guru membuka lagi permainan yang sudah diakhiri: masuk ulang dengan identitas yang sama
+    if (prev === 'selesai' && s.status === 'berjalan') blocker('Permainan dibuka lagi!', 'Gurumu memberi waktu tambahan. Lanjutkan misimu.', { label: 'Lanjutkan', fn: () => location.assign(`/?kode=${net.code}`) });
   }
 });
 net.on<RosterEntry[]>(EV.roster, (r) => {
@@ -713,7 +715,7 @@ engine.onFrame((dt, t) => {
   remote.update(dt, engine.camera.position);
 
   // Tombol interaksi hanya muncul saat dekat objek
-  prompt = questionOpen || ended ? null : riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility?.driving || mobility?.prompt?.kind === 'pedagang' ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility?.prompt ?? null);
+  prompt = questionOpen || ended ? null : riding ? { kind: 'bus', id: 'bus', label: 'Turun Bus' } : mobility?.driving || (mobility?.prompt?.kind === 'pedagang' && stage.vendorFirst(mobility.prompt.id, b.x, b.y, b.z)) ? mobility.prompt : (stage.nearestPrompt(b.x, b.y, b.z) ?? mobility?.prompt ?? null);
   const key = prompt ? `${prompt.kind}:${prompt.id}` : '';
   if (key !== lastPromptKey) {
     lastPromptKey = key;
@@ -789,6 +791,7 @@ function exposeState() {
     score: lastScore.poin,
     status: session?.status ?? null,
     prompt: prompt?.kind ?? null,
+    promptId: prompt?.id ?? null,
     fps: engine.fps,
     mobility: mobility?.snapshot() ?? null,
     traffic: stage?.living?.traffic.snapshot() ?? null,

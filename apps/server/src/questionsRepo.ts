@@ -114,24 +114,115 @@ export interface PaketKey {
   topic: string;
 }
 
-/** Paket soal = kumpulan soal dengan mapel, kelas, judul (topik), dan asal yang sama. Tidak butuh tabel tersendiri. */
-export async function listPaket(teacherId: string) {
-  const r = await query<PaketKey & { source: QuestionSource; n: number; types: Record<string, number>; updated_at: Date }>(
-    `SELECT subject, grade, topic, source, sum(n)::int AS n, jsonb_object_agg(type, n) AS types, max(u) AS updated_at
-     FROM (SELECT subject, grade, topic, source, type, count(*)::int AS n, max(created_at) AS u FROM questions WHERE teacher_id = $1 GROUP BY 1,2,3,4,5) t
-     GROUP BY 1,2,3,4 ORDER BY (source = 'bawaan'), max(u) DESC`,
+const phaseOf = (grade: number) => (grade <= 2 ? 'A' : grade <= 4 ? 'B' : 'C');
+
+/**
+ * Paket soal = kumpulan soal dengan mapel, kelas, judul (topik), dan asal yang sama. Tabel question_pakets menyimpan
+ * waktunya dan paket yang belum berisi soal. teacherId null = semua guru (admin).
+ */
+export async function listPaket(teacherId: string | null) {
+  const r = await query<PaketKey & { source: QuestionSource; n: number; points: number; types: Record<string, number>; duration: number; owner: string; ownerName: string }>(
+    `WITH q AS (
+       SELECT teacher_id, subject, grade, topic, source, sum(n)::int AS n, sum(p)::int AS points, jsonb_object_agg(type, n) AS types, max(u) AS u
+       FROM (SELECT teacher_id, subject, grade, topic, source, type, count(*)::int AS n, sum(points) AS p, max(created_at) AS u FROM questions
+              WHERE ($1::uuid IS NULL OR teacher_id = $1) GROUP BY 1,2,3,4,5,6) t GROUP BY 1,2,3,4,5),
+     p AS (SELECT *, 'guru' AS source FROM question_pakets WHERE ($1::uuid IS NULL OR teacher_id = $1))
+     SELECT subject, grade, topic, source, COALESCE(q.n, 0) AS n, COALESCE(q.points, 0) AS points, COALESCE(q.types, '{}') AS types,
+            COALESCE(p.duration, 20) AS duration, teacher_id AS owner, t.name AS "ownerName"
+       FROM q FULL JOIN p USING (teacher_id, subject, grade, topic, source) JOIN teachers t ON t.id = teacher_id
+      ORDER BY (source = 'bawaan'), GREATEST(q.u, p.created_at) DESC`,
     [teacherId],
   );
   return r.rows;
 }
 
-/** Ubah judul/mapel/kelas seluruh soal di satu paket (soal bawaan tidak diubah massal). */
-export async function renamePaket(teacherId: string, from: PaketKey, to: PaketKey): Promise<number> {
-  const phase = to.grade <= 2 ? 'A' : to.grade <= 4 ? 'B' : 'C';
+const PAKET = "teacher_id=$1 AND subject=$2 AND grade=$3 AND topic=$4";
+const paketArgs = (teacherId: string, k: PaketKey) => [teacherId, k.subject, k.grade, k.topic];
+
+async function paketExists(teacherId: string, k: PaketKey): Promise<boolean> {
+  const r = await query(`SELECT 1 FROM question_pakets WHERE ${PAKET} UNION ALL (SELECT 1 FROM questions WHERE ${PAKET} AND source='guru' LIMIT 1)`, paketArgs(teacherId, k));
+  return !!r.rowCount;
+}
+
+/** Paket baru (boleh kosong). false = judul itu sudah ada. */
+export async function createPaket(teacherId: string, k: PaketKey, duration: number): Promise<boolean> {
+  if (await paketExists(teacherId, k)) return false;
+  await query('INSERT INTO question_pakets (teacher_id, subject, grade, topic, duration) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [...paketArgs(teacherId, k), duration]);
+  return true;
+}
+
+/** Ubah judul/mapel/kelas/waktu sebuah paket beserta seluruh soalnya (soal bawaan tidak diubah massal). */
+export async function renamePaket(teacherId: string, from: PaketKey, to: PaketKey, duration?: number): Promise<number> {
+  return tx(async (c) => {
+    const r = await c.query(`UPDATE questions SET subject=$5, grade=$6, topic=$7, phase=$8, updated_at=now() WHERE ${PAKET} AND source='guru'`, [
+      ...paketArgs(teacherId, from),
+      to.subject,
+      to.grade,
+      to.topic,
+      phaseOf(to.grade),
+    ]);
+    const old = await c.query<{ duration: number; created_at: Date }>(`DELETE FROM question_pakets WHERE ${PAKET} RETURNING duration, created_at`, paketArgs(teacherId, from));
+    await c.query(
+      `INSERT INTO question_pakets (teacher_id, subject, grade, topic, duration, created_at) VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (teacher_id, subject, grade, topic) DO UPDATE SET duration = EXCLUDED.duration`,
+      [...paketArgs(teacherId, to), duration ?? old.rows[0]?.duration ?? 20, old.rows[0]?.created_at ?? new Date()],
+    );
+    return r.rowCount ?? 0;
+  });
+}
+
+/** Salinan paket milik penyalin, berjudul "… (salinan)". */
+export async function copyPaket(teacherId: string, k: PaketKey, toTeacher: string): Promise<PaketKey> {
+  let topic = '';
+  for (let i = 1; !topic || (await paketExists(toTeacher, { ...k, topic })); i++) topic = `${(k.topic || k.subject).slice(0, 180)} (salinan${i > 1 ? ` ${i}` : ''})`;
+  const to = { ...k, topic };
+  const d = await query<{ duration: number }>(`SELECT duration FROM question_pakets WHERE ${PAKET}`, paketArgs(teacherId, k));
+  await createPaket(toTeacher, to, d.rows[0]?.duration ?? 20);
+  await query(
+    `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, source, image, stimulus, option_images, created_at)
+     SELECT $5, subject, grade, phase, $6, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, 'guru', image, stimulus, option_images,
+            clock_timestamp() + row_number() OVER (ORDER BY created_at, id) * interval '1 millisecond'
+       FROM questions WHERE ${PAKET} AND source='guru'`,
+    [...paketArgs(teacherId, k), toTeacher, topic],
+  );
+  return to;
+}
+
+export async function deletePaket(teacherId: string, k: PaketKey): Promise<number> {
+  return tx(async (c) => {
+    const r = await c.query(`DELETE FROM questions WHERE ${PAKET} AND source='guru'`, paketArgs(teacherId, k));
+    await c.query(`DELETE FROM question_pakets WHERE ${PAKET}`, paketArgs(teacherId, k));
+    return r.rowCount ?? 0;
+  });
+}
+
+/** Naik/turun satu urutan: urutan soal adalah created_at, jadi keduanya bertukar waktu. */
+export async function moveQuestion(teacherId: string, id: string, up: boolean): Promise<boolean> {
+  return tx(async (c) => {
+    const a = (await c.query<{ id: string; created_at: string }>('SELECT id, created_at::text FROM questions WHERE id = $1 AND teacher_id = $2 FOR UPDATE', [id, teacherId])).rows[0];
+    if (!a) return false;
+    const b = (
+      await c.query<{ id: string; created_at: string }>(
+        `SELECT q.id, q.created_at::text FROM questions q JOIN questions a ON a.id = $1
+          WHERE q.teacher_id = a.teacher_id AND q.subject = a.subject AND q.grade = a.grade AND q.topic = a.topic AND q.source = a.source
+            AND (q.created_at, q.id) ${up ? '<' : '>'} (a.created_at, a.id)
+          ORDER BY q.created_at ${up ? 'DESC' : 'ASC'}, q.id ${up ? 'DESC' : 'ASC'} LIMIT 1`,
+        [id],
+      )
+    ).rows[0];
+    if (!b) return false;
+    // impor lama bisa memberi waktu yang sama persis: geser sedikit agar urutannya tetap berubah
+    const geser = a.created_at === b.created_at ? "interval '1 microsecond'" : "interval '0'";
+    await c.query(`UPDATE questions SET created_at = $2::timestamptz ${up ? '-' : '+'} ${geser} WHERE id = $1`, [a.id, b.created_at]);
+    await c.query('UPDATE questions SET created_at = $2::timestamptz WHERE id = $1', [b.id, a.created_at]);
+    return true;
+  });
+}
+
+export async function setPoints(teacherId: string, points: Record<string, number>): Promise<number> {
   const r = await query(
-    `UPDATE questions SET subject=$5, grade=$6, topic=$7, phase=$8, updated_at=now()
-     WHERE teacher_id=$1 AND subject=$2 AND grade=$3 AND topic=$4 AND source='guru'`,
-    [teacherId, from.subject, from.grade, from.topic, to.subject, to.grade, to.topic, phase],
+    'UPDATE questions q SET points = x.value::int, updated_at = now() FROM jsonb_each_text($2::jsonb) x WHERE q.id = x.key::uuid AND q.teacher_id = $1',
+    [teacherId, JSON.stringify(points)],
   );
   return r.rowCount ?? 0;
 }

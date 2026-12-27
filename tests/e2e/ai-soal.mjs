@@ -106,7 +106,7 @@ try {
   await page.getByPlaceholder('nama@sekolah.sch.id').fill(email);
   await page.getByPlaceholder('Minimal 8 karakter').fill('ai-pass-123');
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await page.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+  await page.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
   await page.goto(`${WEB}/guru/#/soal`);
   await page.getByRole('button', { name: 'Buat dengan AI' }).click();
   const m = page.locator('.modal');

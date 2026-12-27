@@ -54,9 +54,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Admin membuka bank soal milik guru lain: semua panggilan /questions diarahkan ke pemiliknya. Dibersihkan saat pindah halaman. */
+let pemilik = '';
+export const getPemilik = () => pemilik;
+export function setPemilik(id = '') {
+  pemilik = id;
+}
+
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   let body = init.body;
+  if (pemilik && path.startsWith('/questions')) path += `${path.includes('?') ? '&' : '?'}pemilik=${pemilik}`;
   if (init.json !== undefined) {
     headers['content-type'] = 'application/json';
     body = JSON.stringify(init.json);
@@ -83,12 +91,12 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 }
 
 /** Unduh file dari API (ekspor/templat) dengan token guru. */
-export async function download(path: string, fallbackName: string) {
+export async function download(path: string, fallbackName: string, saveAs?: string) {
   const res = await fetch(apiUrl(path), { headers: getToken() ? { authorization: `Bearer ${getToken()}` } : {}, credentials: 'same-origin' });
   if (!res.ok) throw new Error(res.status === 401 ? 'Sesi login habis. Silakan masuk lagi.' : `Gagal mengunduh (${res.status})`);
   const cd = res.headers.get('content-disposition') ?? '';
   const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-  const name = m ? decodeURIComponent(m[1]!) : fallbackName;
+  const name = saveAs ?? (m ? decodeURIComponent(m[1]!) : fallbackName);
   const url = URL.createObjectURL(await res.blob());
   const a = h('a', { href: url, download: name });
   document.body.appendChild(a);
@@ -98,6 +106,7 @@ export async function download(path: string, fallbackName: string) {
 }
 
 export function toast(text: string, isErr = false) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
   const el = h('div', { class: `toast${isErr ? ' err' : ''}`, role: 'status' }, text);
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 3200);
@@ -137,6 +146,7 @@ export function runLeave() {
     }
   }
   cleanups = [];
+  pemilik = '';
 }
 
 /** `sticky` = ketukan di luar kotak tidak menutup (isian guru tidak hilang karena salah sentuh). */
@@ -144,4 +154,49 @@ export function modal(content: HTMLElement, sticky = false) {
   const m = h('div', { class: 'modal', onclick: (e: Event) => !sticky && e.target === m && m.remove() }, content);
   document.body.appendChild(m);
   return { close: () => m.remove() };
+}
+
+/** Tabel data seperti di aplikasi CBT: di layar HP setiap baris menjadi kartu (memakai data-label). */
+export function tabel(heads: string[], rows: { cells: (Node | string | number | null)[]; attrs?: Attrs }[], angka: string[] = []): HTMLElement {
+  const cls = (i: number) => (angka.includes(heads[i]!) ? 'angka' : '');
+  return h(
+    'div',
+    { class: 'tablewrap' },
+    h(
+      'table',
+      { class: 'data' },
+      h('thead', null, h('tr', null, ...heads.map((t, i) => h('th', { class: cls(i) }, t)))),
+      h('tbody', null, ...rows.map((r) => h('tr', r.attrs ?? null, ...r.cells.map((c, i) => h('td', { class: cls(i), 'data-label': heads[i] }, c))))),
+    ),
+  );
+}
+
+export const angka = (n: number) => String(n).replace('.', ',');
+/** Dialog berisi formulir; galat dari server tampil di dalamnya, isian guru tidak hilang. */
+export function formDialog(title: string, isi: (Node | null)[], label: string, simpan: () => Promise<void>, lebar = '34rem') {
+  const err = h('p', { class: 'err', role: 'alert' });
+  const kirim = h('button', { type: 'submit', class: 'btn utama' }, label);
+  const form = h('form', { class: 'card col', style: `width:min(${lebar},100%)`, novalidate: true }, h('h2', null, title), ...isi, err, h('div', { class: 'kaki-dialog' }, btn('Batal', '', () => m.close()), kirim));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.textContent = '';
+    kirim.disabled = true;
+    try {
+      await simpan();
+      m.close();
+    } catch (x) {
+      err.textContent = (x as Error).message;
+    } finally {
+      kirim.disabled = false;
+    }
+  });
+  const m = modal(form, true);
+  form.querySelector<HTMLElement>('input, select, textarea')?.focus();
+  return { ...m, kirim, err };
+}
+export function field(label: string, input: HTMLElement, hint?: string) {
+  return h('label', { class: 'f' }, label, input, hint ? h('small', null, hint) : null);
+}
+export function input(name: string, attrs: Attrs = {}) {
+  return h('input', { class: 'in', 'data-field': name, autocomplete: 'off', ...attrs });
 }

@@ -240,6 +240,13 @@ export class Stage {
     }
   }
 
+  /** Pedagang didahulukan, kecuali siswa berdiri jelas lebih dekat (≥ 0,5 m) ke bintang soal di sebelahnya. */
+  vendorFirst(vendorId: string, x: number, y: number, z: number): boolean {
+    const pt = this.points?.nearest(x, y, z, 3.2);
+    const v = this.living?.layout.vendors.find((q) => q.id === vendorId);
+    return !pt || !v || Math.hypot(v.x - x, v.z - z) <= Math.hypot(pt.x - x, pt.z - z) + 0.5;
+  }
+
   /** Objek interaktif terdekat (soal, lift, rak, bus, portal). */
   nearestPrompt(x: number, y: number, z: number): Prompt | null {
     if (this.scene === 'lobi') {

@@ -107,7 +107,7 @@ try {
     await guru.getByPlaceholder('nama@sekolah.sch.id').fill(email);
     await guru.getByPlaceholder('Minimal 8 karakter').fill('tribun-pass-1');
     await guru.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await guru.getByRole('heading', { name: 'Beranda' }).waitFor({ timeout: 15000 });
+    await guru.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await guru.goto(`${WEB}/guru/#/sesi/${sess.id}`);
     await guru.getByRole('button', { name: 'Lagu Juara' }).click({ timeout: 20000 });
     await guru.locator('[data-field=lagu]').setInputFiles({ name: 'lagu-kelas.wav', mimeType: 'audio/wav', buffer: wav(90) });

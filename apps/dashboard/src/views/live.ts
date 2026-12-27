@@ -7,12 +7,14 @@ import { pilihLagu, tampilkanPodium } from '../lagu.js';
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
 import { formatWaktu, plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
-import { h, api, btn, toast, onLeave, fmtDate, modal, download, getToken } from '../lib.js';
+import { h, api, btn, toast, onLeave, fmtDate, modal, getToken } from '../lib.js';
 import { SERVER_URL } from '../server.js';
+import { bukaLagi, namaKelas } from './ujian.js';
 
 export interface LiveStudent {
   absen: number;
   nama: string;
+  kelas?: string | null;
   claimed: boolean;
   approved: boolean;
   online: boolean;
@@ -141,10 +143,8 @@ export async function liveView(id: string): Promise<HTMLElement> {
       st === 'selesai' ? btn(live.podiumShown ? '🏆 Tampilkan Podium Lagi' : '🏆 Tampilkan Podium 3D', 'ungu besar', async () => apply(await tampilkanPodium<LiveData>(id, Math.min(3, live.students.filter((s) => s.claimed).length)))) : null,
       st === 'selesai' ? btn('🎵 Lagu Juara', 'putih besar', pilihLagu) : null,
       h('a', { class: 'btn kuning besar', href: `#/sesi/${id}/papan` }, '🏅 Papan Peringkat'),
-      btn('Ekspor Excel', 'putih besar', () => download(`/sessions/${id}/export.xlsx`, `hasil-${d.code}.xlsx`)),
-      btn('Ekspor CSV (Google Sheets)', 'putih besar', () => download(`/sessions/${id}/export.csv`, `hasil-${d.code}.csv`)),
-      btn('Ekspor PDF', 'putih besar', () => download(`/sessions/${id}/export.pdf`, `hasil-${d.code}.pdf`)),
-      st === 'menunggu' ? btn('Hapus Sesi', 'putih besar', confirmAct('Hapus sesi ini beserta datanya?', async () => {
+      st === 'selesai' ? btn('Buka lagi', 'putih besar', () => bukaLagi(id, async () => apply((await api<SessionDetail>(`/sessions/${id}`)).live))) : null,
+      st === 'menunggu' || st === 'selesai' ? btn('Hapus ujian', 'merah besar', confirmAct('Hapus ujian ini? Semua jawaban dan nilai siswanya dihapus permanen, termasuk dari Arsip Nilai. Unduh Excel dulu bila masih diperlukan. Paket soal tetap ada.', async () => {
         await api(`/sessions/${id}`, { method: 'DELETE' });
         location.hash = '#/';
       })) : null,
@@ -192,6 +192,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
         await api(`/sessions/${id}/roster/${absen}/${a}`, { method: 'POST' });
         toast(`${label}: absen ${absen}`);
       });
+    const banyakKelas = new Set(live.students.map((s) => s.kelas).filter(Boolean)).size > 1;
     studentsBody.replaceChildren(
       ...(live.students.length
         ? live.students.map((s) =>
@@ -199,7 +200,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
               'tr',
               null,
               h('td', null, String(s.absen)),
-              h('td', { style: 'font-weight:700' }, s.nama),
+              h('td', { style: 'font-weight:700' }, s.nama, banyakKelas ? h('div', { class: 'muted', style: 'font-weight:400;font-size:.85rem' }, s.kelas ?? '') : null),
               h(
                 'td',
                 null,
@@ -221,7 +222,8 @@ export async function liveView(id: string): Promise<HTMLElement> {
                   { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
                   s.claimed && !s.approved ? rowAct(s.absen, 'approve', 'Setujui', 'hijau') : null,
                   s.claimed && !s.approved ? rowAct(s.absen, 'reject', 'Tolak', 'putih') : null,
-                  s.claimed ? rowAct(s.absen, 'reset', 'Reset', 'putih', `Lepas identitas absen ${s.absen} agar siswa bisa masuk ulang dari perangkat lain?`) : null,
+                  s.claimed ? rowAct(s.absen, 'reset', 'Reset login', 'putih', `Lepas identitas ${s.nama} agar bisa masuk ulang dari perangkat lain? Nilainya tetap.`) : null,
+                  s.dijawab ? rowAct(s.absen, 'restart', 'Ulang dari awal', 'putih', `Hapus semua jawaban dan nilai ${s.nama} di ujian ini, lalu mulai dari awal?`) : null,
                   rowAct(s.absen, 'kick', 'Keluarkan', 'merah', `Keluarkan ${s.nama} dari sesi?`),
                 ),
               ),
@@ -510,16 +512,16 @@ export async function liveView(id: string): Promise<HTMLElement> {
   return h(
     'main',
     null,
+    h('div', { class: 'judul' }, h('div', null, h('h1', null, d.title), h('p', null, `${namaKelas(d.className)}. ${worlds}.`)), h('div', { class: 'aksi' }, h('a', { class: 'btn', href: '#/' }, 'Semua ujian'), h('a', { class: 'btn', href: `#/sesi/${id}/hasil` }, 'Hasil dan nilai'))),
     h(
       'div',
       { class: 'card row', style: 'align-items:stretch' },
       h(
         'div',
         { class: 'col grow', style: 'min-width:260px' },
-        h('div', { class: 'row' }, h('h1', { class: 'grow' }, d.title), statusEl, connEl),
-        h('div', { class: 'muted', style: 'font-weight:800' }, `Kelas ${d.className} · ${worlds}`),
+        h('div', { class: 'row' }, statusEl, connEl, countsEl),
         h('div', { class: 'row', style: 'align-items:flex-end;gap:24px' }, kodePribadi
-          ? h('div', { 'data-kode-pribadi': '' }, h('div', { class: 'muted', style: 'font-weight:800' }, 'CARA MASUK'), h('div', { style: 'font:700 1.4rem var(--judul)' }, 'Kode pribadi di kartu siswa'), h('a', { href: '#/siswa' }, 'Lihat kode siswa'))
+          ? h('div', { 'data-kode-pribadi': '' }, h('div', { class: 'muted', style: 'font-weight:800' }, 'CARA MASUK'), h('div', { style: 'font:700 1.4rem var(--judul)' }, 'Kode pribadi di kartu siswa'), h('a', { href: '#/peserta' }, 'Lihat kode siswa'))
           : h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'KODE KELAS'), h('div', { class: 'kode' }, d.code)), h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'SISA WAKTU'), timerEl)),
         h(
           'div',
@@ -527,7 +529,6 @@ export async function liveView(id: string): Promise<HTMLElement> {
           linkInput,
           btn('Salin Tautan', 'putih', copyStudentLink),
         ),
-        countsEl,
       ),
       h('button', { type: 'button', class: 'btn putih', style: 'height:auto;padding:10px;flex-direction:column', onclick: showQr, title: 'Perbesar QR' }, qr, 'Perbesar QR'),
     ),

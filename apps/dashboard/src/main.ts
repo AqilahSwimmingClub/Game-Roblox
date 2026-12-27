@@ -1,22 +1,27 @@
-/** Dashboard Guru EDUVERSE — router hash sederhana: #/masuk, #/, #/sesi/baru, #/sesi/:id, #/soal, #/soal/paket/…. */
+/** Dashboard Guru EDUVERSE — menu & fungsi seperti aplikasi CBT. Router hash: #/, #/sesi/:id(/hasil|/papan), #/soal(/paket/…), #/peserta, #/arsip, #/guru, #/pengaturan. */
 import './style.css';
 import { h, api, btn, runLeave, ApiError, setToken } from './lib.js';
+import { me, lupakan, muatSaya, sudahMasuk } from './sesi.js';
 import { loginView } from './views/auth.js';
-import { homeView } from './views/home.js';
-import { sessionFormView } from './views/sessionForm.js';
+import { ujianView } from './views/ujian.js';
 import { liveView } from './views/live.js';
 import { papanView } from './views/papan.js';
-import { siswaView } from './views/siswa.js';
+import { hasilView } from './views/hasil.js';
+import { pesertaView } from './views/peserta.js';
+import { arsipView } from './views/arsip.js';
+import { guruView } from './views/guru.js';
+import { pengaturanView } from './views/pengaturan.js';
 import { questionsView, paketView, paketFromHash } from './views/questions.js';
 
 const app = document.getElementById('app')!;
-let me: { name: string; email: string } | null = null;
 
 const MENU = [
-  ['#/', 'Beranda', 'home'],
-  ['#/sesi/baru', 'Buat Sesi', 'baru'],
+  ['#/', 'Ujian', 'ujian'],
   ['#/soal', 'Bank Soal', 'soal'],
-  ['#/siswa', 'Siswa', 'siswa'],
+  ['#/peserta', 'Peserta', 'peserta'],
+  ['#/arsip', 'Arsip Nilai', 'arsip'],
+  ['#/guru', 'Guru', 'guru'],
+  ['#/pengaturan', 'Pengaturan', 'pengaturan'],
 ] as const;
 const bar = h('header', { class: 'atas' });
 const marker = h('span', { class: 'penanda' });
@@ -31,7 +36,7 @@ function buildBar() {
       btn('Keluar', 'kecil', async () => {
         await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
         setToken('');
-        me = null;
+        lupakan();
         location.hash = '#/masuk';
       }),
       h('nav', { class: 'menu' }, marker, ...MENU.map(([href, label, key]) => h('a', { href, 'data-menu': key }, label))),
@@ -55,8 +60,15 @@ window.addEventListener('resize', () => {
 });
 void document.fonts?.ready.then(moveMarker);
 
+function kepala() {
+  if (!sudahMasuk()) return;
+  const s = me();
+  teacherEl.textContent = [s.sekolah, s.admin ? 'Admin' : `${s.name}${s.classes.length ? `, kelas ${s.classes.join(', ')}` : ''}`].filter(Boolean).join(' · ');
+  bar.querySelector<HTMLElement>('[data-menu=guru]')!.hidden = !s.admin;
+}
+
 function show(active: string, view: HTMLElement) {
-  teacherEl.textContent = me ? `Dashboard Guru · ${me.name}` : 'Dashboard Guru';
+  kepala();
   bar.querySelectorAll<HTMLElement>('.menu a').forEach((a) => (a.dataset.menu === active ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (bar.isConnected && app.children.length === 2) app.children[1]!.replaceWith(view);
   else app.replaceChildren(bar, view);
@@ -66,38 +78,50 @@ function show(active: string, view: HTMLElement) {
 let seq = 0;
 async function route() {
   runLeave();
+  document.querySelectorAll('.modal').forEach((m) => m.remove()); // tombol Kembali saat dialog masih terbuka
   const my = ++seq;
   const hash = location.hash || '#/';
   if (hash === '#/masuk') {
+    lupakan();
     app.replaceChildren(loginView(() => (location.hash = '#/')));
     return;
   }
-  if (!me) {
+  if (!sudahMasuk()) {
     try {
-      const r = await api<{ teacher: { name: string; email: string } } | { name: string; email: string }>('/auth/me');
-      me = 'teacher' in r ? r.teacher : r;
-    } catch {
+      await muatSaya();
+    } catch (e) {
+      if (my !== seq) return;
+      if (e instanceof ApiError && e.status !== 401) {
+        app.replaceChildren(h('main', null, h('div', { class: 'card col' }, h('h2', null, 'Belum tersambung'), h('p', { class: 'err' }, e.message), btn('Coba lagi', 'utama', () => location.reload()))));
+        return;
+      }
       location.hash = '#/masuk';
       return;
     }
+    if (my !== seq) return;
   }
-  let active = 'home';
-  let view: Promise<HTMLElement> | HTMLElement;
-  const m = /^#\/sesi\/([0-9a-f-]{36})(\/papan)?$/.exec(hash);
-  if (hash === '#/sesi/baru') {
-    active = 'baru';
-    view = sessionFormView();
-  } else if (m) {
-    active = '';
-    view = m[2] ? papanView(m[1]!) : liveView(m[1]!);
-  } else if (hash.startsWith('#/soal')) {
-    active = 'soal';
-    const p = paketFromHash(hash);
-    view = p ? paketView(p) : questionsView();
-  } else if (hash === '#/siswa') {
-    active = 'siswa';
-    view = siswaView();
-  } else view = homeView();
+  const m = /^#\/sesi\/([0-9a-f-]{36})(\/papan|\/hasil)?$/.exec(hash);
+  const active = hash.startsWith('#/soal') ? 'soal' : (MENU.find(([href]) => href === hash)?.[2] ?? 'ujian');
+  const buka = (): Promise<HTMLElement> | HTMLElement => {
+    if (m) return m[2] === '/papan' ? papanView(m[1]!) : m[2] === '/hasil' ? hasilView(m[1]!) : liveView(m[1]!);
+    switch (active) {
+      case 'soal': {
+        const p = paketFromHash(hash);
+        return p ? paketView(p) : questionsView();
+      }
+      case 'peserta':
+        return pesertaView();
+      case 'arsip':
+        return arsipView();
+      case 'guru':
+        return me().admin ? guruView() : ujianView();
+      case 'pengaturan':
+        return pengaturanView(kepala);
+      default:
+        return ujianView();
+    }
+  };
+  const view = buka();
   show(active, h('main', null, h('p', { class: 'muted' }, 'Memuat…')));
   try {
     const el = await view;

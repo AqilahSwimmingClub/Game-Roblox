@@ -31,8 +31,8 @@ Siswa (HP)        : http://192.168.1.10:3000/
 Guru (tablet)     : http://192.168.1.10:3000/guru/
 ```
 
-1. Tablet guru membuka alamat **Guru** → daftar akun guru pertama → *Bank Soal → Muat Soal Contoh* (atau impor Word/Excel) → *Buat Sesi*.
-2. Dashboard menampilkan kode kelas + QR (mengarah ke alamat server ini). Siswa memindai QR atau mengetik alamat **Siswa** lalu kode kelas.
+1. Tablet guru membuka alamat **Guru** → daftar akun guru pertama → *Bank Soal → Muat Soal Contoh* (atau impor Word/Excel) → *Peserta → Impor dari Excel* → *Ujian → Buat ujian*.
+2. Dashboard menampilkan alamat + QR (mengarah ke server ini). Siswa memindai QR atau mengetik alamat **Siswa**, lalu kode di kartunya.
 3. Data (akun guru, bank soal, nilai, tas siswa) tersimpan di folder `data-sekolah/` dan tetap ada setelah laptop dimatikan.
    Cadangkan folder itu bila perlu. Folder ini tidak masuk Git.
 

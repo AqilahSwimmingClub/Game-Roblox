@@ -22,6 +22,8 @@ export interface SessionSettings {
   requireApproval: boolean; // identitas siswa harus disetujui guru
   /** Terisi (kunci kelas) bila siswa masuk dengan kode pribadinya, bukan kode kelas. */
   kodeKelas: string | null;
+  /** Kunci semua kelas peserta: siswa baru di kelas ini bisa ikut walau ujiannya sudah dibuat. */
+  kelas: string[];
   showLeaderboard: boolean;
   /** Sumber soal: 'guru' (bawaan sesi resmi), 'bawaan', atau 'gabungan'. */
   questionSource: 'guru' | 'bawaan' | 'gabungan';
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: SessionSettings = {
   pointMode: 'personal',
   density: 0.5,
   kodeKelas: null,
+  kelas: [],
   requireApproval: true, // guru menyetujui setiap siswa yang masuk (alur kelas resmi)
   showLeaderboard: true,
   questionSource: 'guru',
