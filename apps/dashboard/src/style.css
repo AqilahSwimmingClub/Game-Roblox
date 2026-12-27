@@ -87,3 +87,28 @@ tr:last-child td { border-bottom: 0; }
 .preview-row.bad { background: #fff1f1; }
 .preview-row.dup { background: #fff8e6; }
 @media (max-width: 640px) { .kode { letter-spacing: 0.06em; } }
+
+/* ---------- teks soal: pecahan, tabel ---------- */
+.teks-soal .baris-teks:empty { height: .5em; }
+.pecahan { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; margin: 0 2px; white-space: nowrap; }
+.pecahan .susun { display: inline-grid; text-align: center; font-size: .82em; line-height: 1.15; }
+.pecahan .susun > :first-child { border-bottom: 2px solid currentColor; padding: 0 4px; }
+.pecahan .susun > :last-child { padding: 0 4px; }
+.tabel-soal { overflow-x: auto; margin: 6px 0; }
+.tabel-soal table { border-collapse: collapse; width: auto; min-width: 0; background: #fff; font-size: .88em; }
+.tabel-soal th, .tabel-soal td { border: 2px solid #cfdcec; padding: 5px 12px; text-align: center; }
+.tabel-soal th { background: #e8f1fb; }
+
+/* ---------- impor soal ---------- */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { appearance: none; font: inherit; font-weight: 800; border: 2px solid var(--garis); background: #fff; border-radius: 12px; padding: 10px 16px; min-height: 46px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: #1E6FE0; border-color: #1E6FE0; color: #fff; }
+.kartu-soal { border: 2px solid var(--garis); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
+.kartu-soal.bad { border-color: #E5534B; background: #FFF4F3; }
+.kartu-soal.dup { border-color: #F2A93B; background: #FFFAF0; }
+.kartu-soal .stim { background: #FFF8E1; border-radius: 10px; padding: 6px 10px; font-size: 14px; max-height: 160px; overflow: auto; }
+.kartu-soal ol { list-style: upper-alpha; margin: 0; padding-left: 26px; }
+.kartu-soal li.kunci { color: #1B7F45; font-weight: 800; }
+.kartu-soal img { max-height: 120px; max-width: 220px; border-radius: 8px; border: 1px solid var(--garis); display: block; }
+.kartu-soal li img { max-height: 70px; }
+.daftar-kartu { display: grid; gap: 10px; max-height: 52vh; overflow: auto; padding: 2px; }

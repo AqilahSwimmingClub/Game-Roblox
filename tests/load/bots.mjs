@@ -77,6 +77,8 @@ function answerFor(q) {
   if (q.type === 'pg') return { type: 'pg', index: Math.floor(Math.random() * q.options.length) };
   if (q.type === 'bs') return { type: 'bs', value: Math.random() < 0.5 };
   if (q.type === 'isian') return { type: 'isian', text: String(1 + Math.floor(Math.random() * 20)) };
+  if (q.type === 'pgk') return { type: 'pgk', indices: [Math.floor(Math.random() * q.options.length)] };
+  if (q.type === 'kategori') return { type: 'kategori', values: q.options.map(() => (Math.random() < 0.5 ? 0 : 1)) };
   return { type: 'jodoh', pairs: q.options.map((_, i) => i) };
 }
 

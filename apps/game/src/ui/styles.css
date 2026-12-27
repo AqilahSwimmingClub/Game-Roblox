@@ -421,3 +421,28 @@ body.bawah-air::after {
 .jurnal-isi { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; gap: 6px; }
 .jurnal-baris { display: grid; gap: 2px; padding: 8px 12px; border-radius: 12px; background: #eef3fa; font-weight: 700; font-size: 14px; }
 .jurnal-baris.ok { background: #fff4cf; }
+
+/* ---------- teks soal: pecahan, tabel ---------- */
+.teks-soal .baris-teks:empty { height: .5em; }
+.pecahan { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; margin: 0 2px; white-space: nowrap; }
+.pecahan .susun { display: inline-grid; text-align: center; font-size: .82em; line-height: 1.15; }
+.pecahan .susun > :first-child { border-bottom: 2px solid currentColor; padding: 0 4px; }
+.pecahan .susun > :last-child { padding: 0 4px; }
+.tabel-soal { overflow-x: auto; margin: 6px 0; }
+.tabel-soal table { border-collapse: collapse; width: auto; min-width: 0; background: #fff; font-size: .88em; }
+.tabel-soal th, .tabel-soal td { border: 2px solid #cfdcec; padding: 5px 12px; text-align: center; }
+.tabel-soal th { background: #e8f1fb; }
+
+/* ---------- soal gaya CBT ---------- */
+.bacaan { background: #FFF8E1; border-left: 6px solid #FFC83D; border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; font-weight: 700; font-size: 17px; line-height: 1.45; flex: none; }
+.petunjuk { font-weight: 800; font-size: 15px; color: #7A4BD6; margin: 6px 0; }
+.isi-opsi { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.isi-opsi img { max-width: 100%; max-height: 110px; border-radius: 10px; object-fit: contain; align-self: flex-start; }
+.kategori { display: grid; gap: 8px; margin-top: 8px; }
+.kategori .baris { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; background: #F3F7FC; border-radius: 14px; padding: 8px 10px 8px 14px; font-weight: 800; }
+.kategori .label { display: flex; gap: 6px; }
+.kategori button { appearance: none; font: inherit; font-weight: 900; font-size: 16px; min-height: 46px; min-width: 72px; padding: 4px 12px; border: 3px solid var(--abu-lembut); background: #fff; color: var(--navy); border-radius: 12px; cursor: pointer; }
+.kategori button.pilih { border-color: var(--biru); background: #ddeeff; }
+.kategori button.benar { border-color: var(--hijau); background: #ddf6e6; }
+.kategori button.salah { border-color: var(--oranye); background: #ffe8d9; }
+@media (max-width: 560px) { .kategori .baris { grid-template-columns: 1fr; } .kategori button { flex: 1; } }

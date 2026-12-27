@@ -762,7 +762,7 @@ function exposeState() {
     cam: { x: round(engine.camera.position.x), y: round(engine.camera.position.y), z: round(engine.camera.position.z) },
     others: remote.named(),
     music: music.state(),
-    env: { lowGravity: !!player?.lowGravity, oxygen: round(oxygen), oxygenBar: hud.oxygenShown, swimming: !!player?.body.swimming, submerged: player ? round(player.body.submerged) : 0, sky: stage ? (engine.scene.background as THREE.Color | null)?.getHex() ?? null : null },
+    env: { lowGravity: !!player?.lowGravity, oxygen: round(oxygen), oxygenBar: hud.oxygenShown, swimming: !!player?.body.swimming, submerged: player ? round(player.body.submerged) : 0, sky: stage ? (engine.scene.background as THREE.Color | null)?.getHex() ?? null : null, langit: stage?.ambience?.scene ?? null },
     pos: player ? { x: player.body.x, y: player.body.y, z: player.body.z } : null,
     remotes: remote.count(),
     remoteChars: remote.characters(),

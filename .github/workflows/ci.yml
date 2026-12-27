@@ -123,6 +123,10 @@ jobs:
           SHOTS: e2e-shots
       - name: Bank Soal Guru (sumber soal, impor Excel/Word, duplikat, pilih/acak, gambar, riwayat)
         run: node tests/integration/question-bank.mjs
+      - name: Unggah soal gaya CBT (Word + kunci terpisah, AI) → dijawab siswa di game
+        run: node tests/e2e/unggah-soal.mjs
+        env:
+          SHOTS: e2e-shots
       - run: node tests/security/abuse.mjs
       - run: node tests/load/bots.mjs --players 50,100 --duration 20
         env:

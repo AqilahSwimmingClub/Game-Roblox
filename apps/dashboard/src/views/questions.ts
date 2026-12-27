@@ -1,45 +1,20 @@
 /** Bank soal: cari/saring/halaman, tambah/ubah/hapus, soal contoh, templat & impor Word/Excel (pratinjau → simpan). */
-import { SUBJECTS, validateQuestion, QUESTION_IMAGE_MAX, type QuestionRecord, type QuestionType, type AnswerKey } from '@eduverse/shared';
-import { h, api, btn, toast, modal, download } from '../lib.js';
+import { SUBJECTS, validateQuestion, plainText, PROMPT_MAX, STIMULUS_MAX, QUESTION_TYPE_LABEL as TYPE_LABEL, type QuestionRecord, type QuestionType, type AnswerKey } from '@eduverse/shared';
+import { h, api, btn, toast, modal } from '../lib.js';
+import { shrinkImage } from './soalGambar.js';
+import { importer } from './importSoal.js';
 
 type Q = QuestionRecord;
 type QIn = Omit<Q, 'id'>;
-const TYPE_LABEL: Record<QuestionType, string> = { pg: 'Pilihan ganda', bs: 'Benar/Salah', isian: 'Isian singkat', jodoh: 'Menjodohkan' };
 
 function keyText(q: QIn): string {
   const k = q.key;
+  if (k.type === 'pgk') return k.indices.map((i) => q.options[i] || `pilihan ${i + 1}`).join(' · ');
+  if (k.type === 'kategori') return k.values.map((v) => q.right[v] ?? '?').join(', ');
   if (k.type === 'pg') return q.options[k.index] ?? '?';
   if (k.type === 'bs') return k.value ? 'Benar' : 'Salah';
   if (k.type === 'isian') return k.accepted.join(' / ');
   return k.pairs.map((r, i) => `${q.options[i]}→${q.right[r]}`).join(', ');
-}
-
-/** Perkecil gambar di perangkat guru (maks 800 px, JPEG) agar ringan di HP siswa. */
-async function shrinkImage(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = url;
-    });
-    const k = Math.min(1, 800 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.width * k));
-    c.height = Math.max(1, Math.round(img.height * k));
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(img, 0, 0, c.width, c.height);
-    for (const q of [0.82, 0.7, 0.55, 0.4]) {
-      const d = c.toDataURL('image/jpeg', q);
-      if (d.length <= QUESTION_IMAGE_MAX) return d;
-    }
-    throw new Error('Gambar terlalu besar');
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 export async function questionsView(): Promise<HTMLElement> {
@@ -82,8 +57,8 @@ export async function questionsView(): Promise<HTMLElement> {
               h(
                 'td',
                 null,
-                h('div', { style: 'font-weight:800' }, q.image ? '🖼️ ' : '', q.prompt, q.source === 'bawaan' ? h('span', { class: 'chip kuning', style: 'margin-left:6px;font-size:11px' }, 'Bawaan') : null),
-                h('div', { class: 'muted', style: 'font-size:13px' }, `Kunci: ${keyText(q)} · ${q.difficulty}`),
+                h('div', { style: 'font-weight:800' }, q.image || q.optionImages?.some(Boolean) ? '🖼️ ' : '', q.stimulus ? '📖 ' : '', plainText(q.prompt), q.source === 'bawaan' ? h('span', { class: 'chip kuning', style: 'margin-left:6px;font-size:11px' }, 'Bawaan') : null),
+                h('div', { class: 'muted', style: 'font-size:13px' }, `Kunci: ${plainText(keyText(q))} · ${q.difficulty}`),
               ),
               h('td', null, q.subject, h('div', { class: 'muted', style: 'font-size:13px' }, q.topic)),
               h('td', null, `Kls ${q.grade}`),
@@ -119,7 +94,8 @@ export async function questionsView(): Promise<HTMLElement> {
     const grade = h('select', { class: 'in' }, ...[1, 2, 3, 4, 5, 6].map((g) => h('option', { value: String(g), selected: (q?.grade ?? 5) === g }, `Kelas ${g}`))) as HTMLSelectElement;
     const type = h('select', { class: 'in' }, ...(Object.keys(TYPE_LABEL) as QuestionType[]).map((t) => h('option', { value: t, selected: q?.type === t }, TYPE_LABEL[t]))) as HTMLSelectElement;
     const topic = h('input', { class: 'in', value: q?.topic ?? '', maxlength: 200 }) as HTMLInputElement;
-    const prompt = h('textarea', { class: 'in', maxlength: 500 }, q?.prompt ?? '') as HTMLTextAreaElement;
+    const prompt = h('textarea', { class: 'in', maxlength: PROMPT_MAX }, q?.prompt ?? '') as HTMLTextAreaElement;
+    const stimulus = h('textarea', { class: 'in', maxlength: STIMULUS_MAX, style: 'min-height:60px' }, q?.stimulus ?? '') as HTMLTextAreaElement;
     const points = h('input', { class: 'in', type: 'number', min: '10', max: '1000', step: '10', value: String(q?.points ?? 100) }) as HTMLInputElement;
     const difficulty = h('select', { class: 'in' }, ...['mudah', 'sedang', 'sulit'].map((d) => h('option', { value: d, selected: (q?.difficulty ?? 'sedang') === d }, d))) as HTMLSelectElement;
     const explanation = h('textarea', { class: 'in', maxlength: 1000, style: 'min-height:70px' }, q?.explanation ?? '') as HTMLTextAreaElement;
@@ -147,19 +123,34 @@ export async function questionsView(): Promise<HTMLElement> {
     });
     showImg();
     // isian per tipe
-    const opts = h('textarea', { class: 'in', placeholder: 'Satu opsi per baris (2–5 opsi)' }, q?.type === 'pg' ? q.options.join('\n') : '') as HTMLTextAreaElement;
-    const pgKey = h('input', { class: 'in', type: 'number', min: '1', max: '5', value: q?.key.type === 'pg' ? String(q.key.index + 1) : '1' }) as HTMLInputElement;
+    const opts = h('textarea', { class: 'in', placeholder: 'Satu opsi per baris (2–8 opsi)' }, q?.type === 'pg' || q?.type === 'pgk' || q?.type === 'kategori' ? q.options.join('\n') : '') as HTMLTextAreaElement;
+    // kunci ditulis seperti di naskah soal: B · A, C · B, S, B
+    const letters = (idx: number[]) => idx.map((i) => 'ABCDEFGH'[i]).join(', ');
+    const optKey = h('input', { class: 'in', value: q?.key.type === 'pg' ? letters([q.key.index]) : q?.key.type === 'pgk' ? letters(q.key.indices) : q?.key.type === 'kategori' ? q.key.values.map((v) => (v ? 'S' : 'B')).join(', ') : 'A' }) as HTMLInputElement;
+    const labels = h('input', { class: 'in', value: q?.type === 'kategori' ? q.right.join('/') : 'Benar/Salah' }) as HTMLInputElement;
+    const optsText = h('span');
+    const keyHint = h('span');
+    const labelField = h('label', { class: 'f' }, 'Dua label', labels);
+    const optBlock = h('div', { class: 'col' }, h('label', { class: 'f' }, optsText, opts), h('label', { class: 'f' }, keyHint, optKey), labelField);
     const bsKey = h('select', { class: 'in' }, h('option', { value: '1', selected: q?.key.type === 'bs' && q.key.value }, 'Benar'), h('option', { value: '0', selected: q?.key.type === 'bs' && !q.key.value }, 'Salah')) as HTMLSelectElement;
     const isianKey = h('input', { class: 'in', placeholder: 'Jawaban diterima, pisahkan dengan ;  mis. 12; dua belas', value: q?.key.type === 'isian' ? q.key.accepted.join('; ') : '' }) as HTMLInputElement;
     const pairs = h('textarea', { class: 'in', placeholder: 'Satu pasangan per baris: kiri = kanan (2–5 pasangan)' }, q?.type === 'jodoh' && q.key.type === 'jodoh' ? q.options.map((l, i) => `${l} = ${q.right[(q.key as { pairs: number[] }).pairs[i]!] ?? ''}`).join('\n') : '') as HTMLTextAreaElement;
     const per = {
-      pg: h('div', { class: 'col' }, h('label', { class: 'f' }, 'Opsi jawaban', opts), h('label', { class: 'f' }, 'Nomor opsi yang benar', pgKey)),
+      pg: optBlock,
+      pgk: optBlock,
+      kategori: optBlock,
       bs: h('label', { class: 'f' }, 'Kunci', bsKey),
       isian: h('label', { class: 'f' }, 'Jawaban yang diterima', isianKey),
       jodoh: h('label', { class: 'f' }, 'Pasangan', pairs),
     };
     const perWrap = h('div');
-    const showPer = () => perWrap.replaceChildren(per[type.value as QuestionType]);
+    const showPer = () => {
+      const t = type.value as QuestionType;
+      optsText.textContent = t === 'kategori' ? 'Pernyataan (satu per baris)' : 'Opsi jawaban (satu per baris)';
+      keyHint.textContent = t === 'kategori' ? 'Kunci tiap pernyataan, berurutan: B atau S (mis. B, S, B)' : t === 'pgk' ? 'Huruf semua opsi yang benar (mis. A, C)' : 'Huruf opsi yang benar (mis. B)';
+      labelField.style.display = t === 'kategori' ? '' : 'none';
+      perWrap.replaceChildren(per[t]);
+    };
     type.addEventListener('change', showPer);
     showPer();
 
@@ -168,9 +159,18 @@ export async function questionsView(): Promise<HTMLElement> {
       let options: string[] = [];
       let right: string[] = [];
       let key: AnswerKey;
-      if (t === 'pg') {
-        options = opts.value.split('\n').map((s) => s.trim()).filter(Boolean);
-        key = { type: 'pg', index: Number(pgKey.value) - 1 };
+      if (t === 'pg' || t === 'pgk' || t === 'kategori') {
+        // baris kosong dipertahankan bila pilihannya berupa gambar
+        options = opts.value.split('\n').map((s) => s.trim());
+        while (options.length && !options[options.length - 1] && !q?.optionImages?.[options.length - 1]) options.pop();
+        const ks = optKey.value.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+        const idx = ks.map((k) => (k.length === 1 ? 'ABCDEFGH'.indexOf(k) : -1));
+        if (t === 'pg') key = { type: 'pg', index: ks.length === 1 ? idx[0]! : -1 };
+        else if (t === 'pgk') key = { type: 'pgk', indices: [...new Set(idx)].sort((a, b) => a - b) };
+        else {
+          key = { type: 'kategori', values: ks.map((k) => (k === 'B' || k === 'BENAR' ? 0 : k === 'S' || k === 'SALAH' ? 1 : -1)) };
+          right = labels.value.split('/').map((s) => s.trim());
+        }
       } else if (t === 'bs') key = { type: 'bs', value: bsKey.value === '1' };
       else if (t === 'isian') key = { type: 'isian', accepted: isianKey.value.split(';').map((s) => s.trim()).filter(Boolean) };
       else {
@@ -179,7 +179,7 @@ export async function questionsView(): Promise<HTMLElement> {
         right = rows.map((r) => r[1]!);
         key = { type: 'jodoh', pairs: rows.map((_, i) => i) };
       }
-      return { subject: subject.value, grade: Number(grade.value), phase: Number(grade.value) <= 2 ? 'A' : Number(grade.value) <= 4 ? 'B' : 'C', topic: topic.value.trim(), learningOutcome: q?.learningOutcome ?? '', type: t, prompt: prompt.value.trim(), options, right, key, explanation: explanation.value.trim(), difficulty: difficulty.value as Q['difficulty'], points: Number(points.value), world: q?.world ?? 'semua', image };
+      return { subject: subject.value, grade: Number(grade.value), phase: Number(grade.value) <= 2 ? 'A' : Number(grade.value) <= 4 ? 'B' : 'C', topic: topic.value.trim(), learningOutcome: q?.learningOutcome ?? '', type: t, prompt: prompt.value.trim(), stimulus: stimulus.value.trim(), optionImages: q?.optionImages?.some(Boolean) && options.length === q.options.length ? q.optionImages : [], options, right, key, explanation: explanation.value.trim(), difficulty: difficulty.value as Q['difficulty'], points: Number(points.value), world: q?.world ?? 'semua', image };
     };
     const m = modal(
       h(
@@ -187,6 +187,7 @@ export async function questionsView(): Promise<HTMLElement> {
         { class: 'card col' },
         h('h2', null, q ? 'Ubah Soal' : 'Tambah Soal'),
         h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px' }, h('label', { class: 'f' }, 'Mata pelajaran', subject), h('label', { class: 'f' }, 'Kelas', grade), h('label', { class: 'f' }, 'Tipe soal', type), h('label', { class: 'f' }, 'Topik', topic), h('label', { class: 'f' }, 'Poin', points), h('label', { class: 'f' }, 'Tingkat kesulitan', difficulty)),
+        h('label', { class: 'f' }, 'Bacaan (opsional, tampil sebelum pertanyaan)', stimulus),
         h('label', { class: 'f' }, 'Pertanyaan', prompt),
         h('label', { class: 'f' }, 'Gambar (opsional, otomatis diperkecil)', imgFile, imgPrev),
         perWrap,
@@ -216,76 +217,6 @@ export async function questionsView(): Promise<HTMLElement> {
             await refresh();
           }),
         ),
-      ),
-    );
-  }
-
-  // ---------- impor Word/Excel ----------
-  function importer() {
-    const file = h('input', { type: 'file', accept: '.xlsx,.docx', class: 'in' }) as HTMLInputElement;
-    const out = h('div', { class: 'col' });
-    const m = modal(
-      h(
-        'div',
-        { class: 'card col' },
-        h('h2', null, 'Impor Soal dari Word / Excel'),
-        h('p', { class: 'muted', style: 'margin:0' }, 'Gunakan templat resmi agar kolom terbaca benar. Server memeriksa setiap baris (kunci, opsi, poin, duplikat) sebelum disimpan.'),
-        h('div', { class: 'row' }, btn('Unduh templat Excel', 'putih kecil', () => download('/questions/template.xlsx', 'templat-soal-eduverse.xlsx')), btn('Unduh templat Word', 'putih kecil', () => download('/questions/template.docx', 'templat-soal-eduverse.docx'))),
-        file,
-        btn('Periksa File', 'biru', async () => {
-          const f = file.files?.[0];
-          if (!f) return toast('Pilih file .xlsx atau .docx dulu', true);
-          const fd = new FormData();
-          fd.append('file', f);
-          const r = await api<{ filename: string; total: number; valid: number; duplicates: number; rows: { row: number; question: QIn; errors: string[]; duplicate: boolean }[] }>('/questions/import/preview', { method: 'POST', body: fd });
-          const dupMode = h(
-            'select',
-            { class: 'in', style: 'max-width:420px', 'data-field': 'duplicateMode' },
-            h('option', { value: 'lewati' }, 'Lewati soal duplikat (soal lama tidak berubah)'),
-            h('option', { value: 'perbarui' }, 'Perbarui soal lama dengan isi dari file (kunci, pembahasan, poin, …)'),
-            h('option', { value: 'tambah' }, 'Tetap simpan sebagai soal baru'),
-          ) as HTMLSelectElement;
-          const progress = h('div', { class: 'muted', style: 'font-weight:800' });
-          const good = r.rows.filter((x) => !x.errors.length);
-          out.replaceChildren(
-            h('div', { class: 'row' }, h('span', { class: 'chip biru' }, `${r.total} baris`), h('span', { class: 'chip hijau' }, `${r.valid} valid`), h('span', { class: 'chip oranye' }, `${r.duplicates} duplikat`), h('span', { class: 'chip abu' }, `${r.total - r.valid} bermasalah`)),
-            h(
-              'div',
-              { class: 'tablewrap', style: 'max-height:340px;overflow:auto' },
-              h(
-                'table',
-                null,
-                h('thead', null, h('tr', null, ...['Baris', 'Soal', 'Tipe', 'Kunci', 'Catatan'].map((t) => h('th', null, t)))),
-                h('tbody', null, ...r.rows.map((x) => h('tr', { class: `preview-row${x.errors.length ? ' bad' : x.duplicate ? ' dup' : ''}` }, h('td', null, String(x.row)), h('td', null, x.question.prompt), h('td', null, TYPE_LABEL[x.question.type] ?? x.question.type), h('td', null, x.errors.length ? '—' : keyText(x.question)), h('td', null, x.errors.length ? h('span', { class: 'err' }, x.errors.join(' · ')) : x.duplicate ? 'Duplikat' : 'OK')))),
-              ),
-            ),
-            h('label', { class: 'f' }, 'Soal duplikat', dupMode),
-            progress,
-            btn(`Simpan ${good.length} soal valid ke bank`, 'hijau', async () => {
-              if (!good.length) return toast('Tidak ada soal valid untuk disimpan', true);
-              // dikirim per 500 soal: jumlah soal dalam satu file tidak dibatasi; baris bermasalah tidak ikut & soal lama aman
-              const total = { inserted: 0, updated: 0, skipped: 0 };
-              const qs = good.map((x) => x.question);
-              for (let i = 0; i < qs.length; ) {
-                // maks 500 soal atau ±8 MB per kiriman (soal bergambar lebih besar)
-                let j = i;
-                let bytes = 0;
-                while (j < qs.length && j - i < 500 && (j === i || bytes + JSON.stringify(qs[j]).length < 8_000_000)) bytes += JSON.stringify(qs[j++]).length;
-                progress.textContent = `Menyimpan ${j}/${qs.length}…`;
-                const res = await api<{ inserted: number; updated?: number; skipped: number }>('/questions/import/commit', { method: 'POST', json: { filename: r.filename, questions: qs.slice(i, j), duplicateMode: dupMode.value } });
-                i = j;
-                total.inserted += res.inserted;
-                total.updated += res.updated ?? 0;
-                total.skipped += res.skipped;
-              }
-              toast(`${total.inserted} soal baru, ${total.updated} diperbarui, ${total.skipped} dilewati · ${r.total - good.length} baris bermasalah tidak diimpor`);
-              m.close();
-              await refresh();
-            }),
-          );
-        }),
-        out,
-        btn('Tutup', 'putih', () => m.close()),
       ),
     );
   }
@@ -320,7 +251,7 @@ export async function questionsView(): Promise<HTMLElement> {
       { class: 'row' },
       h('h1', { class: 'grow' }, 'Bank Soal'),
       btn('+ Tambah Soal', 'hijau', () => editor()),
-      btn('Impor Word/Excel', 'biru', () => importer()),
+      btn('Unggah Soal (Word/Excel/AI)', 'biru', () => importer(refresh)),
       btn('Muat Soal Bawaan', 'kuning', async () => {
         const r = await api<{ inserted?: number }>('/questions/sample', { method: 'POST' });
         toast(`Soal bawaan EDUVERSE dimuat${r.inserted !== undefined ? ` (${r.inserted})` : ''} — hanya dipakai bila sesi memilih sumber "Soal Bawaan" atau "Gabungan"`);

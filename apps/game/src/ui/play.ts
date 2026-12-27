@@ -1,10 +1,12 @@
 /** Layar 9–13: Pop-up Soal, Hasil Jawaban, Hasil Akhir, Podium, hitung mundur, peta besar. */
-import { KOTA, KOTA_WORLD_HALF, worldZones, worldLayout, WORLD_ENV, type WorldId, type AnswerPayload, type AnswerResultMsg, type FinalResultMsg, type PublicQuestion } from '@eduverse/shared';
+import { KOTA, KOTA_WORLD_HALF, worldZones, worldLayout, WORLD_ENV, type WorldId, type AnswerPayload, type AnswerResultMsg, type FinalResultMsg, type PublicQuestion, plainText } from '@eduverse/shared';
 import { h, btn, ui } from './dom.js';
+import { rich, richInline } from './rich.js';
 import { sfx } from '../world/audio.js';
 import { drawLandmarks, LANDMARK_LEGEND } from '../world/living/landmarks.js';
 
-const LETTER = ['A', 'B', 'C', 'D', 'E'];
+const LETTER = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const SAFE_IMG = /^data:image\/(png|jpeg|webp);base64,/;
 
 /**
  * Pop-up soal. `submit` mengirim jawaban ke server dan mengembalikan hasil validasi server.
@@ -24,18 +26,59 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
   const jawab = btn('JAWAB', 'hijau besar', () => void send(), { disabled: true });
   const optBtns: HTMLButtonElement[] = [];
 
+  const katBtns: HTMLButtonElement[][] = [];
+  const optionBody = (i: number) => {
+    const img = q.optionImages?.[i];
+    return h('span', { class: 'isi-opsi' }, img && SAFE_IMG.test(img) ? h('img', { src: img, alt: `Gambar pilihan ${LETTER[i]}` }) : null, q.options[i] ? richInline(q.options[i]!) : null);
+  };
+
   const render = () => {
-    body.replaceChildren(h('div', { class: 'teks' }, q.prompt));
+    body.replaceChildren();
+    if (q.stimulus) body.append(h('div', { class: 'bacaan' }, rich(q.stimulus)));
+    body.append(h('div', { class: 'teks' }, rich(q.prompt)));
     // gambar soal dari guru (data URL yang sudah diperiksa server)
-    if (q.image && /^data:image\/(png|jpeg|webp);base64,/.test(q.image)) body.appendChild(h('img', { class: 'soal-gambar', src: q.image, alt: 'Gambar soal', style: 'display:block;max-width:100%;max-height:min(34vh,260px);margin:8px auto;border-radius:12px;object-fit:contain' }));
-    if (q.type === 'pg' || q.type === 'bs') {
+    if (q.image && SAFE_IMG.test(q.image)) body.appendChild(h('img', { class: 'soal-gambar', src: q.image, alt: 'Gambar soal', style: 'display:block;max-width:100%;max-height:min(34vh,260px);margin:8px auto;border-radius:12px;object-fit:contain' }));
+    if (q.type === 'kategori') {
+      // Setiap pernyataan dinilai Benar atau Salah
+      const values: number[] = q.options.map(() => -1);
+      const grid = h('div', { class: 'kategori' });
+      q.options.forEach((o, i) => {
+        const pair = q.right.map((label, v) => {
+          const b = h('button', { type: 'button', 'aria-label': `${label}: ${plainText(o)}`, 'aria-pressed': 'false' }, label) as HTMLButtonElement;
+          b.onclick = () => {
+            if (finished) return;
+            sfx.click();
+            values[i] = v;
+            pair.forEach((x, k) => {
+              x.classList.toggle('pilih', k === v);
+              x.classList.remove('salah');
+              x.setAttribute('aria-pressed', String(k === v));
+            });
+            answer = { type: 'kategori', values: [...values] };
+            jawab.disabled = values.some((x) => x < 0);
+          };
+          return b;
+        });
+        katBtns.push(pair);
+        grid.append(h('div', { class: 'baris' }, h('div', { class: 'pernyataan' }, optionBody(i)), h('div', { class: 'label' }, ...pair)));
+      });
+      body.appendChild(grid);
+    } else if (q.type === 'pg' || q.type === 'bs' || q.type === 'pgk') {
+      if (q.type === 'pgk') body.append(h('div', { class: 'petunjuk' }, 'Jawaban benar bisa lebih dari satu. Pilih semuanya!'));
       const opts = q.type === 'bs' ? ['Benar', 'Salah'] : q.options;
       const grid = h('div', { class: 'opsi' });
       opts.forEach((o, i) => {
-        const b = h('button', { type: 'button' }, h('b', null, q.type === 'bs' ? (i === 0 ? 'B' : 'S') : LETTER[i]!), h('span', null, o)) as HTMLButtonElement;
+        const b = h('button', { type: 'button' }, h('b', null, q.type === 'bs' ? (i === 0 ? 'B' : 'S') : LETTER[i]!), q.type === 'bs' ? h('span', null, o) : optionBody(i)) as HTMLButtonElement;
         b.onclick = () => {
           if (b.disabled) return;
           sfx.click();
+          if (q.type === 'pgk') {
+            b.classList.toggle('pilih');
+            const indices = optBtns.flatMap((x, k) => (x.classList.contains('pilih') ? [k] : []));
+            answer = { type: 'pgk', indices };
+            jawab.disabled = !indices.length;
+            return;
+          }
           answer = q.type === 'bs' ? { type: 'bs', value: i === 0 } : { type: 'pg', index: i };
           optBtns.forEach((x, k) => x.classList.toggle('pilih', k === i));
           jawab.disabled = false;
@@ -58,13 +101,13 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
       const pairs: number[] = q.options.map(() => -1);
       const grid = h('div', { class: 'jodoh' });
       q.options.forEach((left, i) => {
-        const sel = h('select', { class: 'field', 'aria-label': `Pasangan untuk ${left}` }, h('option', { value: '-1' }, 'Pilih pasangan…'), ...q.right.map((r, k) => h('option', { value: String(k) }, r))) as HTMLSelectElement;
+        const sel = h('select', { class: 'field', 'aria-label': `Pasangan untuk ${left}` }, h('option', { value: '-1' }, 'Pilih pasangan…'), ...q.right.map((r, k) => h('option', { value: String(k) }, plainText(r)))) as HTMLSelectElement;
         sel.onchange = () => {
           pairs[i] = Number(sel.value);
           answer = { type: 'jodoh', pairs: [...pairs] };
           jawab.disabled = pairs.some((p) => p < 0);
         };
-        grid.append(h('div', { class: 'kiri' }, left), sel);
+        grid.append(h('div', { class: 'kiri' }, richInline(left)), sel);
       });
       body.appendChild(grid);
     }
@@ -84,6 +127,26 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
   };
 
   const showResult = (r: AnswerResultMsg) => {
+    if (q.type === 'pgk' && r.chosen.type === 'pgk') {
+      const key = r.correct ? r.chosen.indices : r.correctAnswer?.type === 'pgk' ? r.correctAnswer.indices : null;
+      if (key)
+        optBtns.forEach((b, i) => {
+          const picked = b.classList.contains('pilih');
+          b.classList.remove('pilih');
+          if (key.includes(i)) b.classList.add('benar');
+          else if (picked) b.classList.add('salah');
+        });
+    }
+    if (q.type === 'kategori' && r.chosen.type === 'kategori') {
+      const mine = r.chosen.values;
+      const key = r.correct ? mine : r.correctAnswer?.type === 'kategori' ? r.correctAnswer.values : null;
+      if (key)
+        katBtns.forEach((pair, i) => {
+          pair.forEach((b) => b.classList.remove('pilih'));
+          if (mine[i] !== key[i]) pair[mine[i]!]?.classList.add('salah');
+          pair[key[i]!]?.classList.add('benar');
+        });
+    }
     if (q.type === 'pg' || q.type === 'bs') {
       const chosen = r.chosen.type === 'pg' ? r.chosen.index : r.chosen.type === 'bs' ? (r.chosen.value ? 0 : 1) : -1;
       optBtns.forEach((b) => b.classList.remove('pilih'));
@@ -95,7 +158,12 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
     }
     if (r.canRetry) {
       sfx.retry();
-      msg.textContent = 'Hampir! Coba lagi (poin 50%).';
+      msg.textContent = q.type === 'pgk' ? 'Hampir! Pilihanmu belum tepat semua. Coba lagi (poin 50%).' : q.type === 'kategori' ? 'Hampir! Masih ada yang belum tepat. Coba lagi (poin 50%).' : 'Hampir! Coba lagi (poin 50%).';
+      if (q.type === 'pgk' || q.type === 'kategori') {
+        // pilihan lama tetap terlihat agar mudah diperbaiki; tombol aktif lagi begitu ada yang diubah
+        answer = null;
+        return;
+      }
       optBtns.forEach((b, i) => {
         const chosen = r.chosen.type === 'pg' ? r.chosen.index : r.chosen.type === 'bs' ? (r.chosen.value ? 0 : 1) : -1;
         if (i === chosen) b.disabled = true;
@@ -105,7 +173,7 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
       return;
     }
     finished = true;
-    optBtns.forEach((b) => (b.disabled = true));
+    [...optBtns, ...katBtns.flat()].forEach((b) => (b.disabled = true));
     footer.replaceChildren();
     if (r.correct) {
       sfx.correct();
@@ -123,7 +191,7 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
       if (r.correctAnswer?.type === 'jodoh') kunci = ' Pasangan yang benar: ' + q.options.map((l, i) => `${l} → ${q.right[(r.correctAnswer as { pairs: number[] }).pairs[i]!] ?? '?'}`).join('; ') + '.';
       footer.append(h('div', { class: 'stempel salah pop' }, 'Hampir!'), h('div', { class: 'center', style: 'font-weight:800' }, `Jawaban yang benar ditandai hijau.${kunci}`));
     }
-    if (r.explanation) footer.append(h('div', { class: 'panel tipis', style: 'padding:10px 14px;font-weight:700' }, r.explanation));
+    if (r.explanation) footer.append(h('div', { class: 'panel tipis', style: 'padding:10px 14px;font-weight:700' }, rich(r.explanation)));
     footer.append(btn('LANJUT JELAJAH', 'biru besar', close));
   };
 

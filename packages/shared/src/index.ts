@@ -13,3 +13,4 @@ export * from './kota/shop.js';
 export * from './worlds/index.js';
 export * from './lobby.js';
 export * from './characters.js';
+export * from './aiPrompt.js';

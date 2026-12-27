@@ -138,7 +138,8 @@ try {
     await page.waitForTimeout(1500);
     await shot(page, 'w1-hutan');
     const e = await edu();
-    if (e.env.sky !== shared.WORLD_ENV.hutan.sky) throw new Error(`langit hutan ${e.env.sky}`);
+    // warna langit berubah menurut jam (pagi–malam), jadi yang diperiksa: suasana dunianya benar & langit terpasang
+    if (e.env.langit !== 'hutan' || !Number.isInteger(e.env.sky)) throw new Error(`langit hutan ${JSON.stringify(e.env)}`);
     return `spawn (${e.pos.x.toFixed(0)}, ${e.pos.z.toFixed(0)}) · ${e.points} titik soal aktif`;
   });
 
@@ -241,7 +242,8 @@ try {
     const e = await edu();
     if (e.score !== before.score) throw new Error('skor berubah');
     if (!e.env.lowGravity) throw new Error('gravitasi rendah tidak aktif');
-    if (e.env.sky !== shared.WORLD_ENV.angkasa.sky) throw new Error('langit angkasa salah');
+    // angkasa selalu gelap, jam berapa pun
+    if (e.env.langit !== 'angkasa' || Math.max(e.env.sky >> 16, (e.env.sky >> 8) & 255, e.env.sky & 255) > 110) throw new Error(`langit angkasa ${JSON.stringify(e.env)}`);
   });
 
   await step('Luar Angkasa: lompatan gravitasi rendah jauh lebih tinggi daripada di Bumi', async () => {

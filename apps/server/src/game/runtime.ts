@@ -1239,7 +1239,7 @@ export class SessionRuntime {
       zone: pt.zone,
       attempt: 1,
       shownAt: now,
-      optionPerm: q.type === 'pg' ? shuffled(q.options.length) : null,
+      optionPerm: q.type === 'pg' || q.type === 'pgk' ? shuffled(q.options.length) : null,
       rightOrder: q.type === 'jodoh' ? shuffled(q.right.length) : null,
       hidden: pt.hidden,
       surprise: pt.surprise,
@@ -1259,13 +1259,15 @@ export class SessionRuntime {
       topic: q.topic,
       prompt: q.prompt,
       options: pd.optionPerm ? pd.optionPerm.map((i) => q.options[i]!) : q.options,
-      right: pd.rightOrder ? pd.rightOrder.map((i) => q.right[i]!) : [],
+      right: pd.rightOrder ? pd.rightOrder.map((i) => q.right[i]!) : q.type === 'kategori' ? q.right : [],
       points: this.basePointsFor(q),
       attempt: pd.attempt,
       location: zone?.nama ?? pd.zone,
       object: pd.pointId,
       surprise: pd.surprise,
       ...(q.image ? { image: q.image } : {}),
+      ...(q.stimulus ? { stimulus: q.stimulus } : {}),
+      ...(q.optionImages?.some(Boolean) ? { optionImages: q.options.map((_, i) => q.optionImages![pd.optionPerm ? pd.optionPerm[i]! : i] ?? null) } : {}),
     };
   }
 
@@ -1286,10 +1288,10 @@ export class SessionRuntime {
     if (!pd || msg.token !== pd.token) return { ok: false, error: 'Soal ini sudah tidak berlaku.' };
     if (this.status !== 'berjalan') return { ok: false, error: 'Permainan tidak sedang berjalan.' };
     const q = pd.question;
-    const count = q.type === 'pg' || q.type === 'jodoh' ? q.options.length : 0;
+    const count = q.options.length; // dipakai tipe berpilihan; diabaikan untuk B/S & isian
     const ans = parseAnswer(msg.answer, q.type, count);
     if (!ans) return { ok: false, error: 'Bentuk jawaban tidak valid.' };
-    const mapped: AnswerPayload = ans.type === 'pg' && pd.optionPerm ? { type: 'pg', index: pd.optionPerm[ans.index]! } : ans;
+    const mapped: AnswerPayload = ans.type === 'pg' && pd.optionPerm ? { type: 'pg', index: pd.optionPerm[ans.index]! } : ans.type === 'pgk' && pd.optionPerm ? { type: 'pgk', indices: ans.indices.map((i) => pd.optionPerm![i]!) } : ans;
     const correct = checkAnswer(q.key, mapped, pd.rightOrder ?? undefined);
     const s = p.student;
     const now = Date.now();
@@ -1340,7 +1342,7 @@ export class SessionRuntime {
         pd.attempt === 2 && !finalAttempt ? 1 : pd.attempt,
         Math.min(elapsed, 2_000_000_000),
         // cuplikan soal saat dijawab: riwayat sesi tidak berubah walau soal di bank diedit/dihapus kemudian
-        JSON.stringify({ subject: q.subject, topic: q.topic, prompt: q.prompt, type: q.type, options: q.options, right: q.right, key: q.key, explanation: q.explanation, source: q.source ?? 'guru' }),
+        JSON.stringify({ subject: q.subject, topic: q.topic, prompt: q.prompt, ...(q.stimulus ? { stimulus: q.stimulus } : {}), type: q.type, options: q.options, right: q.right, key: q.key, explanation: q.explanation, source: q.source ?? 'guru' }),
       ],
     );
     if (finalAttempt) {
@@ -1386,6 +1388,10 @@ export class SessionRuntime {
     switch (k.type) {
       case 'pg':
         return { type: 'pg', index: pd.optionPerm ? pd.optionPerm.indexOf(k.index) : k.index };
+      case 'pgk':
+        return { type: 'pgk', indices: k.indices.map((i) => (pd.optionPerm ? pd.optionPerm.indexOf(i) : i)) };
+      case 'kategori':
+        return { type: 'kategori', values: k.values };
       case 'bs':
         return { type: 'bs', value: k.value };
       case 'isian':

@@ -34,3 +34,11 @@ Semua titik soal, termasuk pedagang/NPC misi, mengambil soal dari **Bank Soal Gu
 - tab Dashboard.
 
 Semua pengujian ini otomatis (Chromium + emulasi HP). Belum ada uji pada HP fisik.
+
+## Suasana dan Jurnal Penjelajah
+
+- **Waktu berjalan**: satu hari = 12 menit menurut jam server, jadi semua siswa melihat pagi, senja, malam, hujan, dan pelangi yang sama.
+- **Isi dunia**: beragam pohon, bunga, terumbu karang, dan kristal; hewan khas tiap dunia (hiasan di perangkat siswa, tidak membebani server). Jumlahnya mengikuti kualitas grafis.
+- **Jurnal Penjelajah** (menu): 8 tempat tersembunyi di setiap dunia, masing-masing dengan petunjuk dan fakta pelajaran. Tidak memberi poin; catatannya disimpan di perangkat siswa.
+- **Keluar dari air**: siswa yang berenang ke tepi otomatis memanjat bila tepinya paling tinggi 1,4 m dari permukaan air.
+- Pratinjau untuk pengembang: `npx vite apps/game` lalu buka `/pratinjau.html`; tangkapan layar dengan `tests/visual/dunia.mjs`.

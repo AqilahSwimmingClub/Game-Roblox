@@ -24,6 +24,8 @@ interface Row {
   created_at: Date;
   source?: QuestionSource;
   image?: string | null;
+  stimulus?: string;
+  option_images?: (string | null)[];
 }
 
 export function rowToQuestion(r: Row): QuestionRecord {
@@ -44,6 +46,8 @@ export function rowToQuestion(r: Row): QuestionRecord {
     points: r.points,
     world: r.world,
     image: r.image ?? null,
+    stimulus: r.stimulus ?? '',
+    optionImages: r.option_images ?? [],
     source: r.source ?? 'guru',
   };
 }
@@ -104,8 +108,8 @@ export async function getQuestion(teacherId: string, id: string): Promise<Questi
 
 async function insertOne(c: PoolClient | null, teacherId: string, q: QuestionInput, batch: string | null, source: QuestionSource = 'guru'): Promise<string> {
   const fp = questionFingerprint(q);
-  const sql = `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, import_batch, source, image)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`;
+  const sql = `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, import_batch, source, image, stimulus, option_images)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`;
   const params = [
     teacherId,
     q.subject,
@@ -126,6 +130,8 @@ async function insertOne(c: PoolClient | null, teacherId: string, q: QuestionInp
     batch,
     source,
     q.image ?? null,
+    q.stimulus ?? '',
+    JSON.stringify(q.optionImages ?? []),
   ];
   const r = c ? await c.query<{ id: string }>(sql, params) : await query<{ id: string }>(sql, params);
   return r.rows[0]!.id;
@@ -142,7 +148,7 @@ export async function updateQuestion(teacherId: string, id: string, q: QuestionI
   if (errors.length) return errors;
   const r = await query(
     `UPDATE questions SET subject=$3, grade=$4, phase=$5, topic=$6, learning_outcome=$7, type=$8, prompt=$9, options=$10, right_items=$11,
-       answer_key=$12, explanation=$13, difficulty=$14, points=$15, world=$16, fingerprint=$17, image=$18, updated_at=now()
+       answer_key=$12, explanation=$13, difficulty=$14, points=$15, world=$16, fingerprint=$17, image=$18, stimulus=$19, option_images=$20, updated_at=now()
      WHERE id=$1 AND teacher_id=$2`,
     [
       id,
@@ -163,6 +169,8 @@ export async function updateQuestion(teacherId: string, id: string, q: QuestionI
       q.world,
       questionFingerprint(q),
       q.image ?? null,
+      q.stimulus ?? '',
+      JSON.stringify(q.optionImages ?? []),
     ],
   );
   return r.rowCount ? [] : ['Soal tidak ditemukan'];
@@ -222,9 +230,10 @@ export async function importQuestions(teacherId: string, filename: string, items
       if (mode === 'perbarui' && !inFileDup) {
         const u = await c.query(
           `UPDATE questions SET subject=$3, grade=$4, phase=$5, topic=$6, learning_outcome=$7, right_items=$8, answer_key=$9, explanation=$10,
-             difficulty=$11, points=$12, world=$13, image=COALESCE($14, image), updated_at=now()
+             difficulty=$11, points=$12, world=$13, image=COALESCE($14, image), stimulus=$15,
+             option_images=CASE WHEN $16::jsonb = '[]'::jsonb THEN option_images ELSE $16::jsonb END, updated_at=now()
            WHERE teacher_id=$1 AND fingerprint=$2 AND source='guru'`,
-          [teacherId, fp, q.subject, q.grade, q.phase, q.topic, q.learningOutcome, JSON.stringify(q.right), JSON.stringify(q.key), q.explanation, q.difficulty, q.points, q.world, q.image ?? null],
+          [teacherId, fp, q.subject, q.grade, q.phase, q.topic, q.learningOutcome, JSON.stringify(q.right), JSON.stringify(q.key), q.explanation, q.difficulty, q.points, q.world, q.image ?? null, q.stimulus ?? '', JSON.stringify(q.optionImages ?? [])],
         );
         updated += u.rowCount ?? 0;
         continue;
