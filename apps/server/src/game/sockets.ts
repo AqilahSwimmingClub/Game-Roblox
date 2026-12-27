@@ -49,6 +49,9 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
     let stateCount = 0;
     let stateWindow = Date.now();
 
+    // Hanya menjawab jam server: tanpa basis data, tanpa data sesi
+    socket.on(EV.clock, (ack: unknown) => ackOf(ack)(Date.now()));
+
     socket.on(EV.join, async (raw: unknown, ack: unknown) => {
       const done = ackOf(ack);
       try {

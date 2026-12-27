@@ -22,6 +22,8 @@ Bila pemain kurang dari 3, adegan juara yang tidak ada dilewati.
 - Peringkat dihitung **server** dari skor resmi (poin → jawaban benar → waktu benar terakhir → absen).
 - Server mengirim `podium:show` berisi `id`, `startAt` (jam server), dan top 3. Setiap HP menghitung adegan dari
   `jam server − startAt`, sehingga semua perangkat menampilkan adegan yang sama pada detik yang sama.
+  Jam server diukur pulang-pergi (`clock:sync`) dan contoh dengan waktu tempuh terpendek yang dipakai
+  (`packages/shared/src/clock.ts`), jadi HP yang sibuk memuat dunia tidak tertinggal.
 - **Sambung ulang / muat ulang halaman tidak memutar ulang acara**: id yang sama → acara dilanjutkan dari detik yang
   sedang berjalan; adegan yang sudah lewat dipasang tanpa suara/efek. Siswa yang baru bergabung juga melanjutkan.
 - **Lewati ⏭** (melompat ke puncak) dan **Tutup ✕** hanya memengaruhi perangkat itu; juara tidak berubah.

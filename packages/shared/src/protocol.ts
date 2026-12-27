@@ -211,6 +211,7 @@ export const EV = {
   setReady: 'ready:set',
   enterWorld: 'world:enter', // {world} → ack
   leaveWorld: 'world:leave',
+  clock: 'clock:sync', // → ack jam server (ms)
   state: 'player:state',
   interact: 'point:interact', // {pointId} → ack
   answer: 'answer:submit', // {token, answer} → ack

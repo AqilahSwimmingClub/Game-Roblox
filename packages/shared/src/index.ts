@@ -5,6 +5,7 @@ export * from './avatar.js';
 export * from './questions.js';
 export * from './scoring.js';
 export * from './protocol.js';
+export * from './clock.js';
 export * from './kota/builder.js';
 export * from './kota/layout.js';
 export * from './kota/living.js';

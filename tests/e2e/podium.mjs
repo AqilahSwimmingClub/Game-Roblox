@@ -281,11 +281,11 @@ try {
   });
 
   await step('Linimasa tersinkron jam server di semua perangkat', async () => {
-    const samples = await Promise.all([B, C].map((s) => s.page.evaluate(() => ({ e: window.__edu.podiumShow?.elapsed, now: Date.now() }))));
+    const samples = await Promise.all([B, C].map((s) => s.page.evaluate(() => ({ e: window.__edu.podiumShow?.elapsed, now: window.__edu.podiumShow?.at }))));
     const ref = samples[0].now;
     const norm = samples.map((x) => x.e - (x.now - ref) / 1000);
     const spread = Math.round(Math.abs(norm[0] - norm[1]) * 1000);
-    if (spread > 400) throw new Error(`selisih ${spread} ms`);
+    if (!(spread <= 400)) throw new Error(`selisih ${spread} ms`);
     return `selisih linimasa HP lanskap vs tablet ${spread} ms (resolusi 100 ms)`;
   });
 

@@ -438,6 +438,7 @@ export class PodiumShow {
       id: this.id,
       phase: this.phase,
       elapsed: Math.round(e * 10) / 10,
+      at: Date.now(), // kapan `elapsed` dibaca (snapshot diperbarui tiap frame, bukan tiap saat)
       revealed: [...this.revealAt.entries()].filter(([, at]) => e >= at).map(([r]) => r).sort(),
       order: this.events.map((x) => x.phase),
       juara: this.msg.top3.map((x) => ({ rank: x.rank, nama: x.nama, poin: x.poin, karakter: x.avatar.karakter })),
