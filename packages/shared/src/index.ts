@@ -14,3 +14,4 @@ export * from './worlds/index.js';
 export * from './lobby.js';
 export * from './characters.js';
 export * from './aiPrompt.js';
+export * from './podium.js';

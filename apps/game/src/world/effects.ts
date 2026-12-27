@@ -17,7 +17,7 @@ export class Effects {
 
   constructor(private scene: THREE.Scene) {}
 
-  private spawn(n: number, origin: THREE.Vector3, speed: number, up: number, life: number, gravity: number, size: number, spread = 1) {
+  private spawn(n: number, origin: THREE.Vector3, speed: number, up: number, life: number, gravity: number, size: number, spread = 1, colors = COLORS) {
     const count = Math.max(8, Math.floor(n * this.scale));
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -32,7 +32,7 @@ export class Effects {
       vel[i * 3] = Math.cos(a) * Math.cos(e) * speed * Math.random();
       vel[i * 3 + 1] = up + Math.sin(e) * speed * Math.random();
       vel[i * 3 + 2] = Math.sin(a) * Math.cos(e) * speed * Math.random();
-      c.setHex(COLORS[i % COLORS.length]!);
+      c.setHex(colors[i % colors.length]!);
       col[i * 3] = c.r;
       col[i * 3 + 1] = c.g;
       col[i * 3 + 2] = c.b;
@@ -49,6 +49,11 @@ export class Effects {
 
   confetti(at: THREE.Vector3, n = 220) {
     this.spawn(n, at, 6, 4, 4.5, 5, 0.35, 10);
+  }
+
+  /** Hujan pita emas untuk juara 1. */
+  gold(at: THREE.Vector3, n = 200) {
+    this.spawn(n, at, 4, 1, 6, 2.6, 0.32, 18, [0xffd34d, 0xffe9a3, 0xf5b301, 0xffffff]);
   }
 
   firework(at: THREE.Vector3) {

@@ -3,7 +3,16 @@
 Guru menekan **🏆 Tampilkan Podium 3D** di Dashboard (setelah permainan diakhiri). Semua siswa melihat
 acara penghargaan yang sama.
 
-## Urutan acara (±48 detik)
+## Stadion & penonton
+
+- Juara 1–3 berlari masuk dari tepi panggung, melambai, lalu melompat ke podiumnya. Juara 1 mengangkat piala.
+- **Semua siswa lain** (peringkat 4 ke bawah yang ikut bermain, juga yang sedang terputus) berdiri di tribun berbentuk U
+  dengan karakter dan namanya sendiri: bersorak, melambai, dan membuat ombak tribun. Tribun memuat 84 siswa.
+- Kamera bergantian: podium → wajah penonton → siswa pemilik HP itu → seluruh stadion.
+- Selama acara, avatar yang dikendalikan disembunyikan (siswa tampil di tribun). Setelah selesai semua bisa berjalan lagi.
+- Daftar penonton (`penonton` di `podium:show`) dari server; tempat berdiri dari `buildPodium().seats`, sama di semua HP.
+
+## Urutan acara (±56 detik)
 
 | Detik | Adegan | Yang terjadi |
 |---|---|---|
@@ -13,7 +22,7 @@ acara penghargaan yang sama.
 | 18,5 | Crescendo | "Dan juara pertama adalah…", drum roll memuncak, timpani makin rapat, lampu berkedip cepat |
 | 22,3 | Juara 1 | Crash + fanfare, avatar naik ke podium tertinggi, kembang api, confetti, lampu kemenangan, lingkaran cahaya emas, sorak & tepuk tangan |
 | 29,8 | Puncak | Kamera lebar ketiga juara, **SELAMAT PARA JUARA!**, lagu kemenangan lengkap, kembang api berkala, juara bergembira (hore, joget, melambai) |
-| 47,8 | Selesai | Kontrol kembali; siswa boleh menjelajahi arena (juara tetap di podium, musik versi lembut) |
+| 55,8 | Selesai | Kontrol kembali; siswa boleh menjelajahi arena (juara tetap di podium, musik versi lembut) |
 
 Bila pemain kurang dari 3, adegan juara yang tidak ada dilewati.
 
@@ -35,8 +44,15 @@ Musik podium **disintesis langsung (Web Audio), komposisi orisinal EDUVERSE**: d
 fanfare, lagu kemenangan 8 birama, perkusi; sorak & tepuk tangan juga sintetis. Tidak memakai/menirukan melodi
 atau rekaman lagu mana pun. Tema podium berbeda dari musik Kota, Hutan, Laut, dan Luar Angkasa.
 
-Lagu berlisensi (mis. "We Are the Champions") **tidak disertakan**. Rekaman resmi hanya dapat dipakai bila pemilik
-menyediakan file resmi beserta izin penggunaan untuk game ini.
+Lagu berlisensi (mis. "We Are the Champions") **tidak disertakan** dalam game maupun repo.
+
+### Lagu Juara (lagu milik guru)
+
+Halaman sesi yang sudah diakhiri atau Papan Peringkat → **🎵 Lagu Juara** → pilih berkas audio di perangkat guru → isi
+detik mulai (misalnya langsung ke reff) → **Simpan**. Saat podium ditampilkan, lagu diputar **dari perangkat guru**
+(sambungkan ke speaker kelas) tepat ketika juara 1 diumumkan. Musik di HP siswa berhenti; sorak penonton tetap ada.
+Berkas hanya disimpan di browser guru (IndexedDB), tidak diunggah ke server dan tidak dikirim ke siswa. Guru
+bertanggung jawab memakai lagu yang boleh diputarnya. Tanpa Lagu Juara, musik bawaan (kini dengan paduan suara) dipakai.
 
 - Tombol **Musik** di Menu mematikan musik & suara penonton; tombol **Suara** mematikan semua bunyi.
 - Pergantian musik memakai crossfade; satu acara hanya memicu satu set sorak/tepuk per adegan (diuji).
@@ -53,6 +69,9 @@ menyediakan file resmi beserta izin penggunaan untuk game ini.
 mengumpulkan poin lewat protokol siswa. Memeriksa juara = peringkat resmi server di semua perangkat, karakter asli,
 urutan adegan, sinkron jam server, kartu nama & poin, overlay muat layar, suara tidak dobel, sambung ulang & muat ulang
 tanpa mengulang, Lewati/Tutup per perangkat, tangkapan layar tiap adegan.
+
+`tests/e2e/podium-tribun.mjs` (juga di CI): 33 siswa; 30 penonton di tribun sama di semua perangkat, juara naik
+berurutan, Lagu Juara mulai tepat saat juara 1 dan tidak diunggah, kamera tribun, kembali ke arena.
 
 ## Backend Railway
 

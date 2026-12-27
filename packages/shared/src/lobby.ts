@@ -108,6 +108,8 @@ export interface PodiumLayout {
   discs: Disc[];
   signs: Sign[];
   slots: { rank: number; x: number; y: number; z: number }[];
+  /** Tempat berdiri penonton di tribun, terisi dari yang paling dekat panggung. */
+  seats: { x: number; y: number; z: number }[];
   camera: { x: number; y: number; z: number; tx: number; ty: number; tz: number };
   audience: { x: number; z: number };
 }
@@ -129,12 +131,32 @@ export function buildPodium(): PodiumLayout {
     b.sign(d.x, 0.8 + d.h / 2, -4.15, 1.6, 1.4, String(d.rank), 'S', d.c, 0x1e2a4a);
     return { rank: d.rank, x: d.x, y: 0.8 + d.h, z: -6 };
   });
+  // Tribun stadion berbentuk U: kiri, kanan, dan depan. Lorong tengah (|x| < 4,5) kosong untuk kamera & jalan siswa.
+  const seats: PodiumLayout['seats'] = [];
+  for (let r = 0; r < 3; r++) {
+    const top = 0.7 + r * 0.95;
+    const c = [0x1e5fb4, 0x2f7fd8, 0x3ba7ff][r]!;
+    for (const s of [-1, 1]) {
+      b.base(s * (14 + r * 1.6), 0, 3.4, 1.6, top, 13.6, c);
+      b.base(s * 9.2, 0, 11 + r * 1.6, 8, top, 1.6, c);
+    }
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) seats.push({ x: s * (14 + r * 1.6), y: top, z: -2.6 + i * 1.5 });
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) seats.push({ x: s * (6 + i * 1.55), y: top, z: 11 + r * 1.6 });
+  }
+  const jauh = (p: { x: number; y: number; z: number }) => Math.hypot(p.x, p.z + 6) + p.y * 8;
+  seats.sort((p, q) => jauh(p) - jauh(q) || p.x - q.x);
+  // Menara lampu stadion di keempat sudut
+  for (const x of [-20, 20]) for (const z of [-12, 17]) {
+    b.base(x, 0, z, 0.7, 11, 0.7, 0x53657b);
+    b.box(x, 11.6, z, 3.4, 1.8, 0.5, 0xfff6d0, 'decor');
+  }
   for (let i = 0; i < 8; i++) b.disc(-14 + i * 4, 0.05, 6, 1.2, 0.1, 'y', [0x3ba7ff, 0xffc93c, 0x2fbf71, 0xff8a3d][i % 4] as number, 'decor');
   return {
     boxes: b.boxes,
     discs: b.discs,
     signs: b.signs,
     slots,
+    seats,
     camera: { x: 0, y: 4.2, z: 9, tx: 0, ty: 2.8, tz: -6 },
     audience: { x: 0, z: 6 },
   };

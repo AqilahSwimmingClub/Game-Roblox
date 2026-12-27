@@ -3,6 +3,7 @@
  * urut nilai tertinggi; nilai sama → waktu tercepat. Setelah permainan diakhiri tampil podium Juara 1, 2, 3.
  * Urutannya dihitung server (rankEntries), sama persis dengan podium 3D di HP siswa dan berkas ekspor.
  */
+import { pilihLagu, tampilkanPodium } from '../lagu.js';
 import { io, type Socket } from 'socket.io-client';
 import { CHARACTERS, EV, formatWaktu, type SessionPublicState } from '@eduverse/shared';
 import { h, api, btn, toast, onLeave, getToken } from '../lib.js';
@@ -22,7 +23,7 @@ export async function papanView(id: string): Promise<HTMLElement> {
   const podium = h('section', { class: 'papan-podium', 'aria-label': 'Podium juara' });
   const list = h('ol', { class: 'papan-daftar' });
   const podiumBtn = btn('🏆 Tampilkan podium di HP siswa', 'kuning', async () => {
-    apply((await api<{ live: LiveData }>(`/sessions/${id}/podium`, { method: 'POST', json: {} })).live);
+    apply(await tampilkanPodium<LiveData>(id, Math.min(3, live.students.filter((s) => s.claimed).length)));
     toast('Podium 3D sedang ditampilkan di layar siswa');
   });
   const endBtn = btn('■ Akhiri & lihat juara', 'merah', async () => {
@@ -118,7 +119,7 @@ export async function papanView(id: string): Promise<HTMLElement> {
       timerEl,
       statusEl,
       conn,
-      h('div', { class: 'aksi' }, podiumBtn, endBtn, btn('Layar penuh', 'kecil', () => (document.fullscreenElement ? document.exitFullscreen() : main.requestFullscreen())), h('a', { class: 'btn kecil', href: `#/sesi/${id}` }, 'Kembali ke sesi')),
+      h('div', { class: 'aksi' }, podiumBtn, endBtn, btn('🎵 Lagu Juara', 'kecil', pilihLagu), btn('Layar penuh', 'kecil', () => (document.fullscreenElement ? document.exitFullscreen() : main.requestFullscreen())), h('a', { class: 'btn kecil', href: `#/sesi/${id}` }, 'Kembali ke sesi')),
     ),
     ringkas,
     podium,

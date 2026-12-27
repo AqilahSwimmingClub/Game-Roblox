@@ -3,6 +3,7 @@
  * sebaran pemain per area (peta panas Kota), papan skor real-time, umpan jawaban, ekspor & hasil.
  * Data real-time datang dari namespace Socket.IO /teacher (cookie guru), bukan simulasi.
  */
+import { pilihLagu, tampilkanPodium } from '../lagu.js';
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
 import { formatWaktu, plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
@@ -137,7 +138,8 @@ export async function liveView(id: string): Promise<HTMLElement> {
       st === 'jeda' ? btn('▶ Lanjutkan', 'hijau besar', act('resume')) : null,
       st === 'berjalan' || st === 'jeda' ? btn('+5 menit', 'putih besar', act('extend', { minutes: 5 })) : null,
       st !== 'selesai' && st !== 'menunggu' ? btn('■ Akhiri Permainan', 'merah besar', confirmAct('Akhiri permainan sekarang? Skor akhir akan dikunci.', act('end'))) : null,
-      st === 'selesai' ? btn(live.podiumShown ? '🏆 Tampilkan Podium Lagi' : '🏆 Tampilkan Podium 3D', 'ungu besar', act('podium')) : null,
+      st === 'selesai' ? btn(live.podiumShown ? '🏆 Tampilkan Podium Lagi' : '🏆 Tampilkan Podium 3D', 'ungu besar', async () => apply(await tampilkanPodium<LiveData>(id, Math.min(3, live.students.filter((s) => s.claimed).length)))) : null,
+      st === 'selesai' ? btn('🎵 Lagu Juara', 'putih besar', pilihLagu) : null,
       h('a', { class: 'btn kuning besar', href: `#/sesi/${id}/papan` }, '🏅 Papan Peringkat'),
       btn('Ekspor Excel', 'putih besar', () => download(`/sessions/${id}/export.xlsx`, `hasil-${d.code}.xlsx`)),
       btn('Ekspor CSV (Google Sheets)', 'putih besar', () => download(`/sessions/${id}/export.csv`, `hasil-${d.code}.csv`)),

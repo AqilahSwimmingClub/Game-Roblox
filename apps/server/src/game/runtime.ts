@@ -231,6 +231,7 @@ export class SessionRuntime {
   podiumShown: boolean;
   /** Waktu (ms server) guru menekan Tampilkan Podium — menjadi id & jam mulai acara yang sama di semua perangkat. */
   podiumAt: number | null = null;
+  private laguGuru = false;
   students = new Map<number, Student>();
   players = new Map<string, Player>(); // socket.id → Player
   worlds = new Map<WorldId, WorldPoints>();
@@ -608,7 +609,7 @@ export class SessionRuntime {
     p.instance = inst;
     let spawn: { x: number; y: number; z: number };
     if (scene === 'lobi') spawn = { ...buildLobby().spawnPoint, x: (rnd(80) - 40) / 10 };
-    else if (scene === 'podium') spawn = { x: (rnd(200) - 100) / 10, y: 0.2, z: 14 };
+    else if (scene === 'podium') spawn = { x: (rnd(70) - 35) / 10, y: 0.2, z: 5 + rnd(90) / 10 }; // lorong tengah di antara tribun
     else {
       const sp = worldLayout(scene).spawnPoint;
       spawn = prev ?? { ...sp, x: sp.x + (rnd(120) - 60) / 10 };
@@ -1698,11 +1699,20 @@ export class SessionRuntime {
    */
   podiumPayload(): PodiumShowMsg | null {
     if (!this.podiumShown || this.status !== 'selesai' || !this.podiumAt) return null;
-    return { id: this.podiumAt, startAt: this.podiumAt + PODIUM_LEAD_MS, top3: this.top3(), total: this.ranking().length };
+    const ranked = this.ranking();
+    return {
+      id: this.podiumAt,
+      startAt: this.podiumAt + PODIUM_LEAD_MS,
+      top3: this.top3(ranked),
+      total: ranked.length,
+      penonton: ranked.slice(3).map((r) => ({ absen: r.absen, nama: r.nama, avatar: r.s.avatar })),
+      laguGuru: this.laguGuru,
+    };
   }
 
-  async showPodium(): Promise<string | null> {
+  async showPodium(laguGuru = false): Promise<string | null> {
     if (this.status !== 'selesai') return 'Akhiri permainan terlebih dahulu.';
+    this.laguGuru = laguGuru;
     this.podiumShown = true;
     this.podiumAt = Date.now();
     await query('UPDATE sessions SET podium_at = to_timestamp($2 / 1000.0) WHERE id = $1', [this.id, this.podiumAt]);

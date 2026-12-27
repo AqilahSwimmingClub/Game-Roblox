@@ -101,7 +101,7 @@ const PODIUM_AKOR: [number[], number[]][] = [
 ];
 /** Fase acara podium (varian tema): pembukaan, juara 3, juara 2, crescendo, juara 1, puncak, sesudah acara. */
 const pod = { variant: '#', base: 0 };
-function podiumLagu(ls: number, v: Voice, m: MusicEngine, k: { drums: boolean; vol: number; crashEvery?: number }) {
+function podiumLagu(ls: number, v: Voice, m: MusicEngine, k: { drums: boolean; vol: number; crashEvery?: number; choir?: boolean }) {
   const bar = Math.floor(ls / 16) % 8;
   const s = ls % 16;
   const [c1, c2] = PODIUM_AKOR[bar]!;
@@ -117,6 +117,7 @@ function podiumLagu(ls: number, v: Voice, m: MusicEngine, k: { drums: boolean; v
     m.brass(mtof(n), v.t, v.len * len * 2 * 0.95, 0.085 * k.vol);
     m.brass(mtof(n - 12), v.t, v.len * len * 2 * 0.95, 0.04 * k.vol);
     m.bell(mtof(n + 12), v.t, v.len * 3, 0.012 * k.vol);
+    if (k.choir) m.choir(mtof(n), v.t, v.len * len * 2 * 0.98, 0.075 * k.vol);
   }
   if (k.drums) {
     if (s === 0 || s === 8 || s === 10) m.kick(v.t, 0.5 * k.vol);
@@ -304,12 +305,14 @@ const THEMES: Record<ThemeId, Theme> = {
             if (s % 4 === 0) m.kick(v.t, 0.45);
             if (s % 2 === 0) m.timpani(mtof(36), v.t, 0.08);
             if (ls === 16) m.crash(v.t, 0.12);
-          } else podiumLagu(ls - 32, v, m, { drums: true, vol: 1 });
+          } else podiumLagu(ls - 32, v, m, { drums: true, vol: 1, choir: true });
           break;
         }
         case 'puncak':
-          podiumLagu(ls, v, m, { drums: true, vol: 1.1, crashEvery: 2 });
+          podiumLagu(ls, v, m, { drums: true, vol: 1.1, crashEvery: 2, choir: true });
           break;
+        case 'senyap':
+          break; // guru memutar lagunya sendiri; sorak penonton tetap ada
         default:
           // sesudah acara / adegan podium tanpa acara: versi lembut tanpa drum
           podiumLagu(ls, v, m, { drums: false, vol: 0.6 });
@@ -515,6 +518,10 @@ export class MusicEngine {
     const o = this.osc('sawtooth', f, t, dur, v, 0.03, 1900, 0.1);
     o.detune.setValueAtTime(-12, t);
     o.detune.linearRampToValueAtTime(0, t + 0.06);
+  }
+  /** Paduan suara stadion "aaa": gergaji ganda lewat formant vokal, masuk pelan. */
+  choir(f: number, t: number, dur: number, v: number) {
+    for (const [cents, formant] of [[-9, 750], [8, 1150]] as const) this.osc('sawtooth', f, t, dur, v, 0.09, formant, 0.2).detune.value = cents;
   }
   bass(f: number, t: number, dur: number, v: number) {
     this.osc('sine', f, t, dur, v, 0.01, undefined, 0.1);

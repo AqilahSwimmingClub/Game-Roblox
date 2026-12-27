@@ -496,7 +496,7 @@ let podiumLoading: number | null = null;
 let podiumThanks: HTMLElement | null = null;
 function podiumMsgOf(m: Partial<PodiumShowMsg> & { top3: PodiumEntry[] }): PodiumMsg {
   const id = typeof m.id === 'number' ? m.id : [...JSON.stringify(m.top3.map((e) => [e.rank, e.absen, e.poin]))].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
-  return { id, startAt: typeof m.startAt === 'number' ? m.startAt : net.serverNow() + 1500, top3: m.top3, total: m.total ?? m.top3.length };
+  return { id, startAt: typeof m.startAt === 'number' ? m.startAt : net.serverNow() + 1500, top3: m.top3, total: m.total ?? m.top3.length, penonton: m.penonton ?? [], laguGuru: !!m.laguGuru };
 }
 async function runPodium(raw: Partial<PodiumShowMsg> & { top3: PodiumEntry[] }) {
   const msg = podiumMsgOf(raw);
@@ -520,6 +520,7 @@ async function runPodium(raw: Partial<PodiumShowMsg> & { top3: PodiumEntry[] }) 
       effects,
       music,
       serverNow: () => net.serverNow(),
+      myAbsen: me?.absen ?? null,
       onEnd: () => {
         if (player) player.frozen = false;
         cam.snap();
@@ -697,6 +698,10 @@ engine.onFrame((dt, t) => {
     player.teleport(stage.spawn.x, stage.spawn.y + 0.5, stage.spawn.z);
     notify('Hup! Kamu kembali ke tempat aman.', 'info');
   }
+  // Selama acara, siswa tampil di tribun/podium; avatar yang dikendalikan disembunyikan agar tidak dobel
+  const acara = !!podiumShow?.cinematic;
+  player.avatar.root.visible = !acara;
+  remote.root.visible = !acara;
   if (podiumShow?.cinematic) podiumShow.applyCamera(engine.camera, dt, t);
   else {
     const ct = mobility?.camTarget() ?? b;

@@ -374,7 +374,7 @@ export function apiRouter(registry: RuntimeRegistry) {
                 : action === 'end'
                   ? await rt.end()
                   : action === 'podium'
-                    ? await rt.showPodium()
+                    ? await rt.showPodium((req.body as { laguGuru?: unknown })?.laguGuru === true)
                     : await rt.extend(Number((req.body as { minutes?: number })?.minutes ?? 5));
         if (err) return res.status(409).json({ error: err });
         res.json({ ok: true, live: rt.liveData() });

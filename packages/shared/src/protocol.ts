@@ -210,6 +210,16 @@ export interface PodiumShowMsg {
   startAt: number;
   top3: PodiumEntry[];
   total: number;
+  /** Siswa lain (peringkat 4 ke bawah) yang menonton dari tribun. */
+  penonton?: PodiumSpectator[];
+  /** Guru memutar lagunya sendiri di kelas: melodi di HP siswa berhenti sejak juara 1 diumumkan. */
+  laguGuru?: boolean;
+}
+
+export interface PodiumSpectator {
+  absen: number;
+  nama: string;
+  avatar: AvatarConfig;
 }
 
 export interface PodiumEntry {

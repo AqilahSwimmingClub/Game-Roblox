@@ -135,6 +135,10 @@ jobs:
           SHOTS: e2e-shots
       - name: Kode pribadi siswa (satu kode untuk semua sesi, ganti perangkat, keamanan)
         run: node tests/integration/kode-siswa.mjs
+      - name: Podium stadion (33 siswa, penonton di tribun, Lagu Juara guru)
+        run: node tests/e2e/podium-tribun.mjs
+        env:
+          SHOTS: e2e-shots
       - name: Kode pribadi siswa lewat UI (daftar kelas → kartu → siswa masuk)
         run: node tests/e2e/kode-siswa.mjs
         env:

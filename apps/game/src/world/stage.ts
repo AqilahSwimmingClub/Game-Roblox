@@ -201,7 +201,7 @@ export class Stage {
    * Avatar juara di podium (karakter asli pilihan siswa): 1 tengah (tertinggi), 2 kiri, 3 kanan.
    * Dibuat tersembunyi; PodiumShow memunculkan & menaikkan satu per satu sesuai linimasa acara.
    */
-  podiumAvatars: { rank: number; av: AvatarMesh; anim: number; slot: { x: number; y: number; z: number }; label: THREE.Object3D }[] = [];
+  podiumAvatars: { rank: number; av: AvatarMesh; anim: number; slot: { x: number; y: number; z: number }; label: THREE.Object3D; trophy: THREE.Object3D }[] = [];
   /** Karakter juara di panggung (untuk uji otomatis). */
   podiumShown: { rank: number; nama: string; karakter: number }[] = [];
   showWinners(top3: PodiumEntry[], hidden = false) {
@@ -219,17 +219,24 @@ export class Stage {
       av.emote = 1;
       const trophy = new THREE.Group();
       const gold = new THREE.MeshBasicMaterial({ color: e.rank === 1 ? 0xffc93c : e.rank === 2 ? 0xc9d3e0 : 0xd98c4a });
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.16, 0.4, 12), gold);
-      cup.position.y = 0.3;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.3), gold);
-      trophy.add(cup, base);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.12, 0.45, 16), gold);
+      cup.position.y = 0.42;
+      const kaki = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.18, 10), gold);
+      kaki.position.y = 0.13;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.32), gold);
+      const gagang = [-1, 1].map((s) => {
+        const g = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.035, 8, 16), gold);
+        g.position.set(s * 0.29, 0.44, 0);
+        return g;
+      });
+      trophy.add(cup, kaki, base, ...gagang);
       trophy.position.set(0.55, 1.2, 0.3);
       av.root.add(trophy);
       const label = makeLabelSprite(`Juara ${e.rank} · ${e.nama} · ${e.poin} poin`, { bg: '#FFFFFF', border: e.rank === 1 ? '#FFC93C' : e.rank === 2 ? '#C9D3E0' : '#D98C4A', scale: 0.012 });
       label.position.y = 3;
       av.root.add(label);
       this.engine.scene.add(av.root);
-      this.podiumAvatars.push({ rank: e.rank, av, anim: 0, slot: { ...slot }, label });
+      this.podiumAvatars.push({ rank: e.rank, av, anim: 0, slot: { ...slot }, label, trophy });
     }
   }
 
