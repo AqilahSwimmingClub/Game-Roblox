@@ -1,5 +1,5 @@
 /** Buat sesi: kelas, mapel/paket soal, dunia aktif, durasi, poin, aturan, daftar siswa (opsional). */
-import { plainText, DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_SOURCE_LABEL, type SessionSettings, type QuestionRecord } from '@eduverse/shared';
+import { plainText, DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_SOURCE_LABEL, type SessionSettings, type QuestionRecord } from '@eduverse/shared';
 import { h, api, btn, modal, toast } from '../lib.js';
 import { listPaket, paketIds, paketName, typeSummary, type PaketKey } from './questions.js';
 
@@ -13,7 +13,7 @@ export function sessionFormView(): HTMLElement {
   const base = num(s.basePoints, 10, 1000, 10);
   const count = num(s.questionCount, 1, 500);
   const grade = h('select', { class: 'in' }, h('option', { value: '' }, 'Semua kelas'), ...[1, 2, 3, 4, 5, 6].map((g) => h('option', { value: String(g) }, `Kelas ${g}`))) as HTMLSelectElement;
-  const mode = h('select', { class: 'in' }, h('option', { value: 'tanpa-batas' }, 'Tanpa batas (semua soal yang cocok)'), h('option', { value: 'jumlah' }, 'Jumlah soal tertentu per siswa')) as HTMLSelectElement;
+  const mode = h('select', { class: 'in', 'data-field': 'questionMode' }, h('option', { value: 'misi' }, 'Misi: 1 soal = 1 titik misi'), h('option', { value: 'tanpa-batas' }, 'Tanpa batas (semua soal yang cocok)'), h('option', { value: 'jumlah' }, 'Jumlah soal tertentu per siswa')) as HTMLSelectElement;
   const pointMode = h('select', { class: 'in' }, h('option', { value: 'personal' }, 'Personal — setiap siswa punya titiknya sendiri'), h('option', { value: 'rebutan' }, 'Rebutan — titik hilang setelah dijawab benar'), h('option', { value: 'daurulang' }, 'Daur ulang — titik bisa dibuka lagi setelah jeda')) as HTMLSelectElement;
   const density = h('select', { class: 'in' }, h('option', { value: '0.3' }, 'Rendah (30%)'), h('option', { value: '0.5', selected: true }, 'Sedang (50%)'), h('option', { value: '0.8' }, 'Tinggi (80%)')) as HTMLSelectElement;
   const check = (label: string, on: boolean) => {
@@ -100,9 +100,15 @@ export function sessionFormView(): HTMLElement {
         const n = pickMode.value === 'acak' ? Math.min(Number(randomN.value) || 0, r.total) : r.total;
         poolInfo.style.color = r.total ? '#15803D' : '#C2410C';
         poolInfo.textContent = r.total
-          ? `✓ ${pickMode.value === 'acak' ? `${n} soal acak dari ${r.total} soal yang cocok` : `${r.total} soal akan dipakai`} (${QUESTION_SOURCE_LABEL[sourceSel.value as 'guru']})`
+          ? mode.value === 'misi'
+            ? n > MISI_MAX
+              ? `${n} soal terlalu banyak untuk mode Misi (paling banyak ${MISI_MAX}). Pilih satu paket soal atau "Acak sejumlah soal".`
+              : `✓ ${n} soal = ${n} titik misi untuk setiap siswa (${QUESTION_SOURCE_LABEL[sourceSel.value as 'guru']})`
+            : `✓ ${pickMode.value === 'acak' ? `${n} soal acak dari ${r.total} soal yang cocok` : `${r.total} soal akan dipakai`} (${QUESTION_SOURCE_LABEL[sourceSel.value as 'guru']})`
           : `Bank soal untuk pilihan ini kosong (${QUESTION_SOURCE_LABEL[sourceSel.value as 'guru']}). Tambahkan/impor soal di Bank Soal, atau ubah sumber, mapel, kelas, atau tingkat kesulitan.`;
-        submit.disabled = !r.total;
+        const banyak = mode.value === 'misi' && n > MISI_MAX;
+        if (banyak) poolInfo.style.color = '#C2410C';
+        submit.disabled = !r.total || banyak;
       } catch {
         poolInfo.textContent = 'Jumlah soal belum bisa dihitung.';
       }
@@ -159,7 +165,16 @@ export function sessionFormView(): HTMLElement {
     );
   }
   const roster = h('textarea', { class: 'in', placeholder: '1 Adit\n2 Bima\n3 Citra\n… (satu siswa per baris: nomor absen lalu nama panggilan)' }) as HTMLTextAreaElement;
-  mode.addEventListener('change', () => (count.parentElement!.style.display = mode.value === 'jumlah' ? '' : 'none'));
+  const aturMode = () => {
+    const misi = mode.value === 'misi';
+    count.parentElement!.style.display = mode.value === 'jumlah' ? '' : 'none';
+    // Mode Misi: titik & poin sudah ditentukan soalnya sendiri
+    for (const el of [density, base, pointMode]) el.parentElement!.style.display = misi ? 'none' : '';
+    allowRepeat.el.style.display = misi ? 'none' : '';
+    misiInfo.style.display = misi ? '' : 'none';
+    updateCount();
+  };
+  mode.addEventListener('change', aturMode);
 
   const submit = btn('Buat Sesi & Kode Kelas', 'utama besar', async () => {
     err.textContent = '';
@@ -203,6 +218,7 @@ export function sessionFormView(): HTMLElement {
     }
   });
 
+  const misiInfo = h('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Nilai setiap misi mengikuti kolom poin pada soalnya. Jawaban benar di kesempatan kedua mendapat setengahnya, dan tidak ada bonus lain.');
   const countWrap = h('label', { class: 'f', style: 'display:none' }, 'Jumlah soal per siswa', count);
   const sec = (t: string, ...c: (HTMLElement | null)[]) => h('div', { class: 'card col' }, h('h2', null, t), ...c);
   for (const el of [sourceSel, pickMode, randomN, grade, ...diffChecks.map((x) => x.i), ...subjectChecks.map((c) => c.i)]) el.addEventListener('change', updateCount);
@@ -219,7 +235,8 @@ export function sessionFormView(): HTMLElement {
   } catch {
     /* abaikan */
   }
-  updateCount();
+  // ditunda satu putaran: label pembungkus isian baru ada setelah halaman disusun
+  queueMicrotask(aturMode);
   return h(
     'main',
     null,
@@ -234,13 +251,16 @@ export function sessionFormView(): HTMLElement {
         h('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Hanya Soal Guru = memakai soal buatan/impor Anda saja (disarankan untuk pembelajaran resmi). Soal bawaan EDUVERSE tidak dicampur tanpa izin Anda.'),
         h('div', { style: 'font-weight:600' }, 'Tingkat kesulitan (kosongkan = semua)'),
         h('div', { class: 'row', style: 'gap:12px' }, ...diffChecks.map((x) => x.el)),
+        h('label', { class: 'f' }, 'Cara bermain', mode),
+        countWrap,
+        misiInfo,
         h('label', { class: 'f' }, 'Soal yang dimainkan', pickMode),
         randomWrap,
         paketWrap,
         pickWrap,
         poolInfo,
       ),
-      sec('Saringan soal', h('div', { style: 'font-weight:600' }, 'Mata pelajaran (kosongkan = semua)'), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px' }, ...subjectChecks.map((c) => c.el)), h('label', { class: 'f' }, 'Tingkat kelas soal', grade), h('label', { class: 'f' }, 'Mode soal', mode), countWrap),
+      sec('Saringan soal', h('div', { style: 'font-weight:600' }, 'Mata pelajaran (kosongkan = semua)'), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px' }, ...subjectChecks.map((c) => c.el)), h('label', { class: 'f' }, 'Tingkat kelas soal', grade)),
       sec('Dunia & durasi', ...worldChecks.map((w) => w.el), h('label', { class: 'f' }, 'Durasi (menit)', duration), h('label', { class: 'f' }, 'Kepadatan titik soal', density)),
       sec('Poin & aturan', h('label', { class: 'f' }, 'Poin dasar per soal', base), h('label', { class: 'f' }, 'Mode titik soal', pointMode), allowRepeat.el, secondChance.el, approval.el, showLb.el),
       sec('Interaksi siswa', allowGifts.el, allowTrades.el, h('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Bisa diubah kapan saja dari halaman sesi. Uang virtual tidak pernah bisa dipindahkan antarsiswa.')),

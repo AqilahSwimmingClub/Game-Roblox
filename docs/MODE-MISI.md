@@ -1,0 +1,51 @@
+# Mode Misi, unggah soal, dan papan juara
+
+## Panduan singkat untuk guru
+
+1. Buka `/guru/` → **Bank Soal** → **Unggah soal**.
+2. Unduh **Templat sederhana** (Excel, CSV, atau JSON), lalu isi. Satu baris = satu soal.
+
+   | pertanyaan | opsi_a | opsi_b | opsi_c | opsi_d | jawaban_benar | poin |
+   |---|---|---|---|---|---|---|
+   | Hasil dari 12 × 5 adalah … | 50 | 60 | 65 | 70 | B | 10 |
+
+   `jawaban_benar` boleh huruf A–D atau teks jawabannya persis. `poin` 1–1000; kosong = 100.
+3. Pilih mapel dan kelas, pilih berkasnya, tekan **Periksa soal**. Baris yang bermasalah ditandai beserta alasannya. Lalu tekan **Simpan**.
+   Cara lain: salin sel dari Excel/Google Sheets **beserta baris judulnya**, tempel di tab **Tempel teks**.
+4. Pada paket soal itu tekan **Mainkan**. Pastikan tertulis misalnya "15 soal = 15 titik misi", lalu **Buat Sesi & Kode Kelas**.
+5. Siswa membuka tautan/kode, mengisi nomor absen dan nama. Tekan **Mulai Permainan**.
+6. Tekan **Papan Peringkat** di halaman sesi untuk layar tablet/proyektor. **Akhiri & lihat juara** menampilkan podium Juara 1, 2, 3.
+7. **Ekspor CSV (Google Sheets)**: di Google Sheets pilih *File → Impor → Upload*.
+
+## Aturan
+
+- Satu soal = satu titik misi (1–100 soal per sesi; lebih dari itu ditolak). Semua siswa mendapat titik dan soal yang sama.
+  Daftar soal dikunci saat sesi dibuat; soal yang ditambah sesudahnya tidak ikut.
+- Titik tersebar di semua wilayah dunia yang dipilih. Sebagian dipegang warga/pedagang ("Terima Misi").
+- Benar: poin sesuai kolom `poin`, tanpa bonus lain. Salah: satu kesempatan ulang dengan setengah poin (bisa dimatikan).
+  Salah lagi: misi selesai tanpa poin. Menutup jendela soal tidak mengembalikan kesempatan.
+- Peringkat: nilai tertinggi; nilai sama → waktu tercepat. Waktu dihitung sejak siswa masuk dunia sampai misi terakhir
+  selesai; jeda guru dan saat terputus tidak dihitung. Papan, podium 3D, dan ekspor memakai urutan yang sama (`rankEntries`).
+- Server yang dimulai ulang memulihkan titik, misi selesai, kesempatan terpakai, dan waktu.
+
+## Data hasil
+
+Tersimpan otomatis di PostgreSQL/Supabase, tabel `session_roster` (satu baris per siswa per sesi):
+
+| Kolom | Isi |
+|---|---|
+| `absen`, `nickname` | identitas siswa |
+| `score` | total nilai |
+| `answered`, `correct` | misi selesai, jawaban benar |
+| `play_ms` | total waktu bermain (milidetik) |
+| `finish_ms` | waktu saat semua misi selesai; kosong bila belum tuntas |
+
+Rincian setiap jawaban ada di tabel `answers`. API guru: `GET /api/sessions/:id/results` (JSON) dan
+`GET /api/sessions/:id/export.{xlsx,csv,pdf}`. Kolom waktu ditambahkan migrasi `009_misi_waktu.sql` (hanya menambah kolom,
+berjalan sendiri saat server dimulai).
+
+## Uji
+
+- `apps/game/src/engine/reach.test.ts`: setiap titik misi bisa dicapai dengan berjalan kaki (tidak terkubur/terkunci).
+- `node tests/integration/misi.mjs`: 33 siswa bot, 15 soal, sampai ekspor. `RESTART_CMD` opsional menguji pemulihan server.
+- `node tests/e2e/misi.mjs`: unggah CSV → HP siswa menuntaskan misi → papan peringkat → podium, lewat browser.

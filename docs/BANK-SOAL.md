@@ -30,6 +30,8 @@ Formulir menampilkan jumlah soal yang akan dipakai sebelum sesi dibuat.
 
 ## Menambah soal
 
+Cara termudah (tabel sederhana Excel/CSV/JSON, 1 soal = 1 titik misi): lihat [MODE-MISI.md](MODE-MISI.md).
+
 - **Manual**: tipe soal pilihan ganda, benar/salah, isian singkat, menjodohkan, dan lainnya. Isi kunci, pembahasan, kesulitan, poin, dan gambar opsional (PNG/JPEG/WebP; diperkecil otomatis di perangkat guru, maks ±400 KB).
 - **Unggah Soal (Word/Excel/AI)**: format sama dengan aplikasi CBT, jadi satu berkas bisa dipakai di keduanya.
   1. Pilih **mapel** dan **kelas** (materi dan kesulitan opsional). Isian ini dipakai untuk soal yang tidak menyebutkannya sendiri.

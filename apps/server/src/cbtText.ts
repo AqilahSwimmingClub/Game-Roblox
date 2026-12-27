@@ -14,6 +14,8 @@ export interface CbtItem {
   label: string;
   explanation: string;
   weight: number | null;
+  /** Poin apa adanya dari kolom `poin` (mengalahkan bobot). */
+  points?: number;
   /** Soal isian/uraian di bagian tanpa pilihan. */
   essay: boolean;
   notes: string[];

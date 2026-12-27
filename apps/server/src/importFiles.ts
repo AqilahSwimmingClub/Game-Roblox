@@ -4,7 +4,8 @@
  */
 import ExcelJS from 'exceljs';
 import { questionFingerprint, validateQuestion, type AnswerKey, type Difficulty } from '@eduverse/shared';
-import { cellText, parseWordText, parseXlsx, phaseForGrade, type PreviewRow } from './importer.js';
+import { cellText, parseWordText, phaseForGrade, readTemplateRows, type PreviewRow, type TableRow } from './importer.js';
+import { parseCsv, parseJsonTable, TableError } from './tableText.js';
 import { applyKeys, readKeys, readQuestions, resolveKey, tidy, type CbtItem } from './cbtText.js';
 import { readDocx, type DocxText } from './cbtDocx.js';
 
@@ -62,7 +63,7 @@ function toRow(it: CbtItem, row: number, d: ImportDefaults): PreviewRow {
     key,
     explanation: it.explanation.slice(0, 1000),
     difficulty: d.difficulty,
-    points: Math.min(1000, weight * 100),
+    points: it.points ?? Math.min(1000, weight * 100),
     world: 'semua',
     image: null,
   };
@@ -83,25 +84,40 @@ function toRow(it: CbtItem, row: number, d: ImportDefaults): PreviewRow {
 
 const heading = (v: unknown) => cellText(v).toLowerCase().replace(/[^a-z]/g, '');
 
-/** Lembar Excel gaya CBT: No, Bacaan/Stimulus, Pertanyaan, A…F, Kunci, Label, Pembahasan, Bobot. null bila bukan. */
-export function readCbtSheet(ws: ExcelJS.Worksheet): { row: number; item: CbtItem }[] | null {
-  let head: string[] | null = null;
+/** `opsi_b` atau isi pilihannya ("Merah") → huruf; selain itu dikembalikan apa adanya. */
+function keyLetter(key: string, options: string[]): string {
+  const k = key.trim();
+  const named = /^(?:opsi|pilihan)[\s_]*([a-h])$/i.exec(k);
+  if (named) return named[1]!.toUpperCase();
+  if (/^[a-h][.)]?$/i.test(k)) return k;
+  const same = (x: string) => x.trim().replace(/\s+/g, ' ').toLowerCase();
+  const i = options.findIndex((o) => same(o) === same(k));
+  return i >= 0 ? 'ABCDEFGH'[i]! : key;
+}
+
+/**
+ * Tabel sederhana (pertanyaan, opsi_a…opsi_d, jawaban_benar, poin) atau lembar Excel gaya CBT
+ * (No, Bacaan/Stimulus, Pertanyaan, A…F, Kunci, Label, Pembahasan, Bobot). null bila bukan keduanya.
+ */
+export function readQuestionTable(rows: TableRow[]): { row: number; item: CbtItem }[] | null {
+  const start = rows.findIndex((r) => r.cells.some((c) => /^(pertanyaan|soal$)/.test(heading(c))));
+  if (start < 0) return null;
+  const h = Array.from(rows[start]!.cells, heading);
+  const col = (...names: string[]) => h.findIndex((x) => names.some((y) => x.startsWith(y)));
+  const at: Record<string, number> = { no: h.findIndex((x) => x === 'no' || x === 'nomor'), stimulus: col('bacaan', 'stimulus'), prompt: col('pertanyaan', 'soal'), key: col('kunci', 'jawaban'), label: col('label'), explanation: col('pembahasan'), weight: col('bobot', 'skor'), points: col('poin') };
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((l) => h.findIndex((y) => y === l || y === `opsi${l}` || y === `pilihan${l}`)).filter((i) => i >= 0);
   const out: { row: number; item: CbtItem }[] = [];
-  const at: Record<string, number> = {};
-  let letters: number[] = [];
-  ws.eachRow((r, n) => {
-    const v = r.values as unknown[];
-    if (!head) {
-      const h = Array.from(v, heading);
-      if (!h.some((x) => x.startsWith('pertanyaan') || x === 'soal')) return;
-      head = h;
-      const col = (...names: string[]) => h.findIndex((x) => names.some((y) => x.startsWith(y)));
-      Object.assign(at, { no: h.findIndex((x) => x === 'no' || x === 'nomor'), stimulus: col('bacaan', 'stimulus'), prompt: col('pertanyaan', 'soal'), key: col('kunci', 'jawaban'), label: col('label'), explanation: col('pembahasan'), weight: col('bobot', 'skor', 'poin') });
-      letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((l) => h.findIndex((y) => y === l || y === `opsi${l}` || y === `pilihan${l}`)).filter((i) => i >= 0);
-      return;
+  for (const { n, cells } of rows.slice(start + 1)) {
+    const get = (k: string) => (at[k]! >= 0 ? cellText(cells[at[k]!]) : '');
+    if (!get('prompt')) continue;
+    let options = letters.map((i) => ({ text: cellText(cells[i]), image: '' })).filter((o) => o.text);
+    let key = keyLetter(get('key'), options.map((o) => o.text));
+    // tanpa pilihan & jawabannya Benar/Salah → soal Benar/Salah
+    if (!options.length && /^(benar|salah|true|false)$/i.test(key.trim())) {
+      options = ['Benar', 'Salah'].map((text) => ({ text, image: '' }));
+      key = /^(benar|true)$/i.test(key.trim()) ? 'A' : 'B';
     }
-    const get = (k: string) => (at[k]! >= 0 ? cellText(v[at[k]!]) : '');
-    if (!get('prompt')) return;
+    const poin = get('points');
     out.push({
       row: n,
       item: {
@@ -109,17 +125,27 @@ export function readCbtSheet(ws: ExcelJS.Worksheet): { row: number; item: CbtIte
         stimulus: get('stimulus'),
         prompt: get('prompt'),
         image: '',
-        options: letters.map((i) => ({ text: cellText(v[i]), image: '' })).filter((o) => o.text),
-        key: get('key'),
+        options,
+        key,
         label: get('label'),
         explanation: get('explanation'),
         weight: Number.parseInt(get('weight'), 10) || null,
+        // tulisan yang bukan angka menjadi NaN → dilaporkan "Poin harus 1–1000", tidak diam-diam diganti
+        ...(poin ? { points: Math.round(Number(poin.replace(',', '.'))) } : {}),
         essay: false,
         notes: [],
       },
     });
-  });
-  return head ? out : null;
+  }
+  return out;
+}
+
+/** Tabel dari Excel, CSV, atau JSON: templat EDUVERSE (soal + tipe/mapel/kelas) atau tabel pertanyaan. */
+function fromTable(rows: TableRow[], d: ImportDefaults): PreviewRow[] | null {
+  const head = Array.from(rows[0]?.cells ?? [], (v) => cellText(v).toLowerCase());
+  if (head.includes('soal') && (head.includes('tipe') || head.includes('mapel') || head.includes('kelas'))) return readTemplateRows(rows, d);
+  const found = readQuestionTable(rows);
+  return found?.length ? found.map((r) => toRow(r.item, r.row, d)) : null;
 }
 
 async function fromXlsx(s: ImportSource, d: ImportDefaults): Promise<PreviewRow[]> {
@@ -129,14 +155,40 @@ async function fromXlsx(s: ImportSource, d: ImportDefaults): Promise<PreviewRow[
   } catch {
     throw new ImportError(`${s.name}: berkas Excel tidak terbaca. Simpan ulang sebagai .xlsx.`);
   }
-  const first = wb.worksheets[0];
-  const head = first ? Array.from(first.getRow(1).values as unknown[], (v) => cellText(v).toLowerCase()) : [];
-  if (head.includes('soal') && (head.includes('tipe') || head.includes('mapel') || head.includes('kelas'))) return parseXlsx(s.buffer, d);
   for (const ws of wb.worksheets) {
-    const rows = readCbtSheet(ws);
-    if (rows?.length) return rows.map((r) => toRow(r.item, r.row, d));
+    const rows: TableRow[] = [];
+    ws.eachRow((r, n) => rows.push({ n, cells: Array.from(r.values as unknown[]) }));
+    const found = fromTable(rows, d);
+    if (found) return found;
   }
-  throw new ImportError(`${s.name}: tidak ada kolom "Pertanyaan" yang berisi soal. Pakai templat Excel dari aplikasi CBT atau EDUVERSE.`);
+  throw new ImportError(`${s.name}: tidak ada kolom "pertanyaan" yang berisi soal. Pakai kolom pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, jawaban_benar, poin (lihat templatnya).`);
+}
+
+/** Teks JSON/CSV (berkas atau tempelan). null bila teksnya bukan tabel. */
+function fromTextTable(name: string, text: string, d: ImportDefaults, kind: 'json' | 'csv' | null): PreviewRow[] | null {
+  let rows: TableRow[] | null;
+  try {
+    rows = kind === 'csv' ? parseCsv(text) : kind === 'json' || /^\s*(?:```\w*\s*)?[[{]/.test(text) ? parseJsonTable(text) : parseCsv(text);
+  } catch (e) {
+    if (!(e instanceof TableError)) throw e;
+    if (!kind && !/"?pertanyaan"?/i.test(text)) return null;
+    throw new ImportError(`${name}: ${e.message}`);
+  }
+  // teks tempelan biasa (soal bernomor) bisa memuat koma; hanya tabel bila baris pertamanya memang judul kolom
+  const h = Array.from(rows[0]?.cells ?? [], heading);
+  if (!kind && !(h.some((x) => x.startsWith('pertanyaan') || x === 'soal') && h.some((x) => /^(kunci|jawaban)/.test(x)))) return null;
+  const found = fromTable(rows, d);
+  if (!found) throw new ImportError(`${name}: tidak ada kolom "pertanyaan" yang berisi soal. Baris pertama harus: pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, jawaban_benar, poin.`);
+  return found;
+}
+
+/** UTF-8; CSV lama dari Excel Windows (ANSI) dibaca sebagai windows-1252. */
+function decodeText(b: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(b);
+  } catch {
+    return new TextDecoder('windows-1252').decode(b);
+  }
 }
 
 const isZip = (b: Buffer) => b.length > 4 && b.readUInt32LE(0) === 0x04034b50;
@@ -152,8 +204,15 @@ export async function importSources(files: ImportSource[], pasted: string, d: Im
       texts.push({ name: f.name, text: f.buffer.toString('utf8'), images: new Map(), lostImages: 0 });
       continue;
     }
+    const table = /\.(json|csv|tsv)$/i.exec(f.name);
+    if (table) {
+      if (f.buffer.includes(0)) throw new ImportError(`${f.name}: bukan berkas teks. Simpan ulang sebagai "CSV UTF-8".`);
+      if (f.buffer.length > TEXT_MAX) throw new ImportError(`${f.name}: terlalu besar. Bagi menjadi beberapa berkas.`);
+      rows.push(...fromTextTable(f.name, decodeText(f.buffer), d, table[1]!.toLowerCase() === 'json' ? 'json' : 'csv')!);
+      continue;
+    }
     // Tanda tangan ZIP (xlsx/docx) — bukan sekadar ekstensi
-    if (!/\.(xlsx|docx)$/i.test(f.name) || !isZip(f.buffer)) throw new ImportError('Isi file bukan dokumen Excel/Word yang valid.');
+    if (!/\.(xlsx|docx)$/i.test(f.name) || !isZip(f.buffer)) throw new ImportError('Isi file bukan dokumen Excel/Word/CSV/JSON yang valid.');
     if (/\.xlsx$/i.test(f.name)) rows.push(...(await fromXlsx(f, d)));
     else {
       try {
@@ -163,7 +222,9 @@ export async function importSources(files: ImportSource[], pasted: string, d: Im
       }
     }
   }
-  if (pasted.trim()) texts.push({ name: 'teks tempelan', text: pasted, images: new Map(), lostImages: 0 });
+  const pastedTable = pasted.trim() ? fromTextTable('Teks tempelan', pasted, d, null) : null;
+  if (pastedTable) rows.push(...pastedTable);
+  else if (pasted.trim()) texts.push({ name: 'teks tempelan', text: pasted, images: new Map(), lostImages: 0 });
 
   const images: Record<string, string> = {};
   let bytes = 0;

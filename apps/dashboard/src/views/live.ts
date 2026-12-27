@@ -5,11 +5,11 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
-import { plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
+import { formatWaktu, plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
 import { h, api, btn, toast, onLeave, fmtDate, modal, download, getToken } from '../lib.js';
 import { SERVER_URL } from '../server.js';
 
-interface LiveStudent {
+export interface LiveStudent {
   absen: number;
   nama: string;
   claimed: boolean;
@@ -27,10 +27,11 @@ interface LiveStudent {
   poin: number;
   benar: number;
   dijawab: number;
+  waktuMs?: number | null;
   rank: number | null;
   avatar: AvatarConfig | null;
 }
-interface LiveData {
+export interface LiveData {
   state: SessionPublicState;
   students: LiveStudent[];
   scenes: Record<string, number>;
@@ -60,7 +61,7 @@ interface SessionDetail {
   live: LiveData;
 }
 interface Results {
-  rows: { rank: number; absen: number; nama: string; poin: number; benar: number; dijawab: number; ketepatan: number }[];
+  rows: { rank: number; absen: number; nama: string; poin: number; benar: number; dijawab: number; ketepatan: number; waktuMs: number | null }[];
   answerCount: number;
   perSubject: Record<string, { benar: number; total: number }>;
   recent: { created_at: string; absen: number; nickname: string; subject: string | null; prompt: string; correct: boolean; points: number; attempt: number }[];
@@ -134,7 +135,9 @@ export async function liveView(id: string): Promise<HTMLElement> {
       st === 'berjalan' || st === 'jeda' ? btn('+5 menit', 'putih besar', act('extend', { minutes: 5 })) : null,
       st !== 'selesai' && st !== 'menunggu' ? btn('■ Akhiri Permainan', 'merah besar', confirmAct('Akhiri permainan sekarang? Skor akhir akan dikunci.', act('end'))) : null,
       st === 'selesai' ? btn(live.podiumShown ? '🏆 Tampilkan Podium Lagi' : '🏆 Tampilkan Podium 3D', 'ungu besar', act('podium')) : null,
+      h('a', { class: 'btn kuning besar', href: `#/sesi/${id}/papan` }, '🏅 Papan Peringkat'),
       btn('Ekspor Excel', 'putih besar', () => download(`/sessions/${id}/export.xlsx`, `hasil-${d.code}.xlsx`)),
+      btn('Ekspor CSV (Google Sheets)', 'putih besar', () => download(`/sessions/${id}/export.csv`, `hasil-${d.code}.csv`)),
       btn('Ekspor PDF', 'putih besar', () => download(`/sessions/${id}/export.pdf`, `hasil-${d.code}.pdf`)),
       st === 'menunggu' ? btn('Hapus Sesi', 'putih besar', confirmAct('Hapus sesi ini beserta datanya?', async () => {
         await api(`/sessions/${id}`, { method: 'DELETE' });
@@ -322,6 +325,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
               h('div', { style: 'font-weight:700;font-size:18px' }, `${s!.nama} (${s!.absen})`),
               charBadge(s!.avatar),
               h('div', { style: 'font-family:var(--judul);font-weight:700;font-size:22px' }, `${s!.poin} poin`),
+              h('div', { class: 'muted' }, `Waktu ${formatWaktu(s!.waktuMs)}`),
             ),
           ),
       ),
@@ -332,8 +336,8 @@ export async function liveView(id: string): Promise<HTMLElement> {
         h(
           'table',
           null,
-          h('thead', null, h('tr', null, ...['Peringkat', 'Absen', 'Nama', 'Poin', 'Benar', 'Dijawab', 'Ketepatan'].map((t) => h('th', null, t)))),
-          h('tbody', null, ...r.rows.map((x) => h('tr', null, h('td', null, `#${x.rank}`), h('td', null, String(x.absen)), h('td', { style: 'font-weight:700' }, x.nama), h('td', null, String(x.poin)), h('td', null, String(x.benar)), h('td', null, String(x.dijawab)), h('td', null, `${x.ketepatan}%`)))),
+          h('thead', null, h('tr', null, ...['Peringkat', 'Absen', 'Nama', 'Total nilai', 'Benar', 'Misi selesai', 'Ketepatan', 'Waktu'].map((t) => h('th', null, t)))),
+          h('tbody', null, ...r.rows.map((x) => h('tr', null, h('td', null, `#${x.rank}`), h('td', null, String(x.absen)), h('td', { style: 'font-weight:700' }, x.nama), h('td', null, String(x.poin)), h('td', null, String(x.benar)), h('td', null, String(x.dijawab)), h('td', null, `${x.ketepatan}%`), h('td', null, formatWaktu(x.waktuMs))))),
         ),
       ),
       r.recent.length

@@ -1,8 +1,9 @@
 /** Ekspor hasil pembelajaran ke Excel dan PDF. */
-import { plainText } from '@eduverse/shared';
+import { formatWaktu, plainText, rankEntries } from '@eduverse/shared';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { query } from './db/pool.js';
+import { toCsv } from './tableText.js';
 
 export interface ResultRow {
   rank: number;
@@ -12,6 +13,27 @@ export interface ResultRow {
   benar: number;
   dijawab: number;
   ketepatan: number;
+  /** Waktu bermain saat misi terakhir selesai & lama bermain seluruhnya (ms). */
+  waktuMs: number | null;
+  mainMs: number;
+}
+
+/** Kolom rekap: satu definisi untuk Excel, CSV (Google Sheets), dan PDF. */
+const REKAP: { t: string; pdf: number; v: (r: ResultRow) => string | number }[] = [
+  { t: 'Peringkat', pdf: 55, v: (r) => r.rank },
+  { t: 'No Absen', pdf: 50, v: (r) => r.absen },
+  { t: 'Nama', pdf: 125, v: (r) => r.nama },
+  { t: 'Total Nilai', pdf: 60, v: (r) => r.poin },
+  { t: 'Misi Selesai', pdf: 60, v: (r) => r.dijawab },
+  { t: 'Benar', pdf: 40, v: (r) => r.benar },
+  { t: 'Ketepatan (%)', pdf: 65, v: (r) => r.ketepatan },
+  { t: 'Waktu Selesai', pdf: 60, v: (r) => formatWaktu(r.waktuMs) },
+  { t: 'Total Waktu Bermain', pdf: 0, v: (r) => formatWaktu(r.mainMs) },
+];
+
+export async function resultsCsv(sessionId: string): Promise<string> {
+  const { rows } = await sessionResults(sessionId);
+  return toCsv([REKAP.map((c) => c.t), ...rows.map((r) => REKAP.map((c) => c.v(r)))]);
 }
 
 export interface SessionInfo {
@@ -24,14 +46,14 @@ export interface SessionInfo {
 
 export async function sessionResults(sessionId: string): Promise<{ info: SessionInfo | null; rows: ResultRow[]; answers: AnswerDetail[] }> {
   const s = await query<SessionInfo>('SELECT title, class_name, code, started_at, ended_at FROM sessions WHERE id = $1', [sessionId]);
-  const r = await query<{ absen: number; nickname: string; score: number; correct: number; answered: number; last_correct_at: Date | null }>(
-    'SELECT absen, nickname, score, correct, answered, last_correct_at FROM session_roster WHERE session_id = $1',
+  const r = await query<{ absen: number; nickname: string; score: number; correct: number; answered: number; last_correct_at: Date | null; play_ms: number; finish_ms: number | null; kicked: boolean }>(
+    'SELECT absen, nickname, score, correct, answered, last_correct_at, play_ms, finish_ms, kicked FROM session_roster WHERE session_id = $1',
     [sessionId],
   );
-  const sorted = [...r.rows].sort(
-    (a, b) => b.score - a.score || b.correct - a.correct || (a.last_correct_at?.getTime() ?? 9e15) - (b.last_correct_at?.getTime() ?? 9e15) || a.absen - b.absen,
-  );
-  const rows = sorted.map((x, i) => ({
+  // aturan urutan yang sama dengan papan peringkat & podium; siswa yang dikeluarkan ditaruh di bawah
+  const urut = (dikeluarkan: boolean) =>
+    rankEntries(r.rows.filter((x) => x.kicked === dikeluarkan).map((x) => ({ x, studentId: String(x.absen), nama: x.nickname, absen: x.absen, poin: x.score, benar: x.correct, lastCorrectAt: x.last_correct_at?.getTime() ?? null, waktuMs: x.finish_ms })));
+  const rows = [...urut(false), ...urut(true)].map(({ x }, i) => ({
     rank: i + 1,
     absen: x.absen,
     nama: x.nickname,
@@ -39,6 +61,8 @@ export async function sessionResults(sessionId: string): Promise<{ info: Session
     benar: x.correct,
     dijawab: x.answered,
     ketepatan: x.answered ? Math.round((x.correct / x.answered) * 100) : 0,
+    waktuMs: x.finish_ms,
+    mainMs: x.play_ms,
   }));
   const a = await query<AnswerDetail>(
     // cuplikan soal saat dijawab (migrasi 007) diutamakan: hasil sesi lama tidak berubah walau soal diedit/dihapus
@@ -76,10 +100,10 @@ export async function resultsXlsx(sessionId: string): Promise<Buffer> {
   ws.addRow([`EDUVERSE — ${info?.title ?? ''}`]);
   ws.addRow([`Kelas ${info?.class_name ?? ''} · Kode ${info?.code ?? ''} · ${info?.ended_at ? new Date(info.ended_at).toLocaleString('id-ID') : 'belum selesai'}`]);
   ws.addRow([]);
-  const head = ws.addRow(['Peringkat', 'No Absen', 'Nama', 'Poin', 'Benar', 'Dijawab', 'Ketepatan (%)']);
+  const head = ws.addRow(REKAP.map((c) => c.t));
   head.font = { bold: true };
-  for (const r of rows) ws.addRow([r.rank, r.absen, r.nama, r.poin, r.benar, r.dijawab, r.ketepatan]);
-  ws.columns.forEach((c, i) => (c.width = i === 2 ? 22 : 14));
+  for (const r of rows) ws.addRow(REKAP.map((c) => c.v(r)));
+  ws.columns.forEach((c, i) => (c.width = i === 2 ? 22 : i === 8 ? 20 : 14));
   const wa = wb.addWorksheet('Detail Jawaban');
   const h2 = wa.addRow(['Waktu', 'No Absen', 'Nama', 'Mapel', 'Materi', 'Soal', 'Benar', 'Poin', 'Percobaan', 'Zona']);
   h2.font = { bold: true };
@@ -100,23 +124,18 @@ export async function resultsPdf(sessionId: string): Promise<Buffer> {
   doc.moveDown(0.3).fontSize(11).fillColor('#55607A').text(`${info?.title ?? ''} · Kelas ${info?.class_name ?? ''} · Kode ${info?.code ?? ''}`);
   doc.text(info?.ended_at ? `Selesai: ${new Date(info.ended_at).toLocaleString('id-ID')}` : 'Sesi belum selesai');
   doc.moveDown();
-  const cols = [
-    { t: 'Rank', w: 45 },
-    { t: 'Absen', w: 50 },
-    { t: 'Nama', w: 170 },
-    { t: 'Poin', w: 60 },
-    { t: 'Benar', w: 55 },
-    { t: 'Dijawab', w: 60 },
-    { t: 'Ketepatan', w: 70 },
-  ];
+  const cols = REKAP.filter((c) => c.pdf).map((c) => ({ t: c.t, w: c.pdf, v: c.v }));
   const drawRow = (vals: string[], bold: boolean) => {
     const y = doc.y;
     let x = 40;
-    doc.fontSize(10).fillColor('#1E2A4A').font(bold ? 'Helvetica-Bold' : 'Helvetica');
+    let bottom = y;
+    doc.fontSize(9.5).fillColor('#1E2A4A').font(bold ? 'Helvetica-Bold' : 'Helvetica');
     vals.forEach((v, i) => {
-      doc.text(v, x, y, { width: cols[i]!.w, continued: false });
+      doc.text(v, x, y, { width: cols[i]!.w - 5, continued: false });
       x += cols[i]!.w;
+      bottom = Math.max(bottom, doc.y);
     });
+    doc.y = bottom;
     doc.moveDown(0.4);
     if (doc.y > 780) doc.addPage();
   };
@@ -124,7 +143,7 @@ export async function resultsPdf(sessionId: string): Promise<Buffer> {
     cols.map((c) => c.t),
     true,
   );
-  for (const r of rows) drawRow([String(r.rank), String(r.absen), r.nama, String(r.poin), String(r.benar), String(r.dijawab), `${r.ketepatan}%`], false);
+  for (const r of rows) drawRow(cols.map((c) => String(c.v(r))), false);
   doc.end();
   return done;
 }

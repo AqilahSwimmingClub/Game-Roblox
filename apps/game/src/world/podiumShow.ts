@@ -10,7 +10,7 @@
  * Juara 1 (kembang api, confetti, lampu kemenangan) → Puncak "SELAMAT PARA JUARA!" (ketiga juara, lagu kemenangan).
  */
 import * as THREE from 'three';
-import type { PodiumEntry } from '@eduverse/shared';
+import { formatWaktu, type PodiumEntry } from '@eduverse/shared';
 import type { Engine } from '../engine/engine.js';
 import { ANIM } from '../engine/avatar.js';
 import type { Stage } from './stage.js';
@@ -265,7 +265,7 @@ export class PodiumShow {
       h('span', { class: 'medali' }, MEDALI[e.rank] ?? '🏅'),
       h('div', { class: 'peringkat' }, `JUARA ${e.rank}`),
       h('div', { class: 'nama' }, e.nama),
-      h('div', { class: 'poin' }, `${e.poin} poin`),
+      h('div', { class: 'poin' }, `${e.poin} poin${e.waktuMs ? ` · ${formatWaktu(e.waktuMs)}` : ''}`),
     );
     void this.cardEl.offsetWidth;
     this.cardEl.classList.add('tampil', `r${e.rank}`);

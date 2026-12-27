@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import type { ActivePoint } from '@eduverse/shared';
 import { toyBox, toyTrio } from '../engine/toy.js';
-import { makeLabelSprite } from '../engine/signs.js';
 
 const OBJECT_NAME: Record<string, string> = {
   peti: 'Peti',
@@ -18,16 +17,10 @@ const OBJECT_NAME: Record<string, string> = {
   batu: 'Batu Misteri',
 };
 
-export const ACTION_LABEL: Record<string, string> = {
-  peti: 'Buka Peti',
-  npc: 'Bicara',
-  buku: 'Baca Buku',
-  papan: 'Lihat Papan',
-  kios: 'Tanya Penjual',
-  botol: 'Buka Botol',
-  kristal: 'Sentuh Kristal',
-  batu: 'Periksa Batu',
-};
+/** Tulisan tombol aksi: warga & penjual diajak bicara, benda langsung membuka kuis. */
+export function actionLabel(object: string) {
+  return object === 'npc' || object === 'kios' ? 'Bicara / Mulai Kuis' : 'Mulai Kuis';
+}
 
 export function objectName(o: string) {
   return OBJECT_NAME[o] ?? 'Objek';
@@ -94,18 +87,43 @@ const beamGeo = new THREE.CylinderGeometry(0.35, 0.35, 30, 8, 1, true).translate
 const beamMatYellow = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 const beamMatPurple = new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
 
+/** Bintang emas gemuk bersudut tumpul: penanda misi yang melayang & berputar. */
+const starGeo = (() => {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? 0.3 : 0.56;
+    if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 4, curveSegments: 2 }).translate(0, 0, -0.06);
+})();
+const starMat = (color: number, glow: number) => {
+  const pakai = toyTrio(new THREE.MeshLambertMaterial({ color, emissive: glow }), new THREE.MeshPhysicalMaterial({ color, emissive: glow, roughness: 0.25, clearcoat: 0.9 }));
+  return pakai;
+};
+const starYellow = starMat(0xffc93c, 0x8a5a00);
+const starPurple = starMat(0x8b5cf6, 0x3b1a8a);
+/** Tinggi bintang di atas benda; di atas warga (id V…) lebih tinggi agar tidak menutupi papan namanya. */
+const starHeight = (p: ActivePoint) => (p.id.startsWith('V') ? 3.9 : 2.9);
+const HILANG = 0.7; // detik animasi bintang menghilang
+
 interface Entry {
   p: ActivePoint;
   group: THREE.Group;
-  label: THREE.Sprite;
+  star: THREE.Mesh;
   beam: THREE.Mesh;
   done: boolean;
+  /** Jam animasi saat misi selesai (bintang naik lalu mengecil); null = tidak sedang menghilang. */
+  gone: number | null;
 }
 
 export class QuestionPoints {
   readonly root = new THREE.Group();
   private entries = new Map<string, Entry>();
   done = new Set<string>();
+  private now = 0;
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -121,21 +139,25 @@ export class QuestionPoints {
     }
     for (const p of list) {
       if (this.entries.has(p.id)) continue;
-      const group = buildObject(p.object);
+      // Misi milik warga: orangnya sudah digambar VendorSystem, di sini cukup bintang & cahayanya.
+      const group = p.id.startsWith('V') ? new THREE.Group() : buildObject(p.object);
       group.position.set(p.x, p.y, p.z);
       group.rotation.y = (parseInt(p.id.replace(/\D/g, '') || '0', 10) * 1.7) % (Math.PI * 2);
       const beam = new THREE.Mesh(beamGeo, p.surprise ? beamMatPurple : beamMatYellow);
       beam.position.set(p.x, p.y, p.z);
-      const label = makeLabelSprite(p.surprise ? '!' : '?', { bg: p.surprise ? '#8B5CF6' : '#FFC93C', fg: '#1E2A4A', border: '#ffffff', round: true, scale: 0.014 });
-      label.position.set(p.x, p.y + 2.9, p.z);
-      this.root.add(group, beam, label);
-      this.entries.set(p.id, { p, group, label, beam, done: false });
+      const star = new THREE.Mesh(starGeo, p.surprise ? starPurple() : starYellow());
+      star.position.set(p.x, p.y + starHeight(p), p.z);
+      this.root.add(group, beam, star);
+      this.entries.set(p.id, { p, group, star, beam, done: false, gone: null });
     }
     this.refreshDone();
   }
 
+  /** Misi baru saja selesai: cahaya padam dan bintangnya melayang naik lalu hilang. */
   markDone(id: string) {
     this.done.add(id);
+    const e = this.entries.get(id);
+    if (e && !e.done) e.gone = this.now;
     this.refreshDone();
   }
 
@@ -150,12 +172,8 @@ export class QuestionPoints {
       if (d === e.done) continue;
       e.done = d;
       e.beam.visible = !d;
-      const mat = e.label.material as THREE.SpriteMaterial;
-      mat.map?.dispose();
-      const nl = makeLabelSprite(d ? 'OK' : e.p.surprise ? '!' : '?', { bg: d ? '#2FBF71' : e.p.surprise ? '#8B5CF6' : '#FFC93C', fg: d ? '#ffffff' : '#1E2A4A', border: '#ffffff', round: true, scale: 0.014 });
-      e.label.material = nl.material;
-      e.label.scale.copy(nl.scale);
-      mat.dispose();
+      if (e.gone === null) e.star.visible = !d;
+      if (!d) e.star.scale.setScalar(1);
     }
   }
 
@@ -164,8 +182,8 @@ export class QuestionPoints {
     let best: ActivePoint | null = null;
     let bd = maxDist;
     for (const e of this.entries.values()) {
-      if (e.done) continue;
-      if (Math.abs(e.p.y - y) > 3) continue;
+      // misi warga dibuka lewat percakapan dengannya (lihat Mobility)
+      if (e.done || e.p.id.startsWith('V') || Math.abs(e.p.y - y) > 3) continue;
       const d = Math.hypot(e.p.x - x, e.p.z - z);
       if (d < bd) {
         bd = d;
@@ -180,17 +198,23 @@ export class QuestionPoints {
   }
 
   animate(t: number) {
+    this.now = t;
     for (const e of this.entries.values()) {
-      e.label.position.y = e.p.y + 2.9 + Math.sin(t * 2.4 + e.p.x) * 0.15;
       if (e.p.object === 'kristal') e.group.rotation.y = t;
+      if (e.done && e.gone === null) continue;
+      const u = e.gone === null ? 0 : Math.min(1, (t - e.gone) / HILANG);
+      e.star.position.y = e.p.y + starHeight(e.p) + Math.sin(t * 2.4 + e.p.x) * 0.15 + u * 2.2;
+      e.star.rotation.y = t * 1.6 + e.p.x + u * u * 14;
+      e.star.scale.setScalar(u ? (1 + Math.sin(u * Math.PI) * 0.8) * (1 - u) + 0.001 : 1);
+      if (u >= 1) {
+        e.gone = null;
+        e.star.visible = false;
+      }
     }
   }
 
   private disposeEntry(e: Entry) {
-    const mat = e.label.material as THREE.SpriteMaterial;
-    mat.map?.dispose();
-    mat.dispose();
-    this.root.remove(e.group, e.beam, e.label);
+    this.root.remove(e.group, e.beam, e.star);
   }
 
   clear() {

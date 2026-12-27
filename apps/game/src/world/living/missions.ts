@@ -143,6 +143,7 @@ export function localMission(v: Vendor): LocalMission {
 export interface VendorActions {
   startMission: (v: Vendor) => void;
   missionDone: (id: string) => boolean;
+  hasMission: (id: string) => boolean;
   onClose: () => void;
   /** Toko: dompet pemain + beli (server/Mode Demo). */
   wallet: WalletStore;
@@ -195,11 +196,13 @@ export function vendorDialog(v: Vendor, act: VendorActions) {
           sfxLiving.coin();
         })
       : null,
-    btn(doneMission ? 'MISI SELESAI ✓' : 'TERIMA MISI', 'hijau kecil', () => {
-      if (act.missionDone(v.id)) return;
-      closeDialog();
-      act.startMission(v);
-    }, doneMission ? { disabled: true } : {}),
+    act.hasMission(v.id) || doneMission
+      ? btn(doneMission ? 'MISI SELESAI ✓' : 'TERIMA MISI', 'hijau kecil', () => {
+          if (act.missionDone(v.id)) return;
+          closeDialog();
+          act.startMission(v);
+        }, doneMission ? { disabled: true } : {})
+      : null,
     btn('Tutup', 'putih kecil', close),
   );
   const panel = h(

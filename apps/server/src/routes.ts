@@ -6,15 +6,15 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, QUESTION_SOURCE_LABEL, questionFingerprint, type SessionSettings } from '@eduverse/shared';
+import { DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, QUESTION_SOURCE_LABEL, questionFingerprint, type SessionSettings } from '@eduverse/shared';
 import { query } from './db/pool.js';
 import { config } from './config.js';
 import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, COOKIE, revokeToken, tokenFrom } from './auth.js';
 import * as repo from './questionsRepo.js';
-import { templateXlsx, normSubject } from './importer.js';
+import { templateXlsx, simpleTemplate, normSubject } from './importer.js';
 import { importSources, ImportError, type ImportResult } from './importFiles.js';
 import { templateDocx } from './wordTemplate.js';
-import { resultsXlsx, resultsPdf, sessionResults } from './exporter.js';
+import { resultsCsv, resultsXlsx, resultsPdf, sessionResults } from './exporter.js';
 import { SAMPLE_QUESTIONS } from './data/sampleQuestions.js';
 import type { RuntimeRegistry } from './game/runtime.js';
 
@@ -36,7 +36,7 @@ const settingsSchema = z
     worlds: z.array(z.enum(['kota', 'hutan', 'laut', 'angkasa'])).min(1),
     subjects: z.array(z.string().max(60)).max(20),
     grade: z.number().int().min(1).max(6).nullable(),
-    questionMode: z.enum(['tanpa-batas', 'jumlah']),
+    questionMode: z.enum(['misi', 'tanpa-batas', 'jumlah']),
     questionCount: z.number().int().min(1).max(500),
     allowRepeat: z.boolean(),
     secondChance: z.boolean(),
@@ -106,7 +106,7 @@ export function apiRouter(registry: RuntimeRegistry) {
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 25 * 1024 * 1024, files: 3, fieldSize: 4 * 1024 * 1024 },
-    fileFilter: (_req, file, cb) => cb(null, /\.(xlsx|docx|doc|txt|md)$/i.test(file.originalname)),
+    fileFilter: (_req, file, cb) => cb(null, /\.(xlsx|docx|doc|csv|tsv|json|txt|md)$/i.test(file.originalname)),
   });
 
   // Versi kode yang sedang berjalan (Railway/Render mengisi SHA commit otomatis) — untuk memastikan backend sudah terbaru.
@@ -238,6 +238,12 @@ export function apiRouter(registry: RuntimeRegistry) {
       const count = (await repo.poolCount(t.sub, pool)).total;
       if (!count)
         return res.status(400).json({ error: `Bank soal untuk pilihan ini kosong (sumber: ${QUESTION_SOURCE_LABEL[settings.questionSource]}). Tambahkan/impor soal Anda di Bank Soal atau ubah sumber, mapel, kelas, atau tingkat kesulitan.` });
+      if (settings.questionMode === 'misi') {
+        if (count > MISI_MAX) return res.status(400).json({ error: `Mode Misi memuat paling banyak ${MISI_MAX} soal per sesi (sekarang ${count}). Pilih satu paket soal atau "Acak sejumlah soal".` });
+        // kunci daftar soalnya: soal yang ditambah ke bank nanti tidak mengubah misi sesi ini
+        questionIds = (await repo.missionQuestions(t.sub, pool, settings.worlds)).map((q) => q.id);
+        if (!questionIds.length) return res.status(400).json({ error: 'Tidak ada soal untuk dunia yang dipilih. Ubah pilihan dunia atau soalnya.' });
+      }
       let id: string | null = null;
       let code = '';
       for (let i = 0; i < 8 && !id; i++) {
@@ -255,7 +261,7 @@ export function apiRouter(registry: RuntimeRegistry) {
         seen.add(s.absen);
         await query('INSERT INTO session_roster (session_id, absen, nickname, preset, approved) VALUES ($1,$2,$3,true,true)', [id, s.absen, s.nama.trim()]);
       }
-      res.json({ id, code, link: `${config.publicUrl}/?kode=${code}`, questionCount: count });
+      res.json({ id, code, link: `${config.publicUrl}/?kode=${code}`, questionCount: settings.questionMode === 'misi' ? questionIds!.length : count });
     }),
   );
 
@@ -391,6 +397,17 @@ export function apiRouter(registry: RuntimeRegistry) {
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="EDUVERSE-${rt.code}.xlsx"`);
       res.send(buf);
+    }),
+  );
+
+  r.get(
+    '/sessions/:id/export.csv',
+    wrap(async (req, res) => {
+      const rt = await ownedRuntime(req, res);
+      if (!rt) return;
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="EDUVERSE-${rt.code}.csv"`);
+      res.send(Buffer.from(await resultsCsv(rt.id)));
     }),
   );
 
@@ -531,6 +548,18 @@ export function apiRouter(registry: RuntimeRegistry) {
     }),
   );
 
+  for (const kind of ['xlsx', 'csv', 'json'] as const) {
+    r.get(
+      `/questions/template-misi.${kind}`,
+      wrap(async (_req, res) => {
+        const t = await simpleTemplate(kind);
+        res.setHeader('Content-Type', t.type);
+        res.setHeader('Content-Disposition', `attachment; filename="template-soal-misi.${kind}"`);
+        res.send(t.body);
+      }),
+    );
+  }
+
   r.get(
     '/questions/template.docx',
     wrap(async (_req, res) => {
@@ -571,7 +600,7 @@ export function apiRouter(registry: RuntimeRegistry) {
         })
         .safeParse(req.body ?? {});
       if (!b.success) return res.status(400).json({ error: 'Isian impor tidak valid.' });
-      if (!files.length && !b.data.text.trim()) return res.status(400).json({ error: 'Unggah file .docx atau .xlsx, atau tempel teks soalnya.' });
+      if (!files.length && !b.data.text.trim()) return res.status(400).json({ error: 'Unggah berkas Excel, Word, CSV, atau JSON, atau tempel teks soalnya.' });
       let out: ImportResult;
       try {
         out = await importSources(files, b.data.text, { ...b.data, subject: normSubject(b.data.subject) });

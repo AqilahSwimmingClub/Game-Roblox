@@ -20,6 +20,7 @@ import {
   busPosition,
   computeScore,
   rankEntries,
+  formatWaktu,
   checkAnswer,
   parseAnswer,
   validateQuestion,
@@ -96,6 +97,11 @@ describe('skor', () => {
     ]);
     expect(r.map((e) => e.studentId)).toEqual(['c', 'b', 'a']);
     expect(r[0]?.rank).toBe(1);
+  });
+  it('peringkat: nilai sama → waktu penyelesaian tercepat menang; yang belum punya waktu di belakang', () => {
+    const e = (absen: number, poin: number, waktuMs: number | null, benar = 5) => ({ studentId: String(absen), nama: `S${absen}`, absen, poin, benar, lastCorrectAt: 1, waktuMs });
+    expect(rankEntries([e(1, 150, 400_000, 9), e(2, 150, 372_000), e(3, 200, 900_000), e(4, 150, null), e(5, 0, null)]).map((x) => x.absen)).toEqual([3, 2, 1, 4, 5]);
+    expect([formatWaktu(372_900), formatWaktu(3_725_000), formatWaktu(null)]).toEqual(['6:12', '1:02:05', '—']);
   });
 });
 

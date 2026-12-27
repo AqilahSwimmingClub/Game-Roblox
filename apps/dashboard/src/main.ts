@@ -5,6 +5,7 @@ import { loginView } from './views/auth.js';
 import { homeView } from './views/home.js';
 import { sessionFormView } from './views/sessionForm.js';
 import { liveView } from './views/live.js';
+import { papanView } from './views/papan.js';
 import { questionsView, paketView, paketFromHash } from './views/questions.js';
 
 const app = document.getElementById('app')!;
@@ -80,13 +81,13 @@ async function route() {
   }
   let active = 'home';
   let view: Promise<HTMLElement> | HTMLElement;
-  const m = /^#\/sesi\/([0-9a-f-]{36})$/.exec(hash);
+  const m = /^#\/sesi\/([0-9a-f-]{36})(\/papan)?$/.exec(hash);
   if (hash === '#/sesi/baru') {
     active = 'baru';
     view = sessionFormView();
   } else if (m) {
     active = '';
-    view = liveView(m[1]!);
+    view = m[2] ? papanView(m[1]!) : liveView(m[1]!);
   } else if (hash.startsWith('#/soal')) {
     active = 'soal';
     const p = paketFromHash(hash);

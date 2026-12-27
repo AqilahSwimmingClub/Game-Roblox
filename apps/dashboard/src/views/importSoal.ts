@@ -1,4 +1,4 @@
-/** Unggah soal seperti di aplikasi CBT: berkas Word/Excel (boleh dengan berkas kunci terpisah), teks tempelan, atau bantuan AI. */
+/** Unggah soal seperti di aplikasi CBT: berkas Word/Excel/CSV/JSON (boleh dengan berkas kunci terpisah), teks atau sel tempelan, atau bantuan AI. */
 import { SUBJECTS, OPTION_IMAGE_MAX, QUESTION_TYPE_LABEL, aiPrompt, validateQuestion } from '@eduverse/shared';
 import { h, api, btn, toast, modal, download } from '../lib.js';
 import { rich } from '../rich.js';
@@ -43,7 +43,7 @@ export function importer(paket: PaketRef | null, go: (hash: string) => void, sta
   const topic = h('input', { class: 'in', maxlength: 200, placeholder: 'mis. Ulangan Pecahan 1', value: paket?.topic ?? '', 'data-field': 'topic' }) as HTMLInputElement;
   const difficulty = h('select', { class: 'in', 'data-field': 'difficulty' }, ...['mudah', 'sedang', 'sulit'].map((d) => h('option', { value: d, selected: d === 'sedang' }, d))) as HTMLSelectElement;
 
-  const file = h('input', { type: 'file', multiple: true, accept: '.docx,.xlsx,.txt,.md', 'data-field': 'file', 'aria-label': 'Pilih berkas soal' }) as HTMLInputElement;
+  const file = h('input', { type: 'file', multiple: true, accept: '.docx,.xlsx,.csv,.tsv,.json,.txt,.md', 'data-field': 'file', 'aria-label': 'Pilih berkas soal' }) as HTMLInputElement;
   const fileNames = h('span', { class: 'muted' }, 'Belum ada berkas dipilih.');
   file.addEventListener('change', () => {
     const files = [...(file.files ?? [])];
@@ -85,7 +85,9 @@ export function importer(paket: PaketRef | null, go: (hash: string) => void, sta
     berkas: h(
       'div',
       { class: 'col' },
-      h('p', null, 'Pilih berkas Word (.docx) atau Excel (.xlsx) yang biasa dipakai di aplikasi CBT. Bila kuncinya ada di berkas Word terpisah, pilih kedua berkas sekaligus. Hasilnya ditampilkan dulu untuk diperiksa sebelum disimpan.'),
+      h('p', null, 'Pilih berkas Excel, CSV, JSON, atau Word. Di mode Misi, 15 soal menjadi 15 titik misi di dalam game.'),
+      h('div', { class: 'row' }, h('b', null, 'Templat sederhana:'), ...(['xlsx', 'csv', 'json'] as const).map((k) => btn({ xlsx: 'Excel', csv: 'CSV', json: 'JSON' }[k], 'kecil', () => download(`/questions/template-misi.${k}`, `template-soal-misi.${k}`)))),
+      h('p', { class: 'muted' }, 'Kolomnya: pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, jawaban_benar (A–D), poin. Berkas Word dan Excel dari aplikasi CBT juga bisa dipakai. Bila kuncinya ada di berkas Word terpisah, pilih kedua berkas sekaligus. Hasilnya ditampilkan dulu untuk diperiksa sebelum disimpan.'),
       h('div', { class: 'row' }, h('span', { class: 'btn utama unggah' }, 'Pilih berkas', file), fileNames),
       h(
         'details',
@@ -94,7 +96,7 @@ export function importer(paket: PaketRef | null, go: (hash: string) => void, sta
         h('pre', { class: 'contoh' }, 'Bacaan untuk soal nomor 1-2\n(tulis bacaan di sini)\n\n1. Isi pertanyaan ....\nA. pilihan pertama\nB. pilihan kedua\nC. pilihan ketiga\nD. pilihan keempat\nKunci: B\n\n2. Pilih semua yang benar ....\nA. ...\nB. ...\nC. ...\nKunci: A, C\n\n3. Tentukan benar atau salah.\nA. pernyataan pertama\nB. pernyataan kedua\nKunci: B, S\nPembahasan: boleh diisi, boleh tidak'),
         h('p', { class: 'muted' }, 'Gambar di dalam Word ikut terambil. Kunci juga boleh dikumpulkan di akhir berkas di bawah tulisan "Kunci Jawaban". Soal uraian tidak diambil.'),
       ),
-      h('details', null, h('summary', null, 'Unduh templat Word atau Excel'), h('div', { class: 'row', style: 'margin-top:8px' }, btn('Templat Excel', 'kecil', () => download('/questions/template.xlsx', 'templat-soal-eduverse.xlsx')), btn('Templat Word', 'kecil', () => download('/questions/template.docx', 'templat-soal-eduverse.docx')))),
+      h('details', null, h('summary', null, 'Templat lengkap (semua bentuk soal)'), h('div', { class: 'row', style: 'margin-top:8px' }, btn('Templat Excel', 'kecil', () => download('/questions/template.xlsx', 'templat-soal-eduverse.xlsx')), btn('Templat Word', 'kecil', () => download('/questions/template.docx', 'templat-soal-eduverse.docx')))),
     ),
     tempel: h('div', { class: 'col' }, pasteHelp, paste),
     ai: h(
@@ -111,11 +113,11 @@ export function importer(paket: PaketRef | null, go: (hash: string) => void, sta
   const open = (id: string) => {
     tab = id;
     tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
-    pasteHelp.textContent = id === 'ai' ? 'Lalu tempel seluruh jawaban AI di sini:' : 'Tempel soal bernomor dengan pilihan A. B. C. D. dan baris "Kunci:".';
+    pasteHelp.textContent = id === 'ai' ? 'Lalu tempel seluruh jawaban AI di sini:' : 'Tempel sel yang disalin dari Excel/Google Sheets (beserta baris judul kolomnya), teks CSV/JSON, atau soal bernomor dengan pilihan A. B. C. D. dan baris "Kunci:".';
     holder.replaceChildren(panels[id]!, ...(id === 'ai' ? [panels.tempel!] : []));
     out.replaceChildren();
   };
-  for (const [id, label] of [['berkas', 'Berkas Word/Excel'], ['tempel', 'Tempel teks'], ['ai', 'Buat dengan AI']] as const) tabs.append(h('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => open(id) }, label));
+  for (const [id, label] of [['berkas', 'Pilih berkas'], ['tempel', 'Tempel teks'], ['ai', 'Buat dengan AI']] as const) tabs.append(h('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => open(id) }, label));
 
   const check = btn('Periksa soal', 'utama', async () => {
     const files = [...(file.files ?? [])];

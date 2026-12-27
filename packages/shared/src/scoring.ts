@@ -38,7 +38,7 @@ export interface ScoreBreakdown {
 }
 
 export function computeScore(input: ScoreInput, rules: ScoringRules = DEFAULT_RULES): ScoreBreakdown {
-  const dasar = input.attempt === 1 ? input.basePoints : Math.floor(input.basePoints * rules.secondChanceMultiplier);
+  const dasar = input.attempt === 1 ? input.basePoints : Math.round(input.basePoints * rules.secondChanceMultiplier);
   const cepat = input.attempt === 1 && input.elapsedSeconds < rules.speedBonusSeconds ? rules.speedBonus : 0;
   const tersembunyi = input.hidden ? rules.hiddenBonus : 0;
   const beruntun = input.streakAfter > 0 && input.streakAfter % rules.streakSize === 0 ? rules.streakBonus : 0;
@@ -54,12 +54,26 @@ export interface RankEntry {
   poin: number;
   benar: number;
   lastCorrectAt: number | null;
+  /** Waktu bermain saat misi terakhir selesai (ms); null = belum ada / sesi lama. */
+  waktuMs?: number | null;
 }
 
-/** Peringkat: poin ↓, benar ↓, benar terakhir lebih awal ↑, absen ↑. */
+/** 372000 → "6:12"; lebih dari sejam → "1:02:05". */
+export function formatWaktu(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return '—';
+  const s = Math.floor(ms / 1000);
+  const mm = Math.floor(s / 60) % 60;
+  const j = Math.floor(s / 3600);
+  return `${j ? `${j}:${String(mm).padStart(2, '0')}` : mm}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Peringkat: poin ↓, lalu waktu penyelesaian tercepat ↑; bila masih sama: benar ↓, benar terakhir lebih awal ↑, absen ↑. */
 export function rankEntries<T extends RankEntry>(list: T[]): (T & { rank: number })[] {
   const sorted = [...list].sort((a, b) => {
     if (a.poin !== b.poin) return b.poin - a.poin;
+    const wa = a.waktuMs ?? Number.MAX_SAFE_INTEGER;
+    const wb = b.waktuMs ?? Number.MAX_SAFE_INTEGER;
+    if (wa !== wb) return wa - wb;
     if (a.benar !== b.benar) return b.benar - a.benar;
     const ta = a.lastCorrectAt ?? Number.MAX_SAFE_INTEGER;
     const tb = b.lastCorrectAt ?? Number.MAX_SAFE_INTEGER;

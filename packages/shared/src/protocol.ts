@@ -12,7 +12,8 @@ export interface SessionSettings {
   worlds: WorldId[];
   subjects: string[]; // kosong = semua
   grade: number | null;
-  questionMode: 'tanpa-batas' | 'jumlah';
+  /** 'misi': setiap soal menjadi tepat satu titik misi; jumlah misi = jumlah soal. */
+  questionMode: 'misi' | 'tanpa-batas' | 'jumlah';
   questionCount: number; // dipakai bila questionMode = 'jumlah'
   allowRepeat: boolean; // guru mengizinkan pengulangan soal
   secondChance: boolean;
@@ -31,6 +32,9 @@ export interface SessionSettings {
   /** Siswa boleh bertukar barang dua arah (persetujuan kedua siswa). Bisa diubah guru saat sesi berjalan. */
   allowTrades: boolean;
 }
+
+/** Batas soal per sesi dalam mode Misi (lebih dari ini tidak akan selesai dalam satu pelajaran). */
+export const MISI_MAX = 100;
 
 export const DEFAULT_SETTINGS: SessionSettings = {
   durationMinutes: 20,
@@ -124,6 +128,8 @@ export interface ActivePoint {
   hidden: boolean;
   surprise: boolean;
   done: boolean; // sudah diselesaikan pemain ini
+  /** Mode Misi: titik ini memegang satu soal tertentu (termasuk titik milik warga, id V…). */
+  misi?: boolean;
 }
 
 export interface LeaderboardRow {
@@ -134,6 +140,10 @@ export interface LeaderboardRow {
   benar: number;
   rank: number;
   online: boolean;
+  /** Misi selesai (benar maupun belum tepat). */
+  dijawab?: number;
+  /** Waktu bermain saat misi terakhir selesai (ms). */
+  waktuMs?: number | null;
 }
 
 export interface SessionPublicState {
@@ -150,6 +160,8 @@ export interface SessionPublicState {
   allowGifts: boolean;
   allowTrades: boolean;
   progressTarget: number | null;
+  /** Mode Misi aktif (satu soal = satu titik). */
+  misi?: boolean;
 }
 
 export interface RosterEntry {
@@ -179,6 +191,9 @@ export interface FinalResultMsg {
   lencana: string[];
   saran: string;
   top3: PodiumEntry[];
+  /** Jumlah misi sesi (mode Misi) & waktu bermain siswa ini. */
+  target?: number | null;
+  waktuMs?: number | null;
 }
 
 /** Jeda antara guru menekan tombol dan acara podium dimulai (agar semua HP sempat memuat panggung). */
@@ -200,6 +215,7 @@ export interface PodiumEntry {
   absen: number;
   poin: number;
   avatar: AvatarConfig;
+  waktuMs?: number | null;
 }
 
 /** Nama event Socket.IO (namespace /play untuk siswa, /teacher untuk guru). */

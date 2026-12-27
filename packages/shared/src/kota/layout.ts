@@ -686,14 +686,14 @@ export function buildKota(): KotaLayout {
     b.sign(cx + 24, 9, cz + 66, 21, 4.2, 'EDUVERSE', 'S', 0xffc93c, 0x1e2a4a);
     b.base(cx + 15, 4, cz + 66.3, 0.6, 7.2, 0.6, C.navy);
     b.base(cx + 33, 4, cz + 66.3, 0.6, 7.2, 0.6, C.navy);
-    spawn(cx - 45, 4, cz + 36, 'bukit', 'batu', { difficulty: 'sulit' });
+    spawn(cx - 63, 4, cz + 36, 'bukit', 'batu', { difficulty: 'sulit' });
     spawn(cx + 39, 8, cz - 24, 'bukit', 'papan', { difficulty: 'sulit' });
     spawn(cx - 18, 12, cz - 21, 'bukit', 'batu', { difficulty: 'sulit' });
     spawn(cx + 9, top, cz - 9, 'bukit', 'peti', { difficulty: 'sulit' });
     const o2 = obs.t.world(1.8, 0.12, 1.2);
     spawn(o2.x, o2.y, o2.z, 'bukit', 'npc', { difficulty: 'sulit' });
     spawn(cx + 24, 4, cz + 64, 'bukit', 'peti', { hidden: true, difficulty: 'sulit' });
-    spawn(cx + 60, 0, cz - 66, 'bukit', 'batu');
+    spawn(cx + 60, 4, cz - 66, 'bukit', 'batu');
   }
 
   // ---------------- Sungai ----------------

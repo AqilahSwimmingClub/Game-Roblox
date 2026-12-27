@@ -30,6 +30,8 @@ export interface MobilityHost {
   useRift(id: string): Promise<{ ok: true; target: { x: number; y: number; z: number; ry: number }; nama: string } | Fail>;
   startMission(v: Vendor): void;
   missionDone(id: string): boolean;
+  /** Warga ini memegang misi? (mode Misi: hanya sebagian warga) */
+  hasMission?(id: string): boolean;
   toLobby: (() => void) | null;
   /** Dunia tujuan Gerbang Antardunia (mode kelas); kosong di Mode Demo. */
   gateWorlds?: () => GateWorld[];
@@ -267,6 +269,7 @@ export class Mobility {
       vendorDialog(v, {
         startMission: (vv) => this.host.startMission(vv),
         missionDone: (id) => this.host.missionDone(id),
+        hasMission: (id) => this.host.hasMission?.(id) ?? true,
         onClose: () => this.host.setBusy(false),
         wallet: this.host.wallet,
         buy: (vid, itemId, qty) => this.host.buy(vid, itemId, qty),

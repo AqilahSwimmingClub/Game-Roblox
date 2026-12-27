@@ -199,7 +199,7 @@ export function validateQuestion(q: Omit<QuestionRecord, 'id'>): string[] {
   if ((q.stimulus ?? '').length > STIMULUS_MAX) errors.push(`Bacaan lebih dari ${STIMULUS_MAX} karakter`);
   if (!q.subject) errors.push('Mata pelajaran wajib diisi');
   if (!Number.isInteger(q.grade) || q.grade < 1 || q.grade > 6) errors.push('Kelas harus 1–6');
-  if (q.points < 10 || q.points > 1000) errors.push('Poin harus 10–1000');
+  if (!Number.isFinite(q.points) || q.points < 1 || q.points > 1000) errors.push('Poin harus 1–1000');
   if (q.image) {
     if (q.image.length > QUESTION_IMAGE_MAX) errors.push('Gambar terlalu besar (maks ±300 KB)');
     else if (!QUESTION_IMAGE_RE.test(q.image)) errors.push('Gambar harus PNG/JPEG/WEBP');

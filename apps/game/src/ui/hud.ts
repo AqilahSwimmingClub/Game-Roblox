@@ -51,7 +51,7 @@ function ikon(nama: string) {
 const EMOTES = ['Lambai', 'Hore', 'Ke sana', 'Joget', 'Berpikir', 'Suka'];
 
 /** Bintang lima sudut (penanda misi di peta mini). */
-function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number) {
+export function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number) {
   for (let i = 0; i < 10; i++) {
     const a = rot - Math.PI / 2 + (i * Math.PI) / 5;
     const q = i % 2 ? r * 0.48 : r;
@@ -220,7 +220,7 @@ export class Hud {
   /** Kemajuan misi; tanpa target dari guru, sasarannya naik tiap 5 soal. */
   private drawMisi(world: WorldId, dekat: { d: number; a: number } | null) {
     const n = this.target ?? (Math.floor(this.dijawab / 5) + 1) * 5;
-    const jarak = dekat ? `Soal terdekat ${Math.round(dekat.d)} m` : 'Semua soal di sini selesai!';
+    const jarak = dekat ? `Misi terdekat ${Math.round(dekat.d)} m` : this.target && this.dijawab < this.target ? 'Misi lainnya ada di dunia lain!' : 'Semua misi selesai!';
     const key = `${world}|${this.dijawab}/${n}|${jarak}`;
     if (key !== this.misiKe) {
       this.misiKe = key;
@@ -321,12 +321,12 @@ export class Hud {
       c.fill();
     }
     for (const p of points) {
-      c.fillStyle = p.done ? '#2FBF71' : p.surprise ? '#8B5CF6' : '#FFC93C';
+      if (p.done) continue; // misi selesai: penandanya hilang
+      c.fillStyle = p.surprise ? '#8B5CF6' : '#FFC93C';
       c.strokeStyle = '#1E2A4A';
       c.lineWidth = 2;
       c.beginPath();
-      if (p.done) c.arc(tx(p.x), tz(p.z), 4, 0, Math.PI * 2);
-      else star(c, tx(p.x), tz(p.z), 11, -camYaw);
+      star(c, tx(p.x), tz(p.z), 11, -camYaw);
       c.fill();
       c.stroke();
     }

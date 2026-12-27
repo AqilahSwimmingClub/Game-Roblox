@@ -11,7 +11,7 @@ import { ANIM, AvatarMesh, PAK_FAHMI } from '../engine/avatar.js';
 import { blobShadow, toyMaterial } from '../engine/toy.js';
 import { makeLabelSprite } from '../engine/signs.js';
 import type { Engine } from '../engine/engine.js';
-import { QuestionPoints, ACTION_LABEL, objectName } from './questionPoints.js';
+import { QuestionPoints, actionLabel, objectName } from './questionPoints.js';
 import { Bus } from './bus.js';
 import { LivingCity } from './living/index.js';
 import { Ambience } from './ambience/index.js';
@@ -246,7 +246,7 @@ export class Stage {
     }
     if (this.points) {
       const pt = this.points.nearest(x, y, z, 3.2);
-      if (pt) return { kind: 'soal', id: pt.id, label: ACTION_LABEL[pt.object] ?? 'Buka', object: objectName(pt.object) };
+      if (pt) return { kind: 'soal', id: pt.id, label: actionLabel(pt.object), object: objectName(pt.object) };
     }
     for (const l of this.lifts) if (Math.hypot(l.x - x, l.z - z) < 2 && Math.abs(l.y - y) < 2.5) return { kind: 'lift', id: l.id, label: l.label };
     if (this.rak && Math.hypot(this.rak.x - x, this.rak.z - z) < 3 && Math.abs(this.rak.y - y) < 3) return { kind: 'rak', id: this.rak.id, label: this.rak.label };
@@ -264,9 +264,12 @@ export class Stage {
   }
 
   setPoints(list: ActivePoint[], done?: string[]) {
-    // Titik misi pedagang/warga (id V..) ditampilkan oleh pedagangnya sendiri, bukan sebagai tanda tanya.
-    this.points?.setPoints(list.filter((p) => !p.id.startsWith('V')));
+    // Mode Misi: warga yang memegang misi ikut diberi bintang (dunia 3D, peta mini, peta besar).
+    // Mode lain: semua warga punya misi dan memasang tanda "!" sendiri.
+    const misi = list.some((p) => p.misi);
+    this.points?.setPoints(misi ? list : list.filter((p) => !p.id.startsWith('V')));
     if (this.living) {
+      this.living.vendors.missions = misi ? new Set(list.filter((p) => p.id.startsWith('V')).map((p) => p.id)) : null;
       for (const p of list) if (p.id.startsWith('V') && p.done) this.living.vendors.done.add(p.id);
       for (const id of done ?? []) if (id.startsWith('V')) this.living.vendors.done.add(id);
     }

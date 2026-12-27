@@ -10,7 +10,7 @@ import { Engine } from './engine/engine.js';
 import { Input } from './engine/input.js';
 import { FollowCamera } from './engine/camera.js';
 import { Stage, type Prompt } from './world/stage.js';
-import { music } from './world/audio.js';
+import { music, sfx } from './world/audio.js';
 import { LocalPlayer } from './world/localPlayer.js';
 import { RemotePlayers } from './world/remotePlayers.js';
 import { Effects } from './world/effects.js';
@@ -294,6 +294,7 @@ const mobilityHost: MobilityHost = {
   useRift: (id) => net.useRift(id),
   startMission: (v: Vendor) => void openQuestion(v.id),
   missionDone: (id) => !!stage?.living?.vendors.done.has(id),
+  hasMission: (id) => stage?.living?.vendors.missions?.has(id) ?? true,
   toLobby: () => void goScene('lobi'),
   gateWorlds: () =>
     WORLDS.map((w) => {
@@ -346,6 +347,12 @@ async function openQuestion(pointId: string) {
       if (!finished) net.closeQuestion();
       questionOpen = false;
       lockInput('soal', false);
+      const target = session?.misi ? session.progressTarget : null;
+      if (finished && target && lastScore.dijawab >= target) {
+        sfx.victory();
+        notify(`Hebat! Semua ${target} misi selesai. Tunggu gurumu membuka podium, ya!`, 'sukses');
+        if (player) effects.confetti(new THREE.Vector3(player.body.x, player.body.y + 4, player.body.z));
+      }
     },
   );
 }
@@ -731,12 +738,14 @@ if (debug) {
       input.jump = false;
     },
     walking: () => autopilot !== null,
-    openPoints: () => (stage?.points?.list() ?? []).filter((e) => !e.done && !e.p.hidden).map((e) => ({ id: e.p.id, x: e.p.x, y: e.p.y, z: e.p.z, object: e.p.object })),
+    openPoints: () => (stage?.points?.list() ?? []).filter((e) => !e.done && !e.p.hidden && !e.p.id.startsWith('V')).map((e) => ({ id: e.p.id, x: e.p.x, y: e.p.y, z: e.p.z, object: e.p.object })),
     action: () => void doAction(),
     control: (c: Record<string, boolean>) => mobility?.setControl(c),
     /** Uji keamanan (mode ?debug=1): kirim permintaan mentah — server tetap memvalidasi semuanya. */
     raw: { enterVehicle: (id: string) => net.enterVehicle(id), useRift: (id: string) => net.useRift(id), setJetpack: (on: boolean, st?: string) => net.setJetpack(on, st), buy: (v: string, i: string, q: number) => mobilityHost.buy(v, i, q), useItem: (i: string) => mobilityHost.useItem(i), give: (to: string, i: string, q: number) => offerApi.create('hadiah', to, { itemId: i, qty: q }, null), respond: (id: string, a: boolean) => offerApi.respond(id, a), cancel: (id: string) => offerApi.cancel(id) },
     friends: (r = 50) => (player ? remote.near(player.body.x, player.body.z, r) : []),
+    /** Warga yang memegang misi yang belum selesai (mode Misi). */
+    vendorMissions: () => (stage?.points?.list() ?? []).filter((e) => !e.done && e.p.id.startsWith('V')).map((e) => ({ id: e.p.id, x: e.p.x, y: e.p.y, z: e.p.z })),
     vendors: () => stage?.living?.layout.vendors.map((v) => ({ id: v.id, x: v.x, y: v.y, z: v.z })) ?? [],
     rifts: () => stage?.living?.layout.rifts.map((r) => ({ id: r.id, x: r.x, y: r.y, z: r.z, to: r.to })) ?? [],
     /** Uji: putuskan transport Socket.IO seperti jaringan HP yang hilang (klien menyambung ulang sendiri). */
@@ -771,6 +780,7 @@ function exposeState() {
     podium: stage?.podiumShown ?? [],
     podiumShow: podiumShow?.state() ?? null,
     points: stage?.points?.list().length ?? 0,
+    misi: session?.misi ? { target: session.progressTarget, selesai: lastScore.dijawab, terbuka: (stage?.points?.list() ?? []).filter((e) => !e.done).length } : null,
     score: lastScore.poin,
     status: session?.status ?? null,
     prompt: prompt?.kind ?? null,

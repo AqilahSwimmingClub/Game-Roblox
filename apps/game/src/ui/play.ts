@@ -1,6 +1,7 @@
 /** Layar 9–13: Pop-up Soal, Hasil Jawaban, Hasil Akhir, Podium, hitung mundur, peta besar. */
-import { KOTA, KOTA_WORLD_HALF, worldZones, worldLayout, WORLD_ENV, type WorldId, type AnswerPayload, type AnswerResultMsg, type FinalResultMsg, type PublicQuestion, plainText } from '@eduverse/shared';
+import { formatWaktu, KOTA, KOTA_WORLD_HALF, worldZones, worldLayout, WORLD_ENV, type WorldId, type AnswerPayload, type AnswerResultMsg, type FinalResultMsg, type PublicQuestion, plainText } from '@eduverse/shared';
 import { h, btn, ui } from './dom.js';
+import { star } from './hud.js';
 import { rich, richInline } from './rich.js';
 import { sfx } from '../world/audio.js';
 import { drawLandmarks, LANDMARK_LEGEND } from '../world/living/landmarks.js';
@@ -158,7 +159,7 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
     }
     if (r.canRetry) {
       sfx.retry();
-      msg.textContent = q.type === 'pgk' ? 'Hampir! Pilihanmu belum tepat semua. Coba lagi (poin 50%).' : q.type === 'kategori' ? 'Hampir! Masih ada yang belum tepat. Coba lagi (poin 50%).' : 'Hampir! Coba lagi (poin 50%).';
+      msg.textContent = q.type === 'pgk' ? 'Hampir! Pilihanmu belum tepat semua. Coba lagi, poinnya setengah.' : q.type === 'kategori' ? 'Hampir! Masih ada yang belum tepat. Coba lagi, poinnya setengah.' : 'Hampir! Coba lagi, poinnya setengah.';
       if (q.type === 'pgk' || q.type === 'kategori') {
         // pilihan lama tetap terlihat agar mudah diperbaiki; tombol aktif lagi begitu ada yang diubah
         answer = null;
@@ -176,12 +177,13 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
     [...optBtns, ...katBtns.flat()].forEach((b) => (b.disabled = true));
     footer.replaceChildren();
     if (r.correct) {
-      sfx.correct();
+      sfx.mission();
+      confetti(layer);
       const d = r.breakdown;
       const parts = d ? [`Dasar +${d.dasar}`, d.cepat ? `Cepat +${d.cepat}` : '', d.tersembunyi ? `Lokasi tersembunyi +${d.tersembunyi}` : '', d.beruntun ? `Beruntun ${r.streak} +${d.beruntun}` : '', d.kejutan ? 'Soal Kejutan ×2' : ''].filter(Boolean) : [];
       footer.append(
-        h('div', { class: 'stempel benar pop' }, `BENAR! +${d?.total ?? 0}`),
-        h('div', { class: 'muted center', style: 'font-weight:900' }, parts.join(' · ')),
+        h('div', { class: 'stempel benar misi-selesai' }, h('i', { 'aria-hidden': 'true' }, '★'), h('span', null, 'MISI SELESAI!'), h('b', null, `+${d?.total ?? 0}`)),
+        parts.length > 1 || r.breakdown?.dasar !== d?.total ? h('div', { class: 'muted center', style: 'font-weight:900' }, parts.join(' · ')) : '',
       );
       if (r.streak >= 3 && r.streak % 3 === 0) footer.append(h('div', { class: 'chip', style: 'background:#FF8A3D;color:#fff;align-self:center' }, `Beruntun ${r.streak} jawaban benar!`));
     } else {
@@ -189,7 +191,7 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
       let kunci = '';
       if (r.correctAnswer?.type === 'isian') kunci = ` Jawaban yang benar: ${r.correctAnswer.text}.`;
       if (r.correctAnswer?.type === 'jodoh') kunci = ' Pasangan yang benar: ' + q.options.map((l, i) => `${l} → ${q.right[(r.correctAnswer as { pairs: number[] }).pairs[i]!] ?? '?'}`).join('; ') + '.';
-      footer.append(h('div', { class: 'stempel salah pop' }, 'Hampir!'), h('div', { class: 'center', style: 'font-weight:800' }, `Jawaban yang benar ditandai hijau.${kunci}`));
+      footer.append(h('div', { class: 'stempel salah pop' }, 'Hampir!'), h('div', { class: 'center', style: 'font-weight:800' }, `Tidak apa-apa, misi ini selesai tanpa poin. Jawaban yang benar ditandai hijau.${kunci}`));
     }
     if (r.explanation) footer.append(h('div', { class: 'panel tipis', style: 'padding:10px 14px;font-weight:700' }, rich(r.explanation)));
     footer.append(btn('LANJUT JELAJAH', 'biru besar', close));
@@ -199,7 +201,7 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
   const head = h(
     'header',
     { style: q.surprise ? 'background:#8B5CF6' : '' },
-    h('div', { class: 'grow' }, h('div', { style: 'font-family:Fredoka;font-size:20px' }, `${q.object} · ${q.location}`), h('div', { style: 'font-weight:800;font-size:15px' }, `${q.subject} · ${q.typeLabel}${q.attempt === 2 ? ' · Kesempatan kedua' : ''}`)),
+    h('div', { class: 'grow' }, h('div', { style: 'font-family:Fredoka;font-size:20px' }, `Misi · ${q.location}`), h('div', { style: 'font-weight:800;font-size:15px' }, `${q.subject} · ${q.typeLabel}${q.attempt === 2 ? ' · Kesempatan kedua' : ''}`)),
     h('span', { class: 'poin-chip' }, `+${q.points}`),
     btn('X', 'putih kecil', close, { 'aria-label': 'Tutup soal', style: 'width:48px;padding:0' }),
   );
@@ -208,6 +210,15 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
   ui.add(layer);
   sfx.open();
   return { close: () => layer.remove() };
+}
+
+/** Kertas warna-warni di atas pop-up soal (murni CSS, hilang sendiri). */
+function confetti(layer: HTMLElement) {
+  const warna = ['#3BA7FF', '#FFC93C', '#2FBF71', '#FF8A3D', '#8B5CF6', '#E86FA8'];
+  const el = h('div', { class: 'kertas-warna', 'aria-hidden': 'true' });
+  for (let i = 0; i < 36; i++) el.append(h('i', { style: `left:${Math.random() * 100}%;background:${warna[i % 6]};animation-delay:${(Math.random() * 0.5).toFixed(2)}s;--geser:${Math.round(Math.random() * 160 - 80)}px` }));
+  layer.append(el);
+  setTimeout(() => el.remove(), 3200);
 }
 
 /** Layar 12 — Hasil Akhir. */
@@ -229,6 +240,7 @@ export function showFinal(r: FinalResultMsg, onPodium: () => void) {
           h('div', { class: 'tile', style: 'background:#BFEBD1' }, h('div', { class: 'v' }, `${r.benar}/${r.dijawab}`), h('div', { class: 'k' }, 'Benar / dijawab')),
           h('div', { class: 'tile', style: 'background:#CFE6FF' }, h('div', { class: 'v' }, r.rank ? `#${r.rank}` : '—'), h('div', { class: 'k' }, `dari ${r.total} siswa`)),
         ),
+        h('p', { class: 'center', style: 'font-weight:900;margin:0' }, `Misi selesai: ${r.dijawab}${r.target ? ` dari ${r.target}` : ''}${r.waktuMs ? ` · Waktu: ${formatWaktu(r.waktuMs)}` : ''}`),
         h('div', { class: 'row wrap', style: 'justify-content:center' }, ...(r.lencana.length ? r.lencana : ['Berani Mencoba']).map((l) => h('span', { class: 'lencana' }, `Lencana: ${l}`))),
         h('p', { class: 'center muted', style: 'font-weight:800;margin:0' }, r.saran),
         h('p', { class: 'center', style: 'font-weight:900;margin:0' }, 'Tunggu gurumu membuka Podium Juara…'),
@@ -255,8 +267,8 @@ export function showMap(px: number, pz: number, points: { x: number; z: number; 
   const S = landscape ? Math.min(window.innerHeight - 36, window.innerWidth - 260) : Math.min(window.innerWidth - 32, window.innerHeight - 220);
   const cv = h('canvas', { width: 900, height: 900, style: `width:${S}px;height:${S}px;border-radius:20px;background:${world === 'kota' ? '#9ed98f' : WORLD_ENV[world].mapBg}` }) as HTMLCanvasElement;
   const c = cv.getContext('2d')!;
-  // Di luar pagar kota (Bandara / Kawasan Gedung Tinggi) peta diperbesar cakupannya.
-  const HALF = world !== 'kota' ? WORLD_ENV[world].mapHalf : Math.abs(px) > KOTA.half || Math.abs(pz) > KOTA.half ? KOTA_WORLD_HALF : KOTA.half;
+  // Pemain atau misi di luar pagar kota (Bandara / Kawasan Gedung Tinggi) → cakupan peta diperbesar.
+  const HALF = world !== 'kota' ? WORLD_ENV[world].mapHalf : [{ x: px, z: pz }, ...points.filter((p) => !p.done)].some((p) => Math.abs(p.x) > KOTA.half || Math.abs(p.z) > KOTA.half) ? KOTA_WORLD_HALF : KOTA.half;
   const k = 900 / (HALF * 2);
   const t = (v: number) => (v + HALF) * k;
   for (const z of worldZones(world)) {
@@ -278,17 +290,22 @@ export function showMap(px: number, pz: number, points: { x: number; z: number; 
   road(-KOTA.sideX, 0, 9, KOTA.half * 2);
   road(KOTA.sideX, 0, 9, KOTA.half * 2);
   }
-  for (const p of points) {
-    c.fillStyle = p.done ? '#2FBF71' : p.surprise ? '#8B5CF6' : '#FFC93C';
-    c.beginPath();
-    c.arc(t(p.x), t(p.z), 6, 0, Math.PI * 2);
-    c.fill();
-  }
   drawLandmarks(c, t, t, HALF > KOTA.half ? 7 : 9, { labels: false, world });
   c.font = '800 20px Nunito, sans-serif';
   c.textAlign = 'center';
   c.fillStyle = '#1E2A4A';
   for (const z of worldZones(world)) c.fillText(z.nama, t(z.label.x), t(z.label.z));
+  // bintang misi paling atas (di bawah penanda pemain) agar tidak tertutup ikon warga & parkir
+  for (const p of points) {
+    if (p.done) continue;
+    c.fillStyle = p.surprise ? '#8B5CF6' : '#FFC93C';
+    c.strokeStyle = '#1E2A4A';
+    c.lineWidth = 3;
+    c.beginPath();
+    star(c, t(p.x), t(p.z), 15, 0);
+    c.fill();
+    c.stroke();
+  }
   c.fillStyle = '#3BA7FF';
   c.strokeStyle = '#fff';
   c.lineWidth = 4;
@@ -300,7 +317,7 @@ export function showMap(px: number, pz: number, points: { x: number; z: number; 
     layer.remove();
     document.body.classList.remove('mv-dialog');
   };
-  const legend = h('div', { class: 'row wrap', style: `justify-content:center;gap:6px;${landscape ? 'flex-direction:column;align-items:stretch;width:220px' : ''}` }, h('span', { class: 'chip' }, 'Bulat kuning: soal'), h('span', { class: 'chip' }, 'Hijau: selesai'), h('span', { class: 'chip' }, 'Biru: kamu'), ...LANDMARK_LEGEND.map(([col, nama]) => h('span', { class: 'chip' }, h('i', { style: `display:inline-block;width:12px;height:12px;border-radius:4px;background:${col}` }), nama)), btn('Tutup Peta', 'putih', close));
+  const legend = h('div', { class: 'row wrap', style: `justify-content:center;gap:6px;${landscape ? 'flex-direction:column;align-items:stretch;width:220px' : ''}` }, h('span', { class: 'chip' }, 'Bintang kuning: misi'), h('span', { class: 'chip' }, 'Biru: kamu'), ...LANDMARK_LEGEND.map(([col, nama]) => h('span', { class: 'chip' }, h('i', { style: `display:inline-block;width:12px;height:12px;border-radius:4px;background:${col}` }), nama)), btn('Tutup Peta', 'putih', close));
   const layer = h('div', { class: 'screen gelap', style: `z-index:23;flex-direction:${landscape ? 'row' : 'column'};gap:12px` }, cv, legend);
   document.body.classList.add('mv-dialog');
   ui.add(layer);

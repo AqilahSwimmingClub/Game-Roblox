@@ -301,6 +301,15 @@ body.touch .desk-only { display: none !important; }
 .stempel { font-family: 'Fredoka'; font-size: 44px; font-weight: 700; text-align: center; }
 .stempel.benar { color: var(--hijau); }
 .stempel.salah { color: var(--oranye); }
+.misi-selesai { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 12px; animation: misi-masuk 0.6s cubic-bezier(0.2, 1.7, 0.4, 1); }
+.misi-selesai i { font-style: normal; color: var(--kuning); -webkit-text-stroke: 2px #b56a00; display: inline-block; animation: misi-bintang 0.9s ease-out; }
+.misi-selesai b { background: var(--kuning); color: var(--navy); border-radius: 999px; padding: 0 16px; font-size: 0.8em; }
+@keyframes misi-masuk { 0% { transform: scale(0.3); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes misi-bintang { from { transform: rotate(-200deg) scale(0.2); } to { transform: none; } }
+.kertas-warna { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.kertas-warna i { position: absolute; top: -16px; width: 10px; height: 16px; border-radius: 3px; animation: kertas-jatuh 2.4s ease-in both; }
+@keyframes kertas-jatuh { to { transform: translate(var(--geser), 108vh) rotate(720deg); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .kertas-warna { display: none; } .misi-selesai, .misi-selesai i { animation: none; } }
 
 /* ── Papan skor / hasil ── */
 .lb-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #fff; font-weight: 800; }

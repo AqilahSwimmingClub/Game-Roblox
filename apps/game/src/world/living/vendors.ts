@@ -60,6 +60,8 @@ export class VendorSystem {
   viewDistance = 110;
   private accum = 1;
   done = new Set<string>();
+  /** Mode Misi: id warga yang memegang misi (bintangnya digambar QuestionPoints). null = semua warga punya misi. */
+  missions: Set<string> | null = null;
 
   constructor(scene: THREE.Scene, vendors: Vendor[]) {
     scene.add(this.root);
@@ -141,7 +143,7 @@ export class VendorSystem {
       } else vw.avatar.emote = -1;
       vw.avatar.update(dt, ANIM.idle, 0);
       if (vw.mark) {
-        vw.mark.visible = !this.done.has(vw.v.id);
+        vw.mark.visible = !this.missions && !this.done.has(vw.v.id);
         vw.mark.position.y = 3.55 + Math.sin(t * 3 + vw.v.x) * 0.15;
       }
     }

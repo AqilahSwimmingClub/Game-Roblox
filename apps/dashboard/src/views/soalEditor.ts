@@ -174,7 +174,7 @@ export function soalEditor(paket: PaketRef, q: QuestionRecord | undefined, done:
   });
 
   // ---------- rincian yang jarang diubah ----------
-  const points = h('input', { class: 'in', type: 'number', min: '10', max: '1000', step: '10', value: String(q?.points ?? 100) }) as HTMLInputElement;
+  const points = h('input', { class: 'in', type: 'number', min: '1', max: '1000', step: '1', value: String(q?.points ?? 100) }) as HTMLInputElement;
   const difficulty = h('select', { class: 'in' }, ...['mudah', 'sedang', 'sulit'].map((d) => h('option', { value: d, selected: (q?.difficulty ?? 'sedang') === d }, d))) as HTMLSelectElement;
   const subject = h('select', { class: 'in' }, ...[...new Set([...SUBJECTS, paket.subject])].map((x) => h('option', { value: x, selected: x === (q?.subject ?? paket.subject) }, x))) as HTMLSelectElement;
   const grade = h('select', { class: 'in' }, ...[1, 2, 3, 4, 5, 6].map((g) => h('option', { value: String(g), selected: (q?.grade ?? paket.grade) === g }, `Kelas ${g}`))) as HTMLSelectElement;

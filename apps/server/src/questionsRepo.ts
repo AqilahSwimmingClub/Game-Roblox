@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { questionFingerprint, validateQuestion, type QuestionRecord, type AnswerKey, type QuestionSource, type SessionQuestionSource, type Difficulty } from '@eduverse/shared';
+import { MISI_MAX, questionFingerprint, validateQuestion, type QuestionRecord, type AnswerKey, type QuestionSource, type SessionQuestionSource, type Difficulty } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 
 export type QuestionInput = Omit<QuestionRecord, 'id'>;
@@ -326,6 +326,15 @@ export async function poolCount(teacherId: string, f: PoolFilter) {
   const w = poolWhere(teacherId, f, params);
   const r = await query<{ subject: string; source: string; difficulty: string; n: number }>(`SELECT subject, source, difficulty, count(*)::int AS n FROM questions WHERE ${w} GROUP BY 1, 2, 3`, params);
   return { total: r.rows.reduce((a, x) => a + x.n, 0), rows: r.rows };
+}
+
+/** Soal untuk mode Misi (tanpa isinya): hanya yang bisa muncul di dunia aktif. */
+export async function missionQuestions(teacherId: string, f: PoolFilter, worlds: string[]): Promise<{ id: string; world: string }[]> {
+  const params: unknown[] = [];
+  const w = poolWhere(teacherId, f, params);
+  params.push(['semua', ...worlds], MISI_MAX);
+  const r = await query<{ id: string; world: string }>(`SELECT id, world FROM questions WHERE ${w} AND world = ANY($${params.length - 1}) ORDER BY id LIMIT $${params.length}`, params);
+  return r.rows;
 }
 
 /** Pilih N soal acak dari saringan (disimpan ke sesi agar semua siswa memakai set yang sama). */

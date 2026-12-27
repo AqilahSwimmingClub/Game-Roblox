@@ -188,7 +188,7 @@ try {
     await teacher.getByRole('heading', { name: 'Kuis IPAS 1' }).waitFor({ timeout: 10000 });
     must((await http('/questions/paket')).body.items.find((x) => x.topic === 'Kuis IPAS 1')?.n === 2, 'judul paket tidak berubah');
     await teacher.getByRole('button', { name: 'Mainkan paket ini' }).click();
-    await teacher.getByText('2 soal akan dipakai').waitFor({ timeout: 10000 });
+    await teacher.getByText('2 soal = 2 titik misi').waitFor({ timeout: 10000 });
     await teacher.getByRole('link', { name: 'Bank Soal' }).first().click();
     teacher.once('dialog', (d) => d.accept());
     await teacher.locator('[data-paket="Kuis IPAS 1"]').getByRole('button', { name: 'Hapus' }).click();

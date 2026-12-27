@@ -48,6 +48,12 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
 export const sfx = {
   click: () => tone(880, 0, 0.08, 'sine', 0.15),
   correct: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.08, 0.25, 'triangle', 0.25)),
+  /** Misi selesai: nada naik ceria + gemerincing. */
+  mission: () => {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.25));
+    [262, 392].forEach((f, i) => tone(f, i * 0.18, 0.4, 'sine', 0.14));
+    [2093, 2637, 3136, 2637, 3520].forEach((f, i) => tone(f, 0.45 + i * 0.07, 0.18, 'sine', 0.09));
+  },
   retry: () => [392, 330].forEach((f, i) => tone(f, i * 0.12, 0.25, 'sine', 0.2)),
   open: () => [660, 990].forEach((f, i) => tone(f, i * 0.06, 0.15, 'sine', 0.18)),
   countdown: (final: boolean) => tone(final ? 1046 : 523, 0, final ? 0.5 : 0.18, 'square', 0.12),

@@ -6,6 +6,7 @@ import ExcelJS from 'exceljs';
 import { questionFingerprint, validateQuestion, SUBJECTS, type AnswerKey, type QuestionType, type Difficulty } from '@eduverse/shared';
 import type { QuestionInput } from './questionsRepo.js';
 import { resolveKey } from './cbtText.js';
+import { toCsv } from './tableText.js';
 import type { ImportDefaults } from './importFiles.js';
 
 export interface PreviewRow {
@@ -175,20 +176,21 @@ export function buildQuestion(f: RawFields, d?: ImportDefaults): { question: Que
 
 const XLSX_HEADERS = ['kelas', 'fase', 'mapel', 'materi', 'capaian', 'tipe', 'soal', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e', 'kunci', 'pembahasan', 'kesulitan', 'poin', 'dunia'];
 
-export async function parseXlsx(buf: Buffer, d?: ImportDefaults): Promise<PreviewRow[]> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buf as unknown as ArrayBuffer);
-  const ws = wb.worksheets[0];
-  if (!ws) return [{ row: 0, question: null, errors: ['File Excel tidak memiliki sheet'], fingerprint: null, duplicate: false }];
-  const header = (ws.getRow(1).values as unknown[]).map((v) => cellText(v).toLowerCase());
+/** Satu baris tabel (Excel/CSV/JSON) dengan nomor barisnya di berkas. */
+export interface TableRow {
+  n: number;
+  cells: unknown[];
+}
+
+/** Baris tabel berkolom templat EDUVERSE (soal, tipe, opsi_a…, kunci, …) → soal. Baris pertama = judul kolom. */
+export function readTemplateRows(rows: TableRow[], d?: ImportDefaults): PreviewRow[] {
+  const header = Array.from(rows[0]?.cells ?? [], (v) => cellText(v).toLowerCase());
   const col = (name: string) => header.indexOf(name);
   if (col('soal') < 0) return [{ row: 1, question: null, errors: ['Kolom "soal" tidak ditemukan. Gunakan template EDUVERSE.'], fingerprint: null, duplicate: false }];
   const out: PreviewRow[] = [];
-  ws.eachRow((row, n) => {
-    if (n === 1 || out.length >= MAX_ROWS) return;
-    const v = row.values as unknown[];
-    const get = (name: string) => (col(name) >= 0 ? cellText(v[col(name)]) : '');
-    if (!get('soal')) return;
+  for (const { n, cells } of rows.slice(1, MAX_ROWS + 1)) {
+    const get = (name: string) => (col(name) >= 0 ? cellText(cells[col(name)]) : '');
+    if (!get('soal')) continue;
     const f: RawFields = {
       kelas: get('kelas'),
       fase: get('fase'),
@@ -206,7 +208,7 @@ export async function parseXlsx(buf: Buffer, d?: ImportDefaults): Promise<Previe
     };
     const { question, errors } = buildQuestion(f, d);
     out.push({ row: n, question, errors, fingerprint: question ? questionFingerprint(question) : null, duplicate: false });
-  });
+  }
   return out;
 }
 
@@ -271,10 +273,31 @@ export async function templateXlsx(): Promise<Buffer> {
     'BS: kunci = Benar atau Salah.',
     'ISIAN: kunci = jawaban yang diterima, pisahkan dengan | (contoh 60|enam puluh).',
     'JODOH: isi opsi_a..opsi_e dengan "kiri = kanan" (pasangan yang benar).',
-    'kesulitan: mudah | sedang | sulit · poin: 10–1000 · dunia: semua | kota | hutan | laut | angkasa.',
+    'kesulitan: mudah | sedang | sulit · poin: 1–1000 · dunia: semua | kota | hutan | laut | angkasa.',
   ].forEach((t) => info.addRow([t]));
   info.getColumn(1).width = 110;
   return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** Tabel soal sederhana: satu baris = satu soal = satu misi. */
+const SIMPLE_HEAD = ['pertanyaan', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'jawaban_benar', 'poin'];
+const SIMPLE_ROWS: (string | number)[][] = [
+  ['Hasil dari 12 × 5 adalah …', '50', '60', '65', '70', 'B', 10],
+  ['Ibu kota Provinsi Jawa Barat adalah …', 'Bandung', 'Semarang', 'Surabaya', 'Serang', 'A', 10],
+  ['Hewan yang mengalami metamorfosis sempurna adalah …', 'Kucing', 'Ayam', 'Kupu-kupu', 'Ikan', 'C', 20],
+];
+export async function simpleTemplate(kind: 'xlsx' | 'csv' | 'json'): Promise<{ body: Buffer; type: string }> {
+  if (kind === 'json') return { type: 'application/json; charset=utf-8', body: Buffer.from(`${JSON.stringify(SIMPLE_ROWS.map((r) => Object.fromEntries(SIMPLE_HEAD.map((k, i) => [k, r[i]]))), null, 2)}\n`) };
+  if (kind === 'csv') return { type: 'text/csv; charset=utf-8', body: Buffer.from(toCsv([SIMPLE_HEAD, ...SIMPLE_ROWS])) };
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Soal');
+  ws.addRow(SIMPLE_HEAD).font = { bold: true };
+  for (const r of SIMPLE_ROWS) ws.addRow(r);
+  ws.columns.forEach((c, i) => (c.width = i ? 16 : 56));
+  const info = wb.addWorksheet('Petunjuk');
+  for (const t of ['Satu baris = satu soal = satu titik misi di dalam game (15 soal = 15 misi).', 'Hapus contoh di lembar "Soal", lalu isi soal Anda. Jangan mengubah judul kolom di baris pertama.', 'jawaban_benar: huruf A, B, C, atau D (boleh juga menulis isi jawabannya).', 'poin: angka 1–1000, boleh berbeda untuk setiap soal.', 'opsi_c dan opsi_d boleh dikosongkan bila pilihannya hanya dua atau tiga.']) info.addRow([t]);
+  info.getColumn(1).width = 100;
+  return { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: Buffer.from(await wb.xlsx.writeBuffer()) };
 }
 
 export const WORD_TEMPLATE = `Soal: Hasil dari 1/2 + 1/4 adalah …
