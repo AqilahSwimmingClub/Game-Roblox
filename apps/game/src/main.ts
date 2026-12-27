@@ -19,6 +19,7 @@ import { h, ui, notify } from './ui/dom.js';
 import { splash, welcome, masukSesi, pilihIdentitas, menungguGuru } from './ui/intro.js';
 import { pilihAvatar } from './ui/avatarScreen.js';
 import { Hud, WaitingRoom } from './ui/hud.js';
+import { journal, showDiscovery, showJournal } from './world/discoveries.js';
 import { showQuestion, showFinal, countdown, showMap, blocker } from './ui/play.js';
 import { PodiumShow, type PodiumMsg } from './world/podiumShow.js';
 import { Mobility, type MobilityHost, type MobilityPrompt } from './world/living/mobility.js';
@@ -108,6 +109,7 @@ const hud = new Hud({
   },
   toLobby: () => void goScene('lobi'),
   avatar: () => void changeAvatar(),
+  jurnal: () => showJournal(stage && isWorldId(stage.scene) ? stage.scene : null),
 });
 hud.onMapOpen = () => {
   if (!player || !stage?.points) return;
@@ -122,6 +124,7 @@ const WORLD_COLOR: Record<WorldId, string> = { kota: '#FF8A3D', hutan: '#2FBF71'
 
 // ───────────────────────── adegan ─────────────────────────
 function loadStage(scene: SceneId) {
+  if (me) journal.load(`${me.absen}-${me.nama}`);
   podiumShow?.dispose();
   podiumShow = null;
   stage?.dispose();
@@ -129,6 +132,13 @@ function loadStage(scene: SceneId) {
   effects.clear();
   stage = new Stage(engine, scene);
   mobility?.setCity(stage.living, stage.living ? stage.collision : null);
+  if (stage.discoveries)
+    stage.discoveries.onFound = (d, at) => {
+      if (!isWorldId(scene)) return;
+      showDiscovery(scene, d);
+      effects.sparkle(at);
+      effects.confetti(at, 90);
+    };
   if (session) stage.setEnabledWorlds(session.worlds);
   applyQuality();
   if (!isWorldId(scene)) {
@@ -654,13 +664,7 @@ engine.onFrame((dt, t) => {
   if (isWorldId(stage.scene) && WORLD_ENV[stage.scene].oxygen && !mobility?.driving) {
     const under = player.body.submerged >= 0.98;
     document.body.classList.toggle('bawah-air', under);
-    // tampilan bawah air: langit & kabut biru laut
-    const sky = under ? 0x1f6f9f : WORLD_ENV[stage.scene].sky;
-    const bg = engine.scene.background as THREE.Color | null;
-    if (bg && bg.getHex() !== sky) {
-      bg.setHex(sky);
-      (engine.scene.fog as THREE.Fog | null)?.color.setHex(under ? 0x1f6f9f : WORLD_ENV[stage.scene].fog);
-    }
+    stage.setUnderwater(under);
     oxygen = under ? Math.max(0, oxygen - dt) : Math.min(OXYGEN_SECONDS, oxygen + dt * 6);
     hud.setOxygen(under || oxygen < OXYGEN_SECONDS ? oxygen / OXYGEN_SECONDS : null);
     music.setUnderwater(under);
@@ -672,6 +676,7 @@ engine.onFrame((dt, t) => {
       notify('Oksigen habis! Kamu dibawa naik ke permukaan. Ambil napas dulu ya.', 'peringatan');
     }
   } else {
+    stage.setUnderwater(false);
     hud.setOxygen(null);
     document.body.classList.remove('bawah-air');
     music.setUnderwater(false);
@@ -692,6 +697,7 @@ engine.onFrame((dt, t) => {
   }
   engine.followSun(b.x, b.y, b.z);
   stage.update(dt, t, b.x, b.z, net.serverNow());
+  if (!mobility?.driving && !riding && !busy) stage.discoveries?.update(t, b.x, b.y, b.z);
   remote.update(dt, engine.camera.position);
 
   // Tombol interaksi hanya muncul saat dekat objek

@@ -411,3 +411,13 @@ body.bawah-air::after {
   .podium-mini { padding: 4px 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .podium-judul, .podium-trio, .podium-kartu { animation: none !important; transition: none !important; opacity: 1; } }
+
+/* ── Jurnal Penjelajah & kartu penemuan ── */
+.penemuan { position: fixed; top: calc(var(--hud-top, 70px) + 58px); left: 50%; transform: translateX(-50%); z-index: 21; width: min(400px, calc(100vw - 40px)); padding: 10px 14px; font-weight: 800; font-size: clamp(12px, 3.2vmin, 15px); line-height: 1.35; border-color: #ffc93c; pointer-events: none !important; animation: pop 0.3s; }
+.penemuan-judul { font-family: 'Fredoka', sans-serif; font-size: 1.15em; color: #a85d00; margin-bottom: 2px; }
+.jurnal { width: min(620px, 100%); max-height: 100%; overflow: hidden; }
+.jurnal-tab { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; flex: none; }
+.jurnal-tab .opt { min-height: 44px; font-size: 14px; padding: 4px 8px; }
+.jurnal-isi { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; gap: 6px; }
+.jurnal-baris { display: grid; gap: 2px; padding: 8px 12px; border-radius: 12px; background: #eef3fa; font-weight: 700; font-size: 14px; }
+.jurnal-baris.ok { background: #fff4cf; }

@@ -7,8 +7,10 @@
  * - Frustum culling bawaan Three.js bekerja per chunk karena bounding sphere tiap chunk kecil.
  */
 import * as THREE from 'three';
-import type { Box, Disc, Sign, Tree, Lamp } from '@eduverse/shared';
+import type { Box, Disc, SceneId, Sign, Tree, Lamp } from '@eduverse/shared';
 import { makeSignTexture } from './signs.js';
+import { U, animate, hash2 } from './shared.js';
+import { SCATTER, TREE_COLOR, TREE_GEO, TREE_LOD, sharedFloraGeo, surfaceOf, treeKind, treeMat, type Prop, type TreeKind } from './flora.js';
 
 export interface WorldData {
   boxes: Box[];
@@ -34,14 +36,89 @@ interface Chunk {
   lamps: Lamp[];
   level: Level;
   group: THREE.Group | null;
+  /** Rumput, bunga, karang… hanya untuk chunk terdekat. */
+  detail: THREE.Group | null;
+}
+
+/**
+ * Tanah, dinding, jalan: variasi warna halus dari posisi dunia (bercak rumput, noda pasir) supaya bidang luas tidak
+ * tampak polos. Hanya di fragmen; tanpa tekstur sehingga tidak menambah unduhan.
+ */
+/** Pola ubin di trotoar & plaza (hanya Kota dan Lobi). */
+const uTile = { value: 0 };
+
+function mottled(mat: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTile = uTile;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;\nvUp = normal.y;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vW;
+        varying float vUp;
+        uniform float uTile;
+        float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (vUp > 0.5) {
+          float n = vn(vW.xz * 0.07) * 0.6 + vn(vW.xz * 0.43 + 17.0) * 0.4;
+          float green = step(diffuseColor.r * 1.15, diffuseColor.g);
+          diffuseColor.rgb *= mix(0.94 + 0.12 * n, 0.78 + 0.44 * n, green);
+          diffuseColor.r += green * 0.05 * (n - 0.4);
+          // ubin 2 m: sambungan tipis + kotak selang-seling, memudar di kejauhan
+          vec2 g = abs(fract(vW.xz * 0.5) - 0.5);
+          float near = 1.0 - smoothstep(18.0, 60.0, length(vW - cameraPosition));
+          float light = step(0.35, diffuseColor.r) * (1.0 - green) * uTile * near;
+          vec2 q = floor(vW.xz * 0.5);
+          diffuseColor.rgb *= 1.0 - light * (0.16 * step(0.475, max(g.x, g.y)) + 0.07 * mod(q.x + q.y, 2.0));
+        }
+        diffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.22));`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'bercak';
+  return mat;
+}
+
+/** Air hidup: riak berjalan, kilau, dan warna yang berubah lembut. */
+function livingWater(mat: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = U.time;
+    s.uniforms.uNight = U.night;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;\nvUp = normal.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nvarying float vUp;\nuniform float uTime;\nuniform float uNight;').replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      if (abs(vUp) > 0.5) {
+        vec2 p = vW.xz;
+        float a = sin(p.x * 0.55 + uTime * 0.9 + sin(p.y * 0.35 + uTime * 0.5) * 1.6);
+        float b = sin(p.y * 0.62 - uTime * 0.8 + sin(p.x * 0.41 - uTime * 0.4) * 1.7);
+        float c = sin((p.x + p.y) * 0.23 + uTime * 0.35);
+        float line = smoothstep(0.88, 1.0, 1.0 - abs(a + b) * 0.62) * (0.35 + 0.65 * smoothstep(-0.6, 0.8, c));
+        diffuseColor.rgb *= 0.9 + 0.12 * c + 0.06 * a;
+        diffuseColor.rgb += vec3(0.26, 0.33, 0.36) * line * (1.0 - 0.6 * uNight);
+        diffuseColor.a = min(0.92, diffuseColor.a + line * 0.18);
+      } else {
+        // sisi tegak (air terjun): alur yang jatuh
+        float s1 = sin(vW.y * 1.5 + uTime * 9.0 + sin(vW.z * 4.0 + vW.x * 4.0) * 2.4);
+        float s2 = sin((vW.z + vW.x) * 6.0 + sin(vW.y * 0.6 + uTime * 3.0));
+        diffuseColor.rgb += vec3(0.4) * smoothstep(0.35, 1.0, s1 * 0.6 + s2 * 0.4);
+      }`,
+    );
+  };
+  mat.customProgramCacheKey = () => 'air';
+  return mat;
 }
 
 const MAT = {
-  solid: new THREE.MeshLambertMaterial({ vertexColors: true }),
-  decor: new THREE.MeshLambertMaterial({ vertexColors: true }),
+  solid: mottled(new THREE.MeshLambertMaterial({ vertexColors: true })),
+  decor: mottled(new THREE.MeshLambertMaterial({ vertexColors: true })),
   glass: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false }),
   neon: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  water: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false }),
+  water: livingWater(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.74, depthWrite: false })),
 };
 
 const FACE_SHADE = [0.86, 0.86, 1.0, 0.62, 0.93, 0.78]; // +x −x +y −y +z −z (pencahayaan "voxel" lembut)
@@ -67,7 +144,7 @@ export function mergeBoxes(boxes: Box[], indices: number[], shade = true): THREE
   ];
   for (const bi of indices) {
     const b = boxes[bi]!;
-    c.setHex(b.c).convertSRGBToLinear();
+    c.setHex(b.c); // ColorManagement Three.js sudah mengubah sRGB → linear
     const hx = b.sx / 2;
     const hy = b.sy / 2;
     const hz = b.sz / 2;
@@ -104,16 +181,15 @@ export function mergeBoxes(boxes: Box[], indices: number[], shade = true): THREE
   return g;
 }
 
-const trunkGeo = new THREE.BoxGeometry(0.6, 2.6, 0.6).translate(0, 1.3, 0);
-const leafGeo = new THREE.BoxGeometry(2.8, 2.2, 2.8).translate(0, 3.2, 0);
-const leafTopGeo = new THREE.BoxGeometry(1.8, 1.3, 1.8).translate(0, 4.8, 0);
-const trunkMat = new THREE.MeshLambertMaterial({ color: 0x8b5a3c });
-const leafMat = new THREE.MeshLambertMaterial({ color: 0x3dbe5c });
-const leafTopMat = new THREE.MeshLambertMaterial({ color: 0x5fd17a });
 const poleGeo = new THREE.BoxGeometry(0.22, 4.2, 0.22).translate(0, 2.1, 0);
 const bulbGeo = new THREE.BoxGeometry(0.7, 0.35, 0.7).translate(0, 4.3, 0);
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x4a5670 });
 const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+/** Lingkaran cahaya lampu jalan di tanah; hanya terlihat saat malam (skala 0 di siang hari). */
+const poolGeo = new THREE.CircleGeometry(5.5, 14).rotateX(-Math.PI / 2).translate(0, 0.09, 0);
+const poolMat = animate(new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }), 'transformed.xz *= uNight;', 'lampu');
+const lodMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const keep = new Set<THREE.BufferGeometry>([...sharedFloraGeo, poleGeo, bulbGeo, poolGeo]);
 
 export class WorldView {
   readonly root = new THREE.Group();
@@ -123,21 +199,26 @@ export class WorldView {
   private castShadow = false;
   viewDistance = 170;
   lodDistance = 340;
+  /** Pengali jumlah rumput/bunga/karang (kualitas grafis). */
+  density = 0.7;
+  detailDistance = 25;
   /** Kotak yang disembunyikan sementara (rak rahasia yang bergeser). */
   hiddenBoxes = new Set<number>();
 
   constructor(
     readonly data: WorldData,
     scene: THREE.Scene,
+    readonly theme: SceneId = 'kota',
   ) {
     scene.add(this.root);
+    uTile.value = theme === 'kota' || theme === 'lobi' ? 1 : 0;
     const get = (x: number, z: number) => {
       const cx = Math.floor(x / CHUNK);
       const cz = Math.floor(z / CHUNK);
       const key = `${cx},${cz}`;
       let ch = this.chunks.get(key);
       if (!ch) {
-        ch = { key, cx, cz, boxes: [], bigBoxes: [], discs: [], signs: [], trees: [], lamps: [], level: 'none', group: null };
+        ch = { key, cx, cz, boxes: [], bigBoxes: [], discs: [], signs: [], trees: [], lamps: [], level: 'none', group: null, detail: null };
         this.chunks.set(key, ch);
       }
       return ch;
@@ -195,7 +276,8 @@ export class WorldView {
     g.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh) {
-        if (m.geometry && m.geometry !== trunkGeo && m.geometry !== leafGeo && m.geometry !== leafTopGeo && m.geometry !== poleGeo && m.geometry !== bulbGeo && !m.userData.sharedGeo) m.geometry.dispose();
+        if (m.geometry && !keep.has(m.geometry)) m.geometry.dispose();
+        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
         const mat = m.material as THREE.Material & { map?: THREE.Texture };
         if (m.userData.ownMaterial) {
           mat.map?.dispose();
@@ -219,32 +301,19 @@ export class WorldView {
     if (level === 'lod') {
       this.meshesFor(ch.bigBoxes, g, false);
       if (ch.trees.length) {
-        const inst = new THREE.InstancedMesh(leafGeo, leafMat, ch.trees.length);
+        const inst = new THREE.InstancedMesh(TREE_LOD, lodMat, ch.trees.length);
         const m = new THREE.Matrix4();
-        ch.trees.forEach((t, i) => inst.setMatrixAt(i, m.makeScale(t.s, t.s, t.s).setPosition(t.x, t.y, t.z)));
+        const c = new THREE.Color();
+        ch.trees.forEach((t, i) => {
+          inst.setMatrixAt(i, m.makeScale(t.s, t.s, t.s).setPosition(t.x, t.y, t.z));
+          inst.setColorAt(i, c.setHex(TREE_COLOR[treeKind(this.theme, t)]));
+        });
         inst.computeBoundingSphere();
         g.add(inst);
       }
     } else {
       this.meshesFor(ch.boxes, g, this.castShadow);
-      if (ch.trees.length) {
-        const n = ch.trees.length;
-        const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, n);
-        const leaves = new THREE.InstancedMesh(leafGeo, leafMat, n);
-        const tops = new THREE.InstancedMesh(leafTopGeo, leafTopMat, n);
-        const m = new THREE.Matrix4();
-        ch.trees.forEach((t, i) => {
-          m.makeScale(t.s, t.s, t.s).setPosition(t.x, t.y, t.z);
-          trunks.setMatrixAt(i, m);
-          leaves.setMatrixAt(i, m);
-          tops.setMatrixAt(i, m);
-        });
-        for (const im of [trunks, leaves, tops]) {
-          im.computeBoundingSphere();
-          im.castShadow = this.castShadow;
-          g.add(im);
-        }
-      }
+      this.plantTrees(ch, g);
       if (ch.lamps.length) {
         const n = ch.lamps.length;
         const poles = new THREE.InstancedMesh(poleGeo, poleMat, n);
@@ -257,13 +326,119 @@ export class WorldView {
         });
         poles.computeBoundingSphere();
         bulbs.computeBoundingSphere();
-        g.add(poles, bulbs);
+        const pools = new THREE.InstancedMesh(poolGeo, poolMat, n);
+        pools.instanceMatrix.copy(poles.instanceMatrix);
+        pools.computeBoundingSphere();
+        pools.renderOrder = 1;
+        g.add(poles, bulbs, pools);
       }
       for (const d of ch.discs) g.add(discMesh(d));
       for (const s of ch.signs) g.add(signMesh(s));
     }
     this.root.add(g);
     ch.group = g;
+  }
+
+  private plantTrees(ch: Chunk, g: THREE.Group) {
+    const byKind = new Map<TreeKind, Tree[]>();
+    for (const t of ch.trees) {
+      const k = treeKind(this.theme, t);
+      const l = byKind.get(k);
+      if (l) l.push(t);
+      else byKind.set(k, [t]);
+    }
+    const d = new THREE.Object3D();
+    const c = new THREE.Color();
+    for (const [k, list] of byKind) {
+      const im = new THREE.InstancedMesh(TREE_GEO[k], treeMat, list.length);
+      list.forEach((t, i) => {
+        const r = hash2(t.x, t.z, 1);
+        d.position.set(t.x, t.y, t.z);
+        d.rotation.y = r * Math.PI * 2;
+        d.scale.set(t.s, t.s * (0.88 + 0.3 * hash2(t.x, t.z, 2)), t.s);
+        d.updateMatrix();
+        im.setMatrixAt(i, d.matrix);
+        im.setColorAt(i, c.setHSL(0, 0, 0.86 + 0.14 * r)); // terang-gelap sedikit berbeda tiap pohon
+      });
+      im.computeBoundingSphere();
+      im.castShadow = this.castShadow;
+      g.add(im);
+    }
+  }
+
+  private setDetail(ch: Chunk, on: boolean) {
+    if (!!ch.detail === on) return;
+    if (ch.detail) {
+      this.root.remove(ch.detail);
+      this.disposeGroup(ch.detail);
+      ch.detail = null;
+    } else {
+      ch.detail = new THREE.Group();
+      this.scatter(ch, ch.detail);
+      this.root.add(ch.detail);
+    }
+  }
+
+  /** Terapkan jumlah & jarak hiasan tanah (kualitas grafis). */
+  setDensity(density: number, distance: number) {
+    if (this.density === density && this.detailDistance === distance) return;
+    this.density = density;
+    this.detailDistance = distance;
+    for (const ch of this.chunks.values()) this.setDetail(ch, false);
+  }
+
+  /** Rumput, bunga, jamur, karang, kristal… di atas tanah yang cocok (bukan jalan, lantai, atau di dalam benda). */
+  private scatter(ch: Chunk, g: THREE.Group) {
+    const spec = SCATTER[this.theme];
+    if (!spec || this.density <= 0) return;
+    const X = ch.cx * CHUNK;
+    const Z = ch.cz * CHUNK;
+    const near = [...ch.boxes, ...this.global].map((i) => this.data.boxes[i]!).filter((b) => b.k !== 'water' && b.x + b.sx / 2 > X && b.x - b.sx / 2 < X + CHUNK && b.z + b.sz / 2 > Z && b.z - b.sz / 2 < Z + CHUNK);
+    const discs = ch.discs.filter((d) => d.axis === 'y');
+    const out = new Map<Prop, THREE.Matrix4[]>();
+    const d = new THREE.Object3D();
+    const n = Math.round(spec.n * this.density);
+    // laut: dasar laut ada di bawah permukaan; pulau di atasnya
+    for (let i = 0; i < n; i++) {
+      const x = X + hash2(i, ch.cx, 5) * CHUNK;
+      const z = Z + hash2(i, ch.cz, 9) * CHUNK;
+      let top = -Infinity;
+      let color = 0;
+      for (const b of near) {
+        const y1 = b.y + b.sy / 2;
+        if (y1 >= top && y1 <= spec.yMax && Math.abs(x - b.x) <= b.sx / 2 && Math.abs(z - b.z) <= b.sz / 2) {
+          top = y1;
+          color = b.k === 'neon' ? 0 : b.c;
+        }
+      }
+      if (top === -Infinity) continue;
+      const surface = surfaceOf(color, top);
+      if (!surface) continue;
+      const m = 0.35;
+      if (near.some((b) => b.y + b.sy / 2 > top + 0.005 && b.y - b.sy / 2 < top + 2.4 && Math.abs(x - b.x) < b.sx / 2 + m && Math.abs(z - b.z) < b.sz / 2 + m)) continue;
+      if (discs.some((q) => q.y + q.h / 2 > top + 0.06 && q.y - q.h / 2 < top + 2.4 && Math.hypot(x - q.x, z - q.z) < q.r + m)) continue;
+      const props = spec.props.filter((p) => p.on === surface);
+      if (!props.length) continue;
+      // bergerombol: satu petak 9 m condong ke jenis yang sama → padang bunga, kebun jamur
+      const clump = hash2(Math.floor(x / 9), Math.floor(z / 9), 7);
+      let r = ((hash2(x, z, 4) * 0.55 + clump * 0.45) % 1) * props.reduce((a, p) => a + p.w, 0);
+      const prop = props.find((p) => (r -= p.w) < 0) ?? props[0]!;
+      const s = prop.s[0] + hash2(x, z, 6) * (prop.s[1] - prop.s[0]);
+      d.position.set(x, top, z);
+      d.rotation.y = hash2(x, z, 8) * Math.PI * 2;
+      d.scale.setScalar(s);
+      d.updateMatrix();
+      const l = out.get(prop);
+      if (l) l.push(d.matrix.clone());
+      else out.set(prop, [d.matrix.clone()]);
+    }
+    for (const [prop, list] of out) {
+      const im = new THREE.InstancedMesh(prop.geo, prop.mat, list.length);
+      list.forEach((m, i) => im.setMatrixAt(i, m));
+      im.computeBoundingSphere();
+      im.receiveShadow = this.castShadow;
+      g.add(im);
+    }
   }
 
   /** Bangun ulang satu chunk (mis. setelah kotak disembunyikan). */
@@ -290,6 +465,13 @@ export class WorldView {
       })
       .sort((a, b) => a.d - b.d);
     for (const { ch, d } of order) {
+      // hiasan tanah: histeresis 12 m agar tidak dibangun-buang di tepi jarak
+      const near = d <= this.detailDistance + (ch.detail ? 12 : 0);
+      if (!near) this.setDetail(ch, false);
+      else if (!ch.detail && (force || builds < 2)) {
+        this.setDetail(ch, true);
+        builds++;
+      }
       const want: Level = d <= this.viewDistance ? 'full' : d <= this.lodDistance ? 'lod' : 'none';
       if (want === ch.level) continue;
       // Batasi pembangunan per pembaruan agar tidak tersendat (kecuali paksa saat masuk dunia)
@@ -310,7 +492,10 @@ export class WorldView {
   }
 
   dispose() {
-    for (const ch of this.chunks.values()) this.setLevel(ch, 'none');
+    for (const ch of this.chunks.values()) {
+      this.setLevel(ch, 'none');
+      this.setDetail(ch, false);
+    }
     this.disposeGroup(this.globalGroup);
     this.root.removeFromParent();
   }

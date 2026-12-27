@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { worldLayout, WORLD_ENV, type WorldId } from '@eduverse/shared';
+import { DISCOVERIES, settle } from '../world/discoveryList.js';
 import { CollisionWorld, stepBody, circleBlocked, BODY, type BodyState } from './collision.js';
 
 function load(w: WorldId) {
@@ -65,6 +66,32 @@ describe('keluar dari sungai & danau', () => {
     const k = worldLayout('hutan');
     const inLake = (p: { x: number; z: number }) => p.x > -210 && p.x < -120 && p.z > 215 && p.z < 265;
     expect([...k.spawns, ...k.trees, ...k.living.vendors, ...k.living.rifts, ...k.living.jetpacks].filter(inLake)).toEqual([]);
+  });
+
+  it('semua penemuan Jurnal Penjelajah punya tempat berdiri di dekatnya', () => {
+    const bad: string[] = [];
+    for (const w of ['kota', 'hutan', 'laut', 'angkasa'] as const) {
+      const c = load(w);
+      for (const d of DISCOVERIES[w]) {
+        const p = settle(c, d);
+        if (!p || Math.hypot(p.x - d.x, p.z - d.z) > 8) bad.push(`${w}/${d.id} ${JSON.stringify(p)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('Pohon Purba bisa dipanjat: tiap jamur terjangkau lompatan biasa', () => {
+    const c = load('hutan');
+    const cx = -205, cz = -125;
+    const b = body(cx + 9.8, 0.05, cz - 2.5);
+    for (let i = 0; i < 20; i++) {
+      const tx = cx + Math.cos(i * 0.5) * 7.3, tz = cz + Math.sin(i * 0.5) * 7.3, top = 1 + i * 1.08;
+      for (let t = 0; t < 4 && !(b.grounded && Math.abs(b.y - top) < 0.1 && Math.hypot(tx - b.x, tz - b.z) < 0.5); t += 1 / 60) {
+        const l = Math.hypot(tx - b.x, tz - b.z) || 1;
+        stepBody(c, b, (tx - b.x) / l, (tz - b.z) / l, BODY.walk, b.grounded && b.y < top - 0.1, false, 1 / 60);
+      }
+      expect(b.y, `jamur ${i}`).toBeCloseTo(top, 0);
+    }
   });
 
   it('berenang serong ke tepi juga naik', () => {

@@ -4,7 +4,7 @@
  * engine, chunk, tabrakan, dan sistem soal tidak perlu diubah.
  */
 import * as THREE from 'three';
-import { worldLayout, WORLD_ENV, buildLobby, buildPodium, WORLDS, type ActivePoint, type PodiumEntry, type SceneId, type WorldId } from '@eduverse/shared';
+import { worldLayout, WORLD_ENV, buildLobby, buildPodium, isWorldId, WORLDS, type ActivePoint, type PodiumEntry, type SceneId, type WorldId } from '@eduverse/shared';
 import { CollisionWorld } from '../engine/collision.js';
 import { WorldView } from '../engine/worldView.js';
 import { AvatarMesh } from '../engine/avatar.js';
@@ -13,6 +13,8 @@ import type { Engine } from '../engine/engine.js';
 import { QuestionPoints, ACTION_LABEL, objectName } from './questionPoints.js';
 import { Bus } from './bus.js';
 import { LivingCity } from './living/index.js';
+import { Ambience } from './ambience/index.js';
+import { DiscoveryMarkers } from './discoveries.js';
 
 export interface Prompt {
   kind: 'soal' | 'lift' | 'rak' | 'bus' | 'portal';
@@ -30,6 +32,10 @@ export class Stage {
   bus: Bus | null = null;
   /** Kota Hidup: lalu lintas, warga, pedagang, lubang dimensi, kendaraan parkir (hanya Dunia Kota). */
   living: LivingCity | null = null;
+  /** Langit, cuaca, partikel, makhluk hidup (lobi & empat dunia). */
+  ambience: Ambience | null = null;
+  /** Tempat istimewa yang belum ditemukan (Jurnal Penjelajah). */
+  discoveries: DiscoveryMarkers | null = null;
   half = 50;
   spawn = { x: 0, y: 0.2, z: 0 };
   private extras = new THREE.Group();
@@ -56,15 +62,23 @@ export class Stage {
     const p = this.engine.profile;
     this.view.viewDistance = p.viewDistance;
     this.view.lodDistance = p.lodDistance;
+    this.view.setDensity(p.particles, p.level === 'tinggi' ? 45 : p.level === 'sedang' ? 22 : 8);
     this.view.setShadows(p.shadows);
     this.living?.applyQuality(p);
+    if (this.scene !== 'podium' && this.ambience?.level !== p.level) {
+      const { forced, under } = this.ambience ?? { forced: null, under: false };
+      this.ambience?.dispose();
+      this.ambience = new Ambience(this.engine, this.scene, this.collision, isWorldId(this.scene) ? WORLD_ENV[this.scene].half : this.half, p.level);
+      this.ambience.forced = forced;
+      this.ambience.under = under;
+    }
   }
 
   private loadLobby() {
     const l = buildLobby();
     this.half = l.half;
     this.spawn = l.spawnPoint;
-    this.view = new WorldView({ boxes: l.boxes, discs: l.discs, signs: l.signs, trees: l.trees, lamps: [] }, this.engine.scene);
+    this.view = new WorldView({ boxes: l.boxes, discs: l.discs, signs: l.signs, trees: l.trees, lamps: [] }, this.engine.scene, this.scene);
     this.collision.addBoxes(l.boxes);
     this.collision.addDiscs(l.discs);
     for (const p of l.portals) {
@@ -102,6 +116,16 @@ export class Stage {
     this.collision.add({ id: -2, x0: l.edo.x - 0.8, x1: l.edo.x + 0.8, y0: 0, y1: 2.4, z0: l.edo.z - 0.8, z1: l.edo.z + 0.8 });
   }
 
+  /** Kepala pemain di bawah air: langit, kabut, dan makhluk berganti ke suasana bawah laut. */
+  setUnderwater(under: boolean) {
+    if (this.ambience) this.ambience.under = under;
+  }
+
+  /** Paksa jam dunia 0..1 (pratinjau & uji); null = jam server. */
+  setHour(h: number | null) {
+    if (this.ambience) this.ambience.forced = h;
+  }
+
   /** Tandai portal yang dibuka guru (lainnya redup). */
   setEnabledWorlds(worlds: WorldId[]) {
     this.enabledWorlds = worlds;
@@ -119,16 +143,16 @@ export class Stage {
     this.spawn = k.spawnPoint;
     this.engine.scene.background = new THREE.Color(env.sky);
     (this.engine.scene.fog as THREE.Fog | null)?.color.setHex(env.fog);
-    this.view = new WorldView({ boxes: k.boxes, discs: k.discs, signs: k.signs, trees: k.trees, lamps: k.lamps }, this.engine.scene);
+    this.view = new WorldView({ boxes: k.boxes, discs: k.discs, signs: k.signs, trees: k.trees, lamps: k.lamps }, this.engine.scene, w);
     this.collision.addBoxes(k.boxes);
     this.collision.addDiscs(k.discs);
     this.collision.water = k.water;
     this.points = new QuestionPoints(this.engine.scene);
     if (w === 'kota') this.bus = new Bus(this.engine.scene);
-    if (w === 'angkasa') this.addStars();
     this.living = new LivingCity(this.engine.scene, k.living);
     // Kendaraan parkir bawaan (mode kelas: diganti status dari server begitu masuk)
     this.living.parked.setStates(k.living.vehicles.map((v) => ({ id: v.id, kind: v.kind, x: v.x, y: v.y, z: v.z, heading: v.heading, color: v.color, driver: null })));
+    this.discoveries = new DiscoveryMarkers(this.engine.scene, w, this.collision);
     this.lifts = k.lifts.map((l) => ({ id: l.id, label: l.label, x: l.x, y: l.y, z: l.z }));
     for (const l of k.lifts) {
       const pad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.6), new THREE.MeshBasicMaterial({ color: l.locked ? 0x8b5cf6 : 0x5cf2c8 }));
@@ -139,34 +163,11 @@ export class Stage {
     if (r) this.rak = { id: r.id, label: r.label, x: r.x, y: r.y, z: r.z, boxIndex: r.boxIndex };
   }
 
-  /** Langit berbintang + Bumi di kejauhan (Dunia Luar Angkasa). */
-  private addStars() {
-    const n = 900;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const u = Math.random() * 2 - 1;
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(1 - u * u);
-      pos[i * 3] = Math.cos(a) * r * 190;
-      pos[i * 3 + 1] = Math.abs(u) * 190 + 8;
-      pos[i * 3 + 2] = Math.sin(a) * r * 190;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false }));
-    stars.userData.followCamera = true;
-    this.extras.add(stars);
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(22, 24, 16), new THREE.MeshBasicMaterial({ color: 0x3ba7ff, fog: false }));
-    earth.position.set(-110, 120, 130);
-    earth.userData.followCamera = true;
-    this.extras.add(earth);
-  }
-
   private loadPodium() {
     const p = buildPodium();
     this.half = 40;
     this.spawn = { x: p.audience.x, y: 0.2, z: p.audience.z + 4 };
-    this.view = new WorldView({ boxes: p.boxes, discs: p.discs, signs: p.signs, trees: [], lamps: [] }, this.engine.scene);
+    this.view = new WorldView({ boxes: p.boxes, discs: p.discs, signs: p.signs, trees: [], lamps: [] }, this.engine.scene, this.scene);
     this.collision.addBoxes(p.boxes);
   }
 
@@ -247,12 +248,7 @@ export class Stage {
   }
 
   update(dt: number, t: number, px: number, pz: number, serverNow: number) {
-    // langit (bintang, Bumi) mengikuti pemain agar selalu di dalam jarak pandang kamera
-    for (const c of this.extras.children) {
-      if (!c.userData.followCamera) continue;
-      c.userData.base ??= c.position.clone();
-      c.position.set(c.userData.base.x + px, c.userData.base.y, c.userData.base.z + pz);
-    }
+    this.ambience?.update(dt, t, px, pz, serverNow);
     this.view?.update(px, pz, t);
     this.points?.animate(t);
     this.bus?.update(serverNow);
@@ -271,6 +267,8 @@ export class Stage {
   }
 
   dispose() {
+    this.ambience?.dispose();
+    this.discoveries?.dispose();
     this.view?.dispose();
     this.points?.dispose();
     this.bus?.dispose();

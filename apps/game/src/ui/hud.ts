@@ -25,6 +25,7 @@ export interface HudCallbacks {
   recover: () => void;
   toLobby: () => void;
   avatar: () => void;
+  jurnal: () => void;
 }
 
 const EMOTES = ['Lambai', 'Hore', 'Ke sana', 'Joget', 'Berpikir', 'Suka'];
@@ -370,6 +371,7 @@ export class Hud {
         h('div', { class: 'grid-dua' }, soundBtn, musicBtn),
         this.mode === 'dunia' ? emoteBtn : null,
         this.mode !== 'none' ? btn('Ganti Karakter', 'ungu lebar', () => (close(), this.cb.avatar())) : null,
+        btn('Jurnal Penjelajah', 'kuning lebar', () => (close(), this.cb.jurnal())),
         btn('Tidak bisa bergerak? Pulihkan', 'putih lebar', () => (close(), this.cb.recover())),
         this.mode === 'dunia' ? exitBtn : null,
       ),

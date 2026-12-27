@@ -317,6 +317,50 @@ export function buildHutan(): KotaLayout {
     b.sign(cx + 52, 2.6, cz - 3, 5, 1.2, 'DANAU TERATAI', 'S', 0x3ba7ff, 0xffffff);
   }
 
+  // ── Air Terjun Pelangi: tebing batu di barat danau, anak tangga batu di sisi utara ──
+  {
+    const cz = 241;
+    for (const [x, w, d, h, c] of [[-217, 12, 20, 13, 0x8a8f98], [-222, 8, 26, 9, 0x7b818b], [-214, 7, 26, 5, 0x9499a2]] as const) b.base(x, -3, cz, w, h + 3, d, c);
+    b.box(-217, 13.04, cz, 12.1, 0.08, 5, 0x6fd0ee, 'water');
+    b.box(-210.4, 5.2, cz, 0.7, 15.8, 6, 0x8fe0f7, 'water');
+    b.box(-210.2, 5.2, cz, 0.5, 15.8, 3, 0xd8f6ff, 'water');
+    for (let i = 0; i < 9; i++) b.disc(-208.6 + (i % 3) * 0.9, -0.28 + (i % 2) * 0.05, cz - 3.6 + i * 0.9, 0.9, 0.1, 'y', 0xf3fbff, 'decor');
+    for (let i = 0; i < 12; i++) b.base(-233 + i * 1.75, 0, cz - 14.6, 2, 1.08 * (i + 1), 3.2, i % 2 ? 0x8a8f98 : 0x9aa0aa);
+    b.box(-213.6, 12.7, cz - 12, 4, 0.6, 5, 0x9aa0aa);
+    b.sign(-226, 2.2, cz - 17.2, 6, 1.1, 'AIR TERJUN PELANGI', 'N', 0x1fb6d9, 0xffffff);
+    b.occupy(-222, cz - 2, 15, 18, 1);
+    k.q(-219, 13, cz - 6, 'danau', 'kristal', { difficulty: 'sulit' });
+  }
+
+  // ── Pohon Purba: batang raksasa dengan tangga jamur melingkar sampai dek di puncak ──
+  {
+    const cx = -205;
+    const cz = -125;
+    for (const [w, d] of [[7, 7], [8.6, 4], [4, 8.6]] as const) b.base(cx, 0, cz, w, 26, d, 0x7a5230);
+    for (const [dx, dz] of [[5, 2], [-5, -2], [2, -5], [-2, 5]] as const) b.base(cx + dx, 0, cz + dz, 3.2, 1.6, 3.2, 0x6b4527);
+    const n = 20;
+    let top = 0;
+    for (let i = 0; i < n; i++) {
+      const a = i * 0.5;
+      top = 1 + i * 1.08;
+      const x = cx + Math.cos(a) * 7.3;
+      const z = cz + Math.sin(a) * 7.3;
+      b.box(x, top - 0.2, z, 3.1, 0.4, 3.1, [0xf0503c, 0xffb14a, 0xe86fa8, 0x8b5cf6][i % 4]!);
+      b.box(x, top - 0.45, z, 2.2, 0.2, 2.2, 0xfff3dc, 'decor');
+      b.box(x + 0.8, top + 0.02, z + 0.7, 0.6, 0.05, 0.6, 0xffffff, 'decor');
+      b.box(x - 0.7, top + 0.02, z - 0.5, 0.45, 0.05, 0.45, 0xffffff, 'decor');
+    }
+    const deck = top + 1;
+    b.box(cx, deck - 0.25, cz, 12, 0.5, 12, 0xb07a45);
+    // pagar dek, terbuka di sisi jamur terakhir
+    const last = (n - 1) * 0.5;
+    for (const [dx, dz, w, d] of [[0, -5.9, 12, 0.2], [0, 5.9, 12, 0.2], [-5.9, 0, 0.2, 12], [5.9, 0, 0.2, 12]] as const) if (Math.cos(last) * dx + Math.sin(last) * dz < 3) b.box(cx + dx, deck + 0.5, cz + dz, w, 1, d, 0x8b5a3c);
+    b.trees.push({ x: cx, y: deck - 14, z: cz, s: 4 });
+    b.sign(cx - 8, 3, cz + 9.5, 6, 1.2, 'POHON PURBA', 'S', 0x2fbf71, 0xffffff);
+    b.occupy(cx, cz, 10, 10, 1);
+    k.q(cx + 3.5, deck, cz + 3.5, 'rimba', 'kristal', { difficulty: 'sulit' });
+  }
+
   // ── Hewan (dekorasi tanpa tabrakan) ──
   const animal = (x: number, z: number, c: number, s = 1) => {
     b.box(x, 0.9 * s, z, 0.7 * s, 0.7 * s, 1.5 * s, c, 'decor');
@@ -422,12 +466,16 @@ export function buildLaut(): KotaLayout {
   const island = (cx: number, cz: number, r: number, sand = 0xf3dfa2, grass = 0x7cc86b) => {
     const top = 1;
     const tiers = [-1.4, -1.0, -0.6, -0.2, 0.2, 0.6];
+    // garis pantai membulat: lima kotak bertumpuk membentuk segi banyak
+    const tier = (rr: number, y0: number, y1: number, c: number, kind: 'solid' | 'decor' = 'solid') => {
+      for (const [fx, fz] of [[1, 0.32], [0.92, 0.55], [0.77, 0.77], [0.55, 0.92], [0.32, 1]] as const) b.box(cx, (y0 + y1) / 2, cz, rr * 2 * fx, y1 - y0, rr * 2 * fz, c, kind);
+    };
     tiers.forEach((ty, i) => {
       const rr = r + (tiers.length - i) * 1.6;
-      b.box(cx, (F + ty) / 2, cz, rr * 2, ty - F, rr * 2, sand);
+      tier(rr, F, ty, sand);
     });
-    b.box(cx, (F + top) / 2, cz, r * 2, top - F, r * 2, sand);
-    b.box(cx, top + 0.02, cz, r * 2 - 6, 0.04, r * 2 - 6, grass, 'decor');
+    tier(r, F, top, sand);
+    tier(r - 3, top, top + 0.04, grass, 'decor');
     b.occupy(cx, cz, r + 10, r + 10, 0);
     return top;
   };
@@ -514,6 +562,30 @@ export function buildLaut(): KotaLayout {
     b.base(cx, F, cz + 11, 28, 8, 4, 0x2c4f6b);
     b.box(cx, F + 9, cz, 28, 2, 26, 0x2c4f6b);
     for (let i = 0; i < 12; i++) b.base(cx + rng.float(-9, 9), F, cz + rng.float(-8, 8), 0.5, rng.float(0.6, 2), 0.5, 0x5cf2c8, 'neon');
+  }
+
+  // ── Istana Karang: gerbang lengkung dan kubah mutiara di dasar laut ──
+  {
+    const cx = 75;
+    const cz = -75;
+    const col = [0xff8fb8, 0xffb86b, 0x8fe3d2, 0xb79cf5];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const x = cx + Math.cos(a) * 11;
+      const z = cz + Math.sin(a) * 11;
+      b.base(x, F, z, 1.5, 6.4, 1.5, col[i % 4]!);
+      b.base(x, F + 6.4, z, 2.1, 0.6, 2.1, 0xfff3dc);
+      b.disc(x, F + 7.5, z, 0.6, 0.9, 'y', 0xfff7d6, 'neon');
+    }
+    b.disc(cx, F + 0.25, cz, 8, 0.5, 'y', 0xf6e3c0, 'solid');
+    b.disc(cx, F + 0.75, cz, 4.4, 0.5, 'y', 0xffd1e3, 'solid');
+    // kerang raksasa bermutiara
+    b.box(cx, F + 1.25, cz + 1.4, 4.4, 0.5, 3, 0xe9a7c4);
+    b.box(cx, F + 2.7, cz + 2.9, 4.4, 2.6, 0.5, 0xf6c3d8);
+    b.disc(cx, F + 2.1, cz + 1.2, 0.8, 1.2, 'y', 0xffffff, 'neon');
+    b.sign(cx, F + 9, cz - 11, 6, 1.2, 'ISTANA KARANG', 'S', 0xe86fa8, 0xffffff);
+    b.occupy(cx, cz, 14, 14, 1);
+    k.q(cx - 2.4, F + 1, cz - 2.2, 'terumbu', 'kristal', { difficulty: 'sulit' });
   }
 
   // ── Titik soal ──
@@ -611,6 +683,27 @@ export function buildAngkasa(): KotaLayout {
   // jalur bercahaya
   b.box(0, 0.03, -60, 6, 0.04, 260, 0x5cf2c8, 'neon');
   b.box(0, 0.03, -40, 400, 0.04, 4, 0x5cf2c8, 'neon');
+
+  // ── Kebun Antariksa: rumah kaca berisi taman hijau ──
+  {
+    const cx = 72;
+    const cz = -130;
+    b.box(cx, 0.04, cz, 26, 0.08, 26, 0x6cc060, 'decor');
+    b.box(cx, 0.06, cz, 3, 0.09, 26, 0xe9d8b4, 'decor');
+    for (const s of [-1, 1]) {
+      b.box(cx + s * 13, 3, cz, 0.3, 6, 26, 0x9fe8ff, 'glass');
+      b.box(cx + s * 7.75, 3, cz - 13, 10.5, 6, 0.3, 0x9fe8ff, 'glass');
+      b.box(cx + s * 7.75, 3, cz + 13, 10.5, 6, 0.3, 0x9fe8ff, 'glass');
+      for (const q of [-1, 1]) b.base(cx + s * 13, 0, cz + q * 13, 0.6, 6.3, 0.6, 0xf4f8ff);
+    }
+    b.box(cx, 6.2, cz, 26.4, 0.3, 26.4, 0x9fe8ff, 'glass');
+    b.box(cx, 7.4, cz, 18, 2.2, 18, 0x9fe8ff, 'glass');
+    b.box(cx, 9.1, cz, 10, 1.4, 10, 0x9fe8ff, 'glass');
+    for (const [dx, dz] of [[-9, -8], [9, -8], [-9, 8], [9, 8], [-6, 0], [6, 0]] as const) b.tree(cx + dx, cz + dz, 0.9);
+    b.sign(cx, 7.2, cz - 13.3, 8, 1.2, 'KEBUN ANTARIKSA', 'N', 0x2fbf71, 0xffffff);
+    b.occupy(cx, cz, 14, 14, 1);
+    k.q(cx + 3.5, 0.1, cz + 9, 'stasiun', 'buku');
+  }
 
   // ── Kawah Bulan: dinding melingkar dari kotak (bisa dilompati dengan gravitasi rendah) ──
   const crater = (cx: number, cz: number, r: number, hgt: number) => {
