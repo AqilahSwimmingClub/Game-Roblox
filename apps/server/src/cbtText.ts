@@ -129,7 +129,11 @@ const BULLET = new RegExp(`^(\\s*)[-*•]\\s+(?=(?:\\*\\*\\s*)?(?:${LINE_START})
 const BOLD_START = new RegExp(`^\\s*\\*\\*\\s*(?=${LINE_START})`, 'i');
 
 /** Buang tanda Markdown/LaTeX dari jawaban AI; bila ada MULAI SOAL … SELESAI SOAL, hanya isinya yang dipakai. */
-export function tidy(source: string): string {
+export function tidy(raw: string): string {
+  // Kode <svg> beberapa baris dan "\[gambar: …\]" disatukan dulu agar tidak terpotong pembaca soal
+  const source = raw
+    .replace(/<svg\b[\s\S]{1,30000}?<\/svg>/gi, (s) => s.replace(/\s+/g, ' '))
+    .replace(/\\\[(\s*(?:gambar|ilustrasi|foto)\s*:[^[\]\n]*?)\s*\\?\]/gi, '[$1]');
   let lines = source.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u200b\ufeff]/g, '').replace(/\u00a0/g, ' ').split('\n');
   const mark = (l: string, word: string) => new RegExp(`^[\\s*#=_-]*${word}\\s+soal[\\s*#=_-]*$`, 'i').test(l);
   if (lines.some((l) => mark(l, 'mulai'))) {
@@ -153,18 +157,26 @@ export function tidy(source: string): string {
     .join('\n');
 }
 
-/** Pisahkan gambar Word serta permintaan gambar ("[gambar: …]", "(perlu gambar)") dari teksnya. */
-function liftImages(text: string, notes: string[]): { text: string; image: string } {
+/**
+ * Pisahkan gambar Word serta permintaan gambar dari teksnya. `image` berisi id gambar Word, atau permintaan yang
+ * dikerjakan Panel Guru: "lukis:<perintah>", "svg:<kode>", "ilustrasi:<adegan>|<bahasa Inggris>", "foto:<kata cari>".
+ */
+function liftImages(text: string, notes: string[], option = false): { text: string; image: string } {
   let image = '';
   let more = false;
+  const take = (id: string) => {
+    if (image) more = true;
+    else image = id;
+    return '';
+  };
+  const words = (t: string) => t.replace(/[()|\s]+/g, ' ').trim();
   const clean = text
-    .replace(/\[\[gambar:([^\]]+)\]\]/g, (_, id: string) => {
-      if (image) more = true;
-      else image = id;
-      return '';
-    })
-    .replace(/<svg\b[\s\S]*?<\/svg>/gi, () => (notes.push('Pasang gambarnya di sini'), ''))
-    .replace(/\[(?:gambar|ilustrasi|foto)\s*:\s*([^\]|]*)[^\]]*\]/gi, (_, what: string) => (notes.push(`Pasang gambar: ${what.trim()}`), ''))
+    .replace(/\[\[gambar:([^\]]+)\]\]/g, (_, id: string) => take(id))
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, (s) => take(`svg:${s}`))
+    .replace(/\[\s*gambar\s*:\s*([^[\]]{1,500})\]/gi, (_, spec: string) => take(`lukis:${spec.trim()}`))
+    // Pilihan jawaban tidak dilukis AI: cukup tulisannya
+    .replace(/\[\s*ilustrasi\s*:\s*([^[\]|]{1,600})(?:\|\s*([^[\]]{0,900}))?\]/gi, (_, id: string, en?: string) => (option ? words(id) : take(`ilustrasi:${words(id)}|${words(en ?? '')}`)))
+    .replace(/\[\s*foto\s*:\s*([^[\]]{1,200})\]/gi, (_, what: string) => take(`foto:${words(what)}`))
     .replace(/\(\s*perlu gambar\s*(?::\s*([^)]*))?\)/gi, (_, what?: string) => (notes.push(what ? `Pasang gambar: ${what.trim()}` : 'Soal ini perlu gambar'), ''))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -263,7 +275,7 @@ export function readQuestions(source: string): CbtItem[] {
     it.stimulus = s.text;
     it.prompt = p.text;
     it.image = s.image || p.image;
-    it.options = it.options.map((o) => liftImages(o.text, it.notes));
+    it.options = it.options.map((o) => liftImages(o.text, it.notes, true));
     it.notes = [...new Set(it.notes)];
   }
   // "gambar nomor 9": soal muncul acak di game, jadi gambarnya disalin dan penunjuk nomornya dibuang

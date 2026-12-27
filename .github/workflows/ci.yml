@@ -135,6 +135,10 @@ jobs:
           SHOTS: e2e-shots
       - name: Kode pribadi siswa (satu kode untuk semua sesi, ganti perangkat, keamanan)
         run: node tests/integration/kode-siswa.mjs
+      - name: Buat soal dengan AI (perintah, gambar otomatis, simpan ke bank)
+        run: node tests/e2e/ai-soal.mjs
+        env:
+          SHOTS: e2e-shots
       - name: Podium stadion (33 siswa, penonton di tribun, Lagu Juara guru)
         run: node tests/e2e/podium-tribun.mjs
         env:

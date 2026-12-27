@@ -18,6 +18,9 @@ export const config = {
   /** Kode untuk mendaftarkan guru tambahan (guru pertama boleh mendaftar tanpa kode). */
   registrationCode: process.env.TEACHER_REGISTRATION_CODE ?? '',
   redisUrl: process.env.REDIS_URL ?? '',
+  /** Ilustrasi soal otomatis (opsional): Cloudflare Workers AI, jatah harian gratis. Kosong = fitur ilustrasi disembunyikan. */
+  cfAccountId: process.env.CF_ACCOUNT_ID ?? '',
+  cfAiToken: process.env.CF_AI_TOKEN ?? '',
   /** Folder build frontend (game di "/", dashboard di "/guru/"). */
   gameDist: process.env.GAME_DIST ?? new URL('../../game/dist', import.meta.url).pathname,
   dashboardDist: process.env.DASHBOARD_DIST ?? new URL('../../dashboard/dist', import.meta.url).pathname,

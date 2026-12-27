@@ -14,6 +14,8 @@ import * as repo from './questionsRepo.js';
 import { templateXlsx, simpleTemplate, normSubject } from './importer.js';
 import { importSources, ImportError, type ImportResult } from './importFiles.js';
 import { templateDocx } from './wordTemplate.js';
+import { templateAiDocx } from './wordTemplate.js';
+import { GambarGagal, pelukis } from './gambarAi.js';
 import { resultsCsv, resultsXlsx, resultsPdf, sessionResults } from './exporter.js';
 import { SAMPLE_QUESTIONS } from './data/sampleQuestions.js';
 import type { RuntimeRegistry } from './game/runtime.js';
@@ -588,6 +590,39 @@ export function apiRouter(registry: RuntimeRegistry) {
       }),
     );
   }
+
+  // ───────── Buat soal dengan AI ─────────
+  const lukis = config.cfAccountId && config.cfAiToken ? pelukis(config.cfAccountId, config.cfAiToken) : null;
+  r.get('/questions/gambar-ai', (_req, res) => res.json({ aktif: !!lukis }));
+  r.post(
+    '/questions/gambar-ai',
+    rateLimit({ windowMs: 60_000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak gambar sekaligus. Tunggu sebentar.' } }),
+    wrap(async (req, res) => {
+      if (!lukis) return res.status(503).json({ error: 'Ilustrasi otomatis belum diaktifkan di server ini.' });
+      const b = z.object({ isi: z.string().trim().min(1).max(600), inggris: z.string().trim().max(900).default('') }).safeParse(req.body);
+      if (!b.success) return res.status(400).json({ error: 'Tulis dahulu gambar apa yang diinginkan.' });
+      try {
+        res.json({ gambar: await lukis(b.data.isi, b.data.inggris) });
+      } catch (e) {
+        if (!(e instanceof GambarGagal)) throw e;
+        res.status(e.status).json({ error: e.message });
+      }
+    }),
+  );
+  /** Perintah AI yang sama sebagai berkas Word, untuk dilampirkan ke AI. */
+  r.get(
+    '/questions/template-ai.docx',
+    wrap(async (req, res) => {
+      const ya = z.enum(['0', '1']).default('0').transform((x) => x === '1');
+      const q = z
+        .object({ mode: z.enum(['baru', 'berkas']), output: z.enum(['tempel', 'word']), subject: z.string().max(60), grade: z.coerce.number().int().min(1).max(6), topic: z.string().max(300).default(''), count: z.coerce.number().int().min(1).max(50).default(20), level: z.string().max(60).default(''), mixed: ya, images: ya })
+        .safeParse(req.query);
+      if (!q.success) return res.status(400).json({ error: 'Isian perintah AI belum lengkap.' });
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      res.setHeader('Content-Disposition', 'attachment; filename="template-soal-ai.docx"');
+      res.send(await templateAiDocx({ ...q.data, illustrations: !!lukis }));
+    }),
+  );
 
   r.get(
     '/questions/template.docx',

@@ -1,7 +1,10 @@
+import { gambarkan } from '../../dashboard/src/lukis.js';
+import { pelukis } from './gambarAi.js';
+import { templateAiDocx } from './wordTemplate.js';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { AI_EXAMPLE, aiPrompt, checkAnswer, parseAnswer, parseRich, validateQuestion } from '@eduverse/shared';
+import { DAFTAR_GAMBAR, DAFTAR_UMUM, aiPrompt, contohSoal, checkAnswer, parseAnswer, parseRich, validateQuestion } from '@eduverse/shared';
 import { readKeys, readQuestions, resolveKey, tidy } from './cbtText.js';
 import { importSources } from './importFiles.js';
 import { templateDocx } from './wordTemplate.js';
@@ -154,10 +157,62 @@ describe('impor berkas', () => {
   });
 
   it('contoh pada perintah AI terbaca utuh oleh impor', async () => {
-    const r = await importSources([], `Baik!\n${AI_EXAMPLE}\nSelesai.`, D);
+    const r = await importSources([], `Baik!\n${contohSoal({ subject: 'Matematika', mixed: true })}\nSelesai.`, D);
     expect(r.rows.map((x) => [x.question!.type, x.errors.length])).toEqual([['pg', 0], ['pg', 0], ['pg', 0], ['pgk', 0], ['kategori', 0]]);
     expect(r.rows[2]!.question!.stimulus).toContain('| Senin | 24 |');
     expect(aiPrompt({ mode: 'baru', subject: 'IPAS', grade: 4, topic: 'Air', count: 10, mixed: true })).toContain('Buatkan 10 soal');
+  });
+
+  it('perintah AI bergambar terbaca kembali: gambar tepat, svg, ilustrasi, dan foto', async () => {
+    const minta = (o: object) => aiPrompt({ mode: 'baru', subject: 'Matematika', grade: 5, topic: 'Sudut', count: 5, mixed: true, images: true, ...o });
+    for (const [subject, illustrations, want] of [['Matematika', false, /^lukis:sudut; besar=60/], ['IPAS', false, /^lukis:alur; data=/], ['IPAS', true, /^ilustrasi:Budi berseragam.*\|An Indonesian/]] as const) {
+      const r = await importSources([], minta({ subject, illustrations }), D);
+      expect(r.rows).toHaveLength(6);
+      expect(r.rows.flatMap((x) => x.errors)).toEqual([]);
+      expect(r.rows[5]!.imageId).toMatch(want);
+      expect(r.rows[5]!.question!.prompt).not.toMatch(/\[|gambar:/);
+    }
+    expect(minta({})).not.toContain('[ilustrasi:');
+    expect(minta({ illustrations: true })).toContain('CARA 3, foto asli');
+    expect(minta({ images: false })).not.toContain('[gambar:');
+    expect(minta({ grade: 2 })).toContain('paling banyak 8 kata');
+    const r = await importSources([], '1. Jam yang benar?\nA. \\[gambar: jam; pukul=03.00\\]\nB. [gambar: jam; pukul=04.00]\nKunci: B\n\n2. Lihat!\n<svg viewBox="0 0 9 9">\n\n<circle r="3"/>\n</svg>\nApa itu?\nA. bulat\nB. [ilustrasi: kotak (besar) | a box]\nKunci: A\n\nBacaan untuk soal nomor 3-4\nAni ke pasar.\n[ilustrasi: Ani (kelas 5) di pasar | Ani at the market]\n3. Ke mana Ani?\nA. pasar\nB. sawah\nKunci: A\n4. Rumah apa?\n[foto: rumah gadang]\nA. gadang\nB. joglo\nKunci: A', D);
+    expect(r.rows.flatMap((x) => x.errors)).toEqual([]);
+    expect(r.rows[0]!.optionImageIds).toEqual(['lukis:jam; pukul=03.00', 'lukis:jam; pukul=04.00']);
+    expect(r.rows[1]!.imageId).toBe('svg:<svg viewBox="0 0 9 9"> <circle r="3"/> </svg>');
+    expect(r.rows[1]!.question!.options).toEqual(['bulat', 'kotak besar']);
+    expect(r.rows[2]!.imageId).toBe('ilustrasi:Ani kelas 5 di pasar|Ani at the market');
+    expect(r.rows[2]!.question!.stimulus).toBe('Ani ke pasar.');
+  });
+
+  it('templat Word untuk AI dapat dibuka dan terbaca sebagai soal', async () => {
+    const buffer = await templateAiDocx({ mode: 'baru', subject: 'Matematika', grade: 5, topic: 'Sudut', count: 5, mixed: true, images: true });
+    const r = await importSources([{ name: 'templat.docx', buffer }], '', D);
+    expect(r.rows.map((x) => x.errors)).toEqual([[], [], [], [], [], []]);
+  });
+
+  it('semua contoh gambar di perintah AI dapat digambar; perintah rusak ditolak', () => {
+    for (const g of [...DAFTAR_GAMBAR, ...DAFTAR_UMUM]) expect(gambarkan(g.slice(9, -1)), g).not.toMatch(/NaN|undefined|Infinity/);
+    expect(gambarkan('sudut; besar=60; titik=A,B,C')).not.toContain('60°'); // jawabannya tidak bocor
+    expect(gambarkan('persegi panjang; panjang=<b>; lebar=?')).toContain('&lt;b&gt;');
+    for (const g of ['kucing', 'sudut', 'pecahan; nilai=5/0', 'jam; pukul=30.99', 'alur; data=Padi', 'termometer; suhu=900']) expect(() => gambarkan(g), g).toThrow();
+  });
+
+  it('ilustrasi: memakai versi Inggris, atau menerjemahkan dulu; jatah habis diberi pesan jelas', async () => {
+    const calls: [string, { prompt?: string }][] = [];
+    const palsu = (status: number, body: (u: string) => unknown) =>
+      (async (u: string, o: { body: string }) => {
+        calls.push([u, JSON.parse(o.body)]);
+        return new Response(JSON.stringify(body(u)), { status });
+      }) as unknown as typeof fetch;
+    const l = pelukis('akun', 'token', palsu(200, (u) => ({ result: /m2m/.test(u) ? { translated_text: 'a cat' } : { image: 'QUJD' } })));
+    expect(await l('kucing', '')).toBe('data:image/jpeg;base64,QUJD');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]![1].prompt).toMatch(/^a cat\. .*No text/);
+    await l('kucing', 'A dog');
+    expect(calls[2]![1].prompt).toMatch(/^A dog/);
+    await expect(pelukis('a', 't', palsu(429, () => ({ errors: [{ message: '4006: used up your daily free allocation of neurons' }] })))('a', 'b')).rejects.toMatchObject({ status: 429 });
+    await expect(pelukis('a', 't', palsu(200, () => ({ result: {} })))('a', 'b')).rejects.toMatchObject({ status: 502 });
   });
 });
 

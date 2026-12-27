@@ -1,4 +1,5 @@
 /** Template Word (.docx) untuk impor soal — WordprocessingML minimal yang dibangkitkan di server. */
+import { aiPrompt, type AiPromptInput } from '@eduverse/shared';
 import JSZip from 'jszip';
 import { WORD_TEMPLATE } from './importer.js';
 
@@ -24,6 +25,22 @@ export async function templateDocx(): Promise<Buffer> {
     para(''),
     ...WORD_TEMPLATE.split('\n').map((l) => para(l)),
   ].join('');
+  return bungkus(body);
+}
+
+/** Perintah "Buat dengan AI" sebagai Word: lampirkan ke AI, lalu minta AI mengikuti isinya. */
+export async function templateAiDocx(d: AiPromptInput): Promise<Buffer> {
+  return bungkus(
+    [
+      para('TEMPLATE SOAL UNTUK AI', { bold: true, size: 36, color: '1E2A4A' }),
+      para('Lampirkan berkas ini ke AI, lalu minta AI mengikuti semua petunjuk di dalamnya.', { italic: true, color: '55607A' }),
+      para(''),
+      ...aiPrompt(d).split('\n').map((l) => para(l, /^[A-Z][A-Z ,]+$/.test(l) || l.startsWith('===') ? { bold: true, color: '1568BD' } : {})),
+    ].join(''),
+  );
+}
+
+async function bungkus(body: string): Promise<Buffer> {
   const zip = new JSZip();
   zip.file(
     '[Content_Types].xml',

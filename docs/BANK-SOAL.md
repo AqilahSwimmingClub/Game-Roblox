@@ -78,3 +78,24 @@ Kolom CBT `No, Bacaan/Stimulus, Pertanyaan, A–E, Kunci, Label, Pembahasan, Bob
 - Soal dipakai oleh semua titik soal di dunia game (pedagang/NPC misi, objek, zona). Mode Demo tetap memakai soal latihan lokal dan tidak memakai bank guru.
 
 Pengujian otomatis (dijalankan di CI): `node tests/integration/question-bank.mjs`, `node tests/e2e/unggah-soal.mjs`, dan `apps/server/src/cbtImport.test.ts`.
+
+## Buat soal dengan AI (sama dengan aplikasi CBT)
+
+1. Bank Soal → **Buat dengan AI** → isi mapel, kelas, materi, jumlah, dan tingkat. Pilih **Buat soal baru** atau
+   **Rapikan soal dari PDF, foto, atau Word saya**.
+2. **Salin perintah** → tempel di ChatGPT, Gemini, atau AI lain. Bisa juga **Unduh templat Word** lalu lampirkan ke AI.
+3. Tempel jawabannya (atau unggah berkas dari AI) → **Periksa soal** → **Simpan**.
+
+Perintahnya mengatur bahasa sesuai kelas, mutu kunci jawaban, dan format (`packages/shared/src/aiPrompt.ts`).
+AI-nya memakai akun guru sendiri, jadi server tidak butuh kunci API untuk membuat soal.
+
+**Gambar soal.** AI menulis perintah gambar dan aplikasi yang mengerjakannya:
+
+- `[gambar: sudut; besar=60]`: sudut, jam, bangun datar/ruang, pecahan, garis bilangan, diagram, alur, siklus, mata angin,
+  termometer, garis waktu, emoji. Digambar di browser guru dengan ukuran tepat (`apps/dashboard/src/lukis.js`). `<svg>` juga bisa.
+- `[foto: kata cari]`: ditandai **Perlu gambar** dengan tombol **Cari foto**; guru memasang fotonya sendiri.
+- `[ilustrasi: adegan | English]`: dilukis otomatis bila server punya Cloudflare Workers AI (jatah harian gratis).
+
+**Mengaktifkan ilustrasi (opsional).** Isi variabel `CF_ACCOUNT_ID` dan `CF_AI_TOKEN` (token Cloudflare dengan izin
+*Workers AI*) di server. Hanya gambaran adegan yang dikirim, tidak ada data siswa. Bila kosong, pilihan ilustrasi tidak
+ditawarkan dan perintah AI meminta gambar tepat atau foto saja.
