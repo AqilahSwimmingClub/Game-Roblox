@@ -1,13 +1,13 @@
 /** Siswa simulasi untuk Mode Demo: berjalan di jalan setapak ke titik misi, lalu menjawab. Hanya untuk database lokal. */
 import { TIM, statusMisi } from '../aturan.js';
-import { JALUR, MULAI, letakMisi } from '../dunia/pulau.js';
+import { JALUR, JALUR_LAUT, MULAI, letakMisi, pijakan } from '../dunia/pulau.js';
 
 const NAMA = 'Aisyah,Bagas,Citra,Dimas,Eka,Farhan,Gita,Hafiz,Intan,Joko,Kirana,Lutfi,Maya,Nanda,Oki,Putri,Qori,Rafi,Salma,Tegar,Umar,Vina,Wahyu,Xena,Yusuf,Zahra,Arif,Bunga,Candra,Dewi,Fajar,Hana,Ilham,Laras'.split(',');
 
 // ---------- jaring jalan ----------
 const simpul = [];
 const sambung = [];
-for (const j of [...JALUR, [[10, -22], [10, -46]]]) {
+for (const j of [...JALUR, ...JALUR_LAUT, [[10, -22], [10, -46]]]) {
   let sebelum = -1;
   for (let i = 0; i < j.length - 1; i++) {
     const [ax, az] = j[i];
@@ -42,6 +42,23 @@ export function rute(dari, ke) {
   const jalan = [{ x: ke.x, z: ke.z }];
   for (let s = b; s >= 0 && asal.has(s); s = asal.get(s)) jalan.unshift(simpul[s]);
   return jalan;
+}
+
+/** Majukan b sejauh `maju` meter menyusuri b.jalan. Berhenti begitu jaraknya habis di tengah ruas: sisa pembulatan tidak boleh diulang (bisa tanpa akhir). */
+export function majukan(b, maju) {
+  while (maju > 0 && b.jalan.length) {
+    const t = b.jalan[0];
+    const d = Math.hypot(t.x - b.x, t.z - b.z);
+    if (d >= 0.01) b.arah = Math.atan2(t.x - b.x, t.z - b.z);
+    if (d > maju) {
+      b.x += ((t.x - b.x) * maju) / d;
+      b.z += ((t.z - b.z) * maju) / d;
+      return;
+    }
+    [b.x, b.z] = [t.x, t.z];
+    maju -= d;
+    b.jalan.shift();
+  }
 }
 
 export class KelasSimulasi {
@@ -109,21 +126,11 @@ export class KelasSimulasi {
           b.tuju = pilih;
           b.jalan = rute(b, { x: pilih.x + Math.cos(a) * 1.7, z: pilih.z + Math.sin(a) * 1.7 });
         }
-        let maju = b.laju;
-        while (maju > 0 && b.jalan.length) {
-          const t = b.jalan[0];
-          const d = Math.hypot(t.x - b.x, t.z - b.z);
-          if (d < 0.01) {
-            b.jalan.shift();
-            continue;
-          }
-          const k = Math.min(1, maju / d);
-          b.arah = Math.atan2(t.x - b.x, t.z - b.z);
-          b.x += (t.x - b.x) * k;
-          b.z += (t.z - b.z) * k;
-          maju -= d * k;
-          if (k === 1) b.jalan.shift();
-        }
+        const diAir = pijakan(b.x, b.z) < -1.2;
+        const selam = diAir && b.tuju.zona === 'laut';
+        const perahu = diAir && !selam && !b.selam;
+        const maju = perahu ? 13 : b.laju;
+        majukan(b, maju);
         gerak = b.laju > 5.4 ? 'l' : 'j';
         if (!b.jalan.length) {
           b.jalan = null;
@@ -131,9 +138,19 @@ export class KelasSimulasi {
           b.arah = Math.atan2(b.tuju.x - b.x, b.tuju.z - b.z);
           gerak = 'd';
         }
+        // di laut: menyelam ke misi laguna, berenang pulang, atau naik perahu ke pulau
+        b.y = undefined;
+        const h = pijakan(b.x, b.z);
+        if (h < -1.2) {
+          gerak = b.tuju.zona === 'laut' ? 's' : b.selam ? 'r' : 'p';
+          if (gerak === 's') {
+            b.y = Math.max(h + 0.5, b.jalan ? -3.2 : -99);
+            b.selam = true;
+          }
+        } else b.selam = false;
       } else continue;
       b.pernah = true;
-      kirim[`${this.sesi.akar}/pos/${b.uid}`] = `${b.x.toFixed(1)},${b.z.toFixed(1)},${b.arah.toFixed(1)},${gerak}`;
+      kirim[`${this.sesi.akar}/pos/${b.uid}`] = `${b.x.toFixed(1)},${b.z.toFixed(1)},${b.arah.toFixed(1)},${gerak}${b.y === undefined ? '' : `,${b.y.toFixed(1)}`}`;
     }
     if (Object.keys(kirim).length) void this.sesi.toko.perbarui(kirim);
   }

@@ -43,6 +43,10 @@ export const suara = {
   streak: () => [784, 988, 1175, 1568, 1976].forEach((f, i) => nada(f, 0.35 + i * 0.065, 0.3, { tipe: 'square', keras: 0.09 })),
   mulai: () => [523, 523, 523, 784].forEach((f, i) => nada(f, i * 0.2, i === 3 ? 0.7 : 0.16)),
   cebur: () => nada(420, 0, 0.35, { tipe: 'sine', keras: 0.25, ke: 90 }),
+  pantul: () => nada(180, 0, 0.32, { tipe: 'sine', keras: 0.3, ke: 900 }),
+  mutiara: () => [988, 1319, 1760].forEach((f, i) => nada(f, i * 0.06, 0.25, { tipe: 'sine', keras: 0.2 })),
+  gelembung: () => [0, 1, 2].forEach((i) => nada(260 + Math.random() * 260, i * 0.09, 0.09, { tipe: 'sine', keras: 0.07, ke: 900 })),
+  luncur: () => nada(240, 0, 1.4, { tipe: 'sine', keras: 0.12, ke: 720 }),
   juara: () => [[523, 0, 0.22], [523, 0.22, 0.1], [523, 0.36, 0.1], [659, 0.5, 0.3], [784, 0.8, 0.3], [659, 1.1, 0.2], [784, 1.3, 0.9], [1047, 1.3, 1.2]].forEach(([f, t, l]) => (nada(f, t, l, { keras: 0.26 }), nada(f / 2, t, l, { tipe: 'sawtooth', keras: 0.06 }))),
 };
 /** Debur ombak dan kicau burung; kencangnya mengikuti jarak ke laut (0..1). */

@@ -231,7 +231,7 @@ async function ruang() {
   };
   const detik = () => {
     jam.textContent = menit(sisaWaktu(meta, s.sekarang()));
-    gambarPeta(peta, { radius: 118, titik: [...misi.map((m) => ({ x: m.x, z: m.z, warna: '#ffb700', r: 11, bentuk: 'bintang' })), ...Object.entries(pos).filter(([u]) => hadir[u] && wasit?.peserta[u]).map(([u, p]) => ({ x: +p.split(',')[0], z: +p.split(',')[1], warna: warnaPeserta(wasit.peserta[u], u), r: 9 }))] });
+    gambarPeta(peta, { z: 58, radius: 218, titik: [...misi.map((m) => ({ x: m.x, z: m.z, warna: '#ffb700', r: 11, bentuk: 'bintang' })), ...Object.entries(pos).filter(([u]) => hadir[u] && wasit?.peserta[u]).map(([u, p]) => ({ x: +p.split(',')[0], z: +p.split(',')[1], warna: warnaPeserta(wasit.peserta[u], u), r: 9 }))] });
   };
   wadah.replaceChildren(
     h('div', { class: 'judul' }, h('div', null, h('h1', null, meta.judul), h('p', null, status, ` ${meta.jumlah} soal · ${meta.mode === 'kelompok' ? 'Kelompok' : 'Individu'}`)), h('div', { class: 'row' }, jam, aksi)),

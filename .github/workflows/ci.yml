@@ -98,7 +98,7 @@ jobs:
         env:
           SHOTS: e2e-shots
       - name: Ekspedisi Pulau (unggah soal, sesi kelompok, kuis, podium di Mode Demo)
-        run: node tests/ekspedisi/demo.mjs
+        run: node tests/ekspedisi/demo.mjs && node tests/ekspedisi/jelajah.mjs
         env:
           BASE: http://localhost:4173/ekspedisi/
           FOTO: e2e-shots

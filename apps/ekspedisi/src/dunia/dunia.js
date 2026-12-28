@@ -1,14 +1,18 @@
 /** Dunia 3D pulau: cahaya, langit, tanah, laut, tumbuhan, jembatan, candi, gua, dan partikel. */
 import * as THREE from 'three';
 import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, satukan, tabung, teksturBercak, teksturKilau, waktu, warna } from './alat.js';
-import { BATU_GUA, CANDI, DERMAGA, GUA, JEMBATAN, LUAS, MULAI, TANAMAN, TINGKAT, derau, keJalur, kePantai, keSungai, tinggiJembatan, tinggiTanah, zonaDi } from './pulau.js';
+import { tambahWilayah } from './wilayah.js';
+import { BATU_GUA, CANDI, GUA, GUNUNG, JEMBATAN, LUAS, MULAI, SEMUA_DERMAGA, TANAMAN, TINGKAT, derau, keJalur, kePantai, keSungai, tinggiJembatan, tinggiTanah, zonaDi } from './pulau.js';
 
 export const KUALITAS = {
-  rendah: { dpr: 1, bayangan: 0, ruas: 110, tumbuh: 0.35, partikel: 60, sinar: false, antialias: false, lampu: 0 },
-  sedang: { dpr: 1.5, bayangan: 1024, ruas: 170, tumbuh: 0.7, partikel: 160, sinar: true, antialias: true, lampu: 1 },
-  tinggi: { dpr: 2, bayangan: 2048, ruas: 220, tumbuh: 1, partikel: 300, sinar: true, antialias: true, lampu: 3 },
+  rendah: { dpr: 1, bayangan: 0, ruas: 224, lihat: 135, kabut: 0.0074, tumbuh: 0.35, partikel: 60, sinar: false, antialias: false, lampu: 0 },
+  sedang: { dpr: 1.5, bayangan: 1024, ruas: 336, lihat: 200, kabut: 0.0056, tumbuh: 0.7, partikel: 160, sinar: true, antialias: true, lampu: 1 },
+  tinggi: { dpr: 2, bayangan: 2048, ruas: 448, lihat: 260, kabut: 0.0048, tumbuh: 1, partikel: 300, sinar: true, antialias: true, lampu: 3 },
 };
 const KABUT = 0xb9e4e0;
+const AIR = 0x1c93b4;
+const PETAK = 8; // tanah dibagi 8 × 8 petak
+const LIHAT = 300; // lebih jauh dari ini sudah tertutup kabut
 const ARAH_SURYA = new THREE.Vector3(0.55, 0.78, 0.42).normalize();
 const sementara = new THREE.Object3D();
 const batu = (x, y, z, ny) => {
@@ -30,7 +34,7 @@ export class Dunia {
     this.renderer.shadowMap.enabled = k.bayangan > 0;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(KABUT, 0.0072);
+    this.scene.fog = new THREE.FogExp2(KABUT, k.kabut);
     this.kamera = new THREE.PerspectiveCamera(58, 1, 0.15, 620);
     this.kilau = teksturKilau();
     this.animasi = [];
@@ -43,6 +47,7 @@ export class Dunia {
     this.#jembatan();
     this.#candi();
     this.#gua();
+    tambahWilayah(this);
     if (k.sinar) this.#sinarHutan();
     this.#partikel();
     this.ukur();
@@ -87,10 +92,22 @@ export class Dunia {
       this.debu.position.copy(fokus);
       this.kubah.position.set(this.kamera.position.x, 0, this.kamera.position.z);
     }
+    this.#bawahAir(this.kamera.position.y < 0);
     this.renderer.render(this.scene, this.kamera);
   }
 
-  #jaring(geo, mat, { bayang = true, terima = true } = {}) {
+  /** Di bawah permukaan: kabut biru, tanpa langit, gelembung menggantikan debu cahaya. */
+  #bawahAir(ya) {
+    if (ya === this.selam) return;
+    this.selam = ya;
+    this.scene.fog.color.set(ya ? AIR : KABUT);
+    this.scene.fog.density = ya ? 0.026 : this.k.kabut;
+    this.scene.background = ya ? new THREE.Color(AIR) : null;
+    this.kubah.visible = this.awan.visible = !ya;
+    this.debu.material.uniforms.air.value = ya ? 1 : 0;
+  }
+
+  jaring(geo, mat, { bayang = true, terima = true } = {}) {
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = bayang;
     m.receiveShadow = terima;
@@ -135,7 +152,7 @@ export class Dunia {
     this.scene.add(this.kubah);
     // awan gumpalan
     const awan = satukan([[0, 0, 0, 9], [9, -1, 2, 7], [-9, -1.5, 1, 7], [4, 3, -2, 6], [-4, 2.5, 0, 6], [16, -3, 0, 4.5], [-16, -3, 0, 4.5]].map(([x, y, z, r]) => bagian(bola(r, 10, 8), 0xffffff, { p: [x, y, z], s: [1, 0.62, 1] })));
-    const m = new THREE.InstancedMesh(awan, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbfe0f2, emissiveIntensity: 0.55, roughness: 1, fog: false }), 13);
+    const m = (this.awan = new THREE.InstancedMesh(awan, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbfe0f2, emissiveIntensity: 0.55, roughness: 1, fog: false }), 13));
     const letak = Array.from({ length: 13 }, (_, i) => ({ a: (i / 13) * 6.283 + (i % 3) * 0.2, r: 330 + (i % 4) * 45, y: 105 + ((i * 37) % 70), s: 1 + ((i * 13) % 10) / 8 }));
     this.animasi.push((t) => {
       letak.forEach((c, i) => {
@@ -153,63 +170,142 @@ export class Dunia {
   }
 
   #tanah() {
+    // tinggi seluruh dunia dihitung sekali; dipakai tanah, kedalaman air, dan arah cahaya permukaan
     const n = this.k.ruas;
-    const g = new THREE.PlaneGeometry(LUAS, LUAS, n, n).rotateX(-Math.PI / 2);
-    const p = g.attributes.position;
-    const w = new Float32Array(p.count * 3);
-    const C = Object.fromEntries(Object.entries({ pasir: 0xf6e3b4, basah: 0xd9bd86, rumput: 0x74b943, rumput2: 0x4f9a37, hutan: 0x3f7f35, jalan: 0xcfa468, tebing: 0x9a8a70, tebing2: 0x7a705f, batu: 0xa39b86, dasar: 0x9fc9a8 }).map(([k, v]) => [k, warna(v)]));
-    for (let i = 0; i < p.count; i++) p.setY(i, tinggiTanah(p.getX(i), p.getZ(i)));
-    g.computeVertexNormals();
-    const nor = g.attributes.normal;
-    const c = new THREE.Color();
+    const m = n + 1;
+    const sel = LUAS / n;
+    const T = (this.tinggi = new Float32Array(m * m));
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) T[j * m + i] = tinggiTanah(i * sel - LUAS / 2, j * sel - LUAS / 2);
+    const di = (i, j) => T[Math.min(n, Math.max(0, j)) * m + Math.min(n, Math.max(0, i))];
+    const C = Object.fromEntries(Object.entries({ pasir: 0xf6e3b4, basah: 0xd9bd86, rumput: 0x74b943, rumput2: 0x4f9a37, hutan: 0x3f7f35, padang: 0xa9c24a, jalan: 0xcfa468, tebing: 0x9a8a70, tebing2: 0x7a705f, abu: 0x5d5049, abu2: 0x41383a, batu: 0xa39b86, dasar: 0xe2d6a4, dasar2: 0x8fc0a0 }).map(([k, v]) => [k, warna(v)]));
     const halus = THREE.MathUtils.smoothstep;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const y = p.getY(i);
-      const z = p.getZ(i);
-      const d = kePantai(x, z);
+    const c = new THREE.Color();
+    const cat = (x, y, z, ny) => {
       const r = derau(x / 9, z / 9);
       const r2 = derau(x / 2.6 + 9, z / 2.6);
+      if (y < -1.8) return c.copy(C.dasar).lerp(C.dasar2, r * 0.8).multiplyScalar(0.86 + r2 * 0.2);
+      const d = kePantai(x, z);
+      const zona = zonaDi(x, z);
       c.copy(C.rumput).lerp(C.rumput2, r);
-      if (zonaDi(x, z) === 'hutan') c.lerp(C.hutan, 0.5 * halus(d, 24, 40));
-      if (z < -52) c.lerp(C.batu, 0.35 * r2);
+      if (zona === 'hutan') c.lerp(C.hutan, 0.5 * halus(d, 24, 40));
+      if (x > 78) c.lerp(C.padang, halus(x, 78, 108) * (0.35 + r2 * 0.4));
+      if (zona === 'candi') c.lerp(C.batu, 0.35 * r2);
       c.lerp(C.pasir, 1 - halus(d + (r - 0.5) * 10, 13, 22));
+      const kg = Math.hypot(x - GUNUNG.x, z - GUNUNG.z);
+      if (kg < 60) c.lerp(r2 > 0.5 ? C.abu : C.abu2, 1 - halus(kg + (r - 0.5) * 14, 26, 46));
       if (keSungai(x, z) > 9) c.lerp(C.jalan, (1 - halus(keJalur(x, z) + (r2 - 0.5) * 1.3, 1.2, 2.5)) * 0.85);
-      c.lerp(r2 > 0.5 ? C.tebing : C.tebing2, halus(1 - nor.getY(i), 0.2, 0.42));
+      if (kg > 46) c.lerp(r2 > 0.5 ? C.tebing : C.tebing2, halus(1 - ny, 0.2, 0.42));
       if (y < 0.35) c.lerp(C.basah, halus(0.35 - y, 0, 0.45) * 0.8);
-      if (y < -0.7) c.lerp(C.dasar, halus(-0.7 - y, 0, 2));
-      c.multiplyScalar(0.93 + r2 * 0.12);
-      c.toArray(w, i * 3);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(w, 3));
-    this.#jaring(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: teksturBercak(70) }), { bayang: false });
+      if (y < -0.7) c.lerp(C.dasar, halus(-0.7 - y, 0, 1.1));
+      return c.multiplyScalar(0.93 + r2 * 0.12);
+    };
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: teksturBercak(150) });
+    mat.onBeforeCompile = (s) => {
+      // jala cahaya yang bergerak di dasar laut
+      s.uniforms.uWaktu = waktu;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDunia;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDunia = (modelMatrix * vec4(position, 1.)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDunia; uniform float uWaktu;').replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (vDunia.y < -.3) { vec2 q = vDunia.xz * .75; float T = uWaktu * .8;
+          for (int i = 0; i < 3; i++) q += .6 * vec2(sin(q.y * 1.3 + T), cos(q.x * 1.2 - T * .9));
+          float j = pow(abs(sin(q.x) * sin(q.y)), .35);
+          diffuseColor.rgb *= 1. + (1. - j) * 1.5 * smoothstep(-.3, -1.6, vDunia.y) * smoothstep(-13., -5., vDunia.y); }`,
+      );
+    };
+    // satu petak: titik (p+1)² + tepi yang dilipat ke bawah supaya sambungan antarpetak tidak berlubang
+    const p = n / PETAK;
+    const indeks = (langkah) => {
+      const a = [];
+      const w = p + 1;
+      for (let j = 0; j < p; j += langkah)
+        for (let i = 0; i < p; i += langkah) {
+          const [q, u, v, x] = [j * w + i, j * w + i + langkah, (j + langkah) * w + i, (j + langkah) * w + i + langkah];
+          a.push(q, v, u, u, v, x);
+        }
+      const tepi = [(k) => k, (k) => p * w + k, (k) => k * w, (k) => k * w + p];
+      tepi.forEach((f, s) => {
+        for (let k = 0; k < p; k += langkah) {
+          const [q, u, v, x] = [f(k), f(k + langkah), w * w + s * w + k, w * w + s * w + k + langkah];
+          a.push(...(s === 0 || s === 3 ? [q, u, v, u, x, v] : [q, v, u, u, v, x]));
+        }
+      });
+      return new THREE.BufferAttribute(new Uint16Array(a), 1);
+    };
+    const kasar = p % 4 ? 3 : 4;
+    const I = { 1: indeks(1), 2: indeks(2), [kasar]: indeks(kasar) };
+    for (let pj = 0; pj < PETAK; pj++)
+      for (let pi = 0; pi < PETAK; pi++) {
+        const w = p + 1;
+        const jml = w * w + 4 * w;
+        const pos = new Float32Array(jml * 3);
+        const nor = new Float32Array(jml * 3);
+        const col = new Float32Array(jml * 3);
+        const uv = new Float32Array(jml * 2);
+        let puncak = -99;
+        const isi = (k, i, j, turun) => {
+          const [gi, gj] = [pi * p + i, pj * p + j];
+          const [x, y, z] = [gi * sel - LUAS / 2, di(gi, gj), gj * sel - LUAS / 2];
+          puncak = Math.max(puncak, y);
+          const nx = di(gi - 1, gj) - di(gi + 1, gj);
+          const nz = di(gi, gj - 1) - di(gi, gj + 1);
+          const l = Math.hypot(nx, 2 * sel, nz);
+          pos.set([x, y - turun, z], k * 3);
+          nor.set([nx / l, (2 * sel) / l, nz / l], k * 3);
+          cat(x, y, z, (2 * sel) / l).toArray(col, k * 3);
+          uv.set([x / LUAS, z / LUAS], k * 2);
+        };
+        for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) isi(j * w + i, i, j, 0);
+        for (let k = 0; k < w; k++) [[k, 0], [k, p], [0, k], [p, k]].forEach(([i, j], s) => isi(w * w + s * w + k, i, j, 2));
+        const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), color: new THREE.BufferAttribute(col, 3), uv: new THREE.BufferAttribute(uv, 2) };
+        const laut = puncak < -1.5;
+        const susun = (idx) => {
+          const g = new THREE.BufferGeometry();
+          for (const [k, v] of Object.entries(A)) g.setAttribute(k, v);
+          return g.setIndex(idx);
+        };
+        const dekat = susun(I[laut ? 2 : 1]);
+        const jauh = susun(I[laut ? kasar : 2]);
+        const mesh = this.jaring(dekat, mat, { bayang: false });
+        dekat.computeBoundingSphere();
+        jauh.boundingSphere = dekat.boundingSphere;
+        const { center, radius } = dekat.boundingSphere;
+        this.animasi.push(() => {
+          const d = center.distanceTo(this.kamera.position) - radius;
+          mesh.visible = d < (this.selam ? 110 : LIHAT);
+          mesh.geometry = d < (this.tingkat === 'rendah' ? 30 : 55) ? dekat : jauh;
+        });
+      }
   }
 
   #laut() {
-    const n = this.tingkat === 'rendah' ? 90 : 150;
-    const g = new THREE.PlaneGeometry(LUAS, LUAS, n, n).rotateX(-Math.PI / 2);
+    const n = this.k.ruas + 1;
+    const isi = new Uint16Array(n * n);
+    for (let i = 0; i < isi.length; i++) isi[i] = THREE.DataUtils.toHalfFloat(-this.tinggi[i]);
+    const dalam = new THREE.DataTexture(isi, n, n, THREE.RedFormat, THREE.HalfFloatType);
+    dalam.minFilter = dalam.magFilter = THREE.LinearFilter;
+    dalam.needsUpdate = true;
+    this.tinggi = null;
+    const g = new THREE.PlaneGeometry(LUAS, LUAS, 90, 90).rotateX(-Math.PI / 2);
     const p = g.attributes.position;
-    const dalam = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const z = p.getZ(i);
-      dalam[i] = -tinggiTanah(x, z);
       // baris tepi ditarik jauh ke cakrawala
-      const jauh = (v) => (Math.abs(v) > LUAS / 2 - 0.1 ? v * 4.2 : v);
-      p.setX(i, jauh(x));
-      p.setZ(i, jauh(z));
+      const jauh = (v) => (Math.abs(v) > LUAS / 2 - 0.1 ? v * 2.4 : v);
+      p.setX(i, jauh(p.getX(i)));
+      p.setZ(i, jauh(p.getZ(i)));
     }
-    g.setAttribute('dalam', new THREE.BufferAttribute(dalam, 1));
-    const mat = new THREE.MeshStandardMaterial({ color: 0x35cbbd, transparent: true, roughness: 0.16, metalness: 0.05, depthWrite: false });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x35cbbd, transparent: true, roughness: 0.16, metalness: 0.05, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uWaktu = waktu;
+      s.uniforms.dalam = { value: dalam };
+      const ambil = `(texture2D(dalam, (vXZ / ${LUAS.toFixed(1)} + .5) * ${((n - 1) / n).toFixed(6)} + ${(0.5 / n).toFixed(6)}).r)`;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float dalam; varying float vDalam; varying vec2 vXZ; uniform float uWaktu;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uWaktu;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vDalam = dalam; vXZ = position.xz;
-          transformed.y += (sin(position.x * .16 + uWaktu * 1.1) + sin(position.z * .21 - uWaktu * .9)) * .09 * smoothstep(.2, 3., dalam);`);
+          vXZ = position.xz;
+          transformed.y += (sin(position.x * .16 + uWaktu * 1.1) + sin(position.z * .21 - uWaktu * .9)) * .05;`);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vDalam; varying vec2 vXZ; uniform float uWaktu;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uWaktu; uniform sampler2D dalam;')
         .replace('#include <normal_fragment_maps>', `
           vec2 q = vXZ; float T = uWaktu;
           float gx = cos(q.x*.9 + T*1.3 + sin(q.y*.5)) * .5 + cos(q.x*2.3 - q.y*1.1 + T*1.9) * .3 + cos((q.x+q.y)*3.7 - T*2.6)*.16;
@@ -217,22 +313,26 @@ export class Dunia {
           float redup = 1. / (1. + length(vViewPosition) * .03);
           normal = normalize(normal + (viewMatrix * vec4(gx, 0., gz, 0.)).xyz * .17 * redup);`)
         .replace('#include <color_fragment>', `
+          float vDalam = ${ambil};
+          if (vDalam < -.35) discard;
           float d = max(vDalam, 0.);
           diffuseColor.rgb = mix(vec3(.36,.87,.78), vec3(.02,.47,.60), smoothstep(.2, 4.6, d));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.01,.27,.48), smoothstep(4., 7., d));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.01,.27,.48), smoothstep(5., 12., d));
           float tepi = vDalam + sin(vXZ.x * .7 + vXZ.y * .4) * .07;
           float gel = sin(tepi * 6.5 - uWaktu * 1.25 + sin(vXZ.x * .21) * 1.6);
           float busa = smoothstep(.72, .97, gel) * (1. - smoothstep(.15, 1.15, tepi)) + (1. - smoothstep(.0, .13, tepi)) * .8;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), clamp(busa, 0., 1.) * .85);
-          diffuseColor.a = clamp(mix(.4, .93, smoothstep(.0, 3.4, d)) + busa * .4, 0., 1.) * smoothstep(-.35, -.02, vDalam);`);
+          diffuseColor.a = clamp(mix(.4, .9, smoothstep(.0, 5., d)) + busa * .4, 0., 1.) * smoothstep(-.35, -.02, vDalam);
+          if (cameraPosition.y < 0.) { diffuseColor.rgb = vec3(.1); diffuseColor.a = .8; }`)
+        .replace('#include <emissivemap_fragment>', 'if (cameraPosition.y < 0.) totalEmissiveRadiance = mix(vec3(.10, .55, .68), vec3(.55, .95, 1.), .5 + .5 * sin(vXZ.x * 1.1 + uWaktu) * cos(vXZ.y * .9 - uWaktu * .8));');
     };
-    const m = this.#jaring(g, mat, { bayang: false });
+    const m = this.jaring(g, mat, { bayang: false });
     m.renderOrder = 1;
     m.frustumCulled = false;
   }
 
   /** Kawanan benda sama, dibagi per petak supaya yang tidak terlihat tidak digambar. */
-  #kawanan(geo, mat, daftar, { bayang = true, jauh = 0, letak } = {}) {
+  kawanan(geo, mat, daftar, { bayang = true, jauh = this.k.lihat, letak } = {}) {
     const petak = new Map();
     for (const t of daftar) {
       const k = `${Math.floor(t.x / 44)},${Math.floor(t.z / 44)}`;
@@ -253,10 +353,8 @@ export class Dunia {
       m.receiveShadow = true;
       m.computeBoundingSphere();
       this.scene.add(m);
-      if (jauh) {
-        const { center: c, radius: r } = m.boundingSphere;
-        this.animasi.push(() => (m.visible = c.distanceTo(this.kamera.position) < jauh + r));
-      }
+      const { center: c, radius: r } = m.boundingSphere;
+      this.animasi.push(() => (m.visible = c.distanceTo(this.kamera.position) < Math.min(jauh, this.selam ? 80 : 999) + r));
     }
   }
 
@@ -289,12 +387,12 @@ export class Dunia {
     };
     const daun = bahan({ angin: 0.022, side: THREE.DoubleSide });
     const pohonMat = bahan({ angin: 0.011 });
-    this.#kawanan(pohon(1, [0x2f7a34, 0x86c94c]), pohonMat, TANAMAN.pohon.filter((_, i) => i % 3));
-    this.#kawanan(pohon(5, [0x2c6b42, 0x5fb35a]), pohonMat, TANAMAN.pohon.filter((_, i) => i % 3 === 0));
-    this.#kawanan(kelapa(), daun, TANAMAN.kelapa);
-    this.#kawanan(satukan([bagian(gumpal(1, det === 1 ? 1 : 2, 0.62, 3), batu, { s: [1.05, 0.72, 0.92] }), bagian(gumpal(0.42, 1, 0.62, 8), batu, { p: [0.95, -0.05, 0.4] })]), bahan({ roughness: 0.95 }), TANAMAN.batu, { letak: (t, o) => (o.position.y -= 0.12 * t.s) });
+    this.kawanan(pohon(1, [0x2f7a34, 0x86c94c]), pohonMat, TANAMAN.pohon.filter((_, i) => i % 3));
+    this.kawanan(pohon(5, [0x2c6b42, 0x5fb35a]), pohonMat, TANAMAN.pohon.filter((_, i) => i % 3 === 0));
+    this.kawanan(kelapa(), daun, TANAMAN.kelapa);
+    this.kawanan(satukan([bagian(gumpal(1, det === 1 ? 1 : 2, 0.62, 3), batu, { s: [1.05, 0.72, 0.92] }), bagian(gumpal(0.42, 1, 0.62, 8), batu, { p: [0.95, -0.05, 0.4] })]), bahan({ roughness: 0.95 }), TANAMAN.batu, { letak: (t, o) => (o.position.y -= 0.12 * t.s) });
     const pakis = satukan(Array.from({ length: 8 }, (_, i) => bagian(helai(0.95, 0.15, 0.62, 3, 0.4), (x, y, z) => warna(0x2f8a3a).lerp(warna(0x9ad653), Math.min(1, Math.hypot(x, z))), { r: [0, i * 0.785 + 0.2, 0.35] })));
-    this.#kawanan(pakis, daun, ambil(TANAMAN.pakis, f), { bayang: false, jauh: 62 });
+    this.kawanan(pakis, daun, ambil(TANAMAN.pakis, f), { bayang: false, jauh: 62 });
     const rumput = satukan(
       Array.from({ length: 7 }, (_, i) => {
         const a = i * 2.4;
@@ -303,7 +401,7 @@ export class Dunia {
       }),
     );
     const rumputMat = bahan({ angin: 0.14 });
-    this.#kawanan(rumput, rumputMat, ambil(TANAMAN.rumput, f), { bayang: false, jauh: 46 });
+    this.kawanan(rumput, rumputMat, ambil(TANAMAN.rumput, f), { bayang: false, jauh: 46 });
     [0xff6f91, 0xffc93c, 0xffffff, 0xb388ff].forEach((w, k) => {
       const b = [];
       for (const [x, z, h] of [[0, 0, 0.42], [0.2, 0.12, 0.32], [-0.16, 0.16, 0.36]]) {
@@ -311,14 +409,14 @@ export class Dunia {
         for (let i = 0; i < 5; i++) b.push(bagian(bola(0.05, 4, 3), w, { p: [x + Math.cos(i * 1.257) * 0.062, h, z + Math.sin(i * 1.257) * 0.062], s: [1, 0.45, 1] }));
         b.push(bagian(bola(0.036, 4, 3), 0xffb300, { p: [x, h + 0.02, z] }));
       }
-      this.#kawanan(satukan(b), rumputMat, ambil(TANAMAN.bunga, f).filter((_, i) => i % 4 === k), { bayang: false, jauh: 52 });
+      this.kawanan(satukan(b), rumputMat, ambil(TANAMAN.bunga, f).filter((_, i) => i % 4 === k), { bayang: false, jauh: 52 });
     });
   }
 
   #dermaga() {
     const b = [];
-    const { x, z0, z1, lebar, y } = DERMAGA;
     const kayu = (i) => [0xb98754, 0xa87646, 0xc4935e][i % 3];
+    for (const { x, z0, z1, lebar, y, utara } of SEMUA_DERMAGA) {
     for (let z = z0, i = 0; z < z1; z += 0.62, i++) b.push(bagian(kotak(lebar, 0.13, 0.54), kayu(i), { p: [x, y - 0.065, z + 0.3], r: [0, ((i * 7) % 5) * 0.008 - 0.016, 0] }));
     for (const s of [-1, 1]) {
       b.push(bagian(kotak(0.16, 0.18, z1 - z0), 0x7f5733, { p: [x + s * (lebar / 2 - 0.25), y - 0.22, (z0 + z1) / 2] }));
@@ -328,38 +426,9 @@ export class Dunia {
       }
     }
     // peti dan tong perbekalan
-    b.push(bagian(kotakHalus(0.9, 0.8, 0.9), 0xc08a4c, { p: [x + 1.1, y + 0.4, z1 - 2] }), bagian(tabung(0.36, 0.36, 0.95, 12), 0x8b5a2f, { p: [x - 1.15, y + 0.48, z1 - 3] }));
-    this.#jaring(satukan(b), bahan());
-
-    // perahu kecil yang terayun
-    const lambung = new THREE.CylinderGeometry(1, 0.55, 5.2, 16, 6, true, 0, Math.PI);
-    const p = lambung.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const t = p.getY(i) / 2.6;
-      const k = Math.sqrt(Math.max(0.02, 1 - t * t * 0.96));
-      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+    b.push(bagian(kotakHalus(0.9, 0.8, 0.9), 0xc08a4c, { p: [x + 0.9, y + 0.4, utara ? z0 + 2 : z1 - 2] }), bagian(tabung(0.36, 0.36, 0.95, 12), 0x8b5a2f, { p: [x - 0.95, y + 0.48, utara ? z0 + 3 : z1 - 3] }));
     }
-    lambung.computeVertexNormals();
-    const badan = satukan([
-      bagian(lambung, (_x, y) => (y > -0.22 ? warna(0xfdf6e3) : warna(0xe5533d)), { r: [Math.PI / 2, 0, -Math.PI / 2], s: [1, 1, 0.9] }),
-      ...[-1.1, 0.5].map((z) => bagian(kotak(1.4, 0.09, 0.42), 0xb98754, { p: [0, -0.18, z] })),
-      bagian(tabung(0.05, 0.07, 4.2, 8), 0x8a5f37, { p: [0, 1.8, -0.4] }),
-      bagian(tabung(0.035, 0.035, 2.2, 6), 0x8a5f37, { p: [0, 1.05, 0.65], r: [Math.PI / 2, 0, 0] }),
-    ]);
-    const layar = new THREE.BufferGeometry();
-    layar.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 3.75, -0.33, 0, 1.1, 1.72, 0.32, 1.1, -0.33]), 3));
-    layar.computeVertexNormals();
-    const perahu = new THREE.Group();
-    const a = new THREE.Mesh(badan, bahan({ side: THREE.DoubleSide }));
-    const l = new THREE.Mesh(bagian(layar, 0xfff3d1), bahan({ side: THREE.DoubleSide }));
-    a.castShadow = l.castShadow = true;
-    perahu.add(a, l);
-    perahu.position.set(x + 4.1, 0.42, z1 - 5);
-    this.scene.add(perahu);
-    this.animasi.push((t) => {
-      perahu.position.y = 0.42 + Math.sin(t * 1.1) * 0.09;
-      perahu.rotation.set(Math.sin(t * 0.8) * 0.03, 0.12, Math.sin(t * 1.3) * 0.06);
-    });
+    this.jaring(satukan(b), bahan());
   }
 
   #jembatan() {
@@ -391,11 +460,11 @@ export class Dunia {
         for (const y of [1.0, 1.25]) b.push(bagian(new THREE.TorusGeometry(0.25, 0.05, 5, 12), 0xe9cf93, { p: [x + s * 1.75, JEMBATAN.y + y, z], r: [Math.PI / 2, 0, 0] }));
       }
     }
-    this.#jaring(satukan(b), bahan());
+    this.jaring(satukan(b), bahan());
   }
 
   /** Obor: tiang di mesh gabungan, apinya bersama-sama dalam satu kawanan. */
-  #obor(daftar) {
+  obor(daftar) {
     const g = new THREE.ConeGeometry(0.2, 0.75, 8, 3).translate(0, 0.3, 0);
     const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffa32b, toneMapped: false }), daftar.length * 2);
     m.frustumCulled = false;
@@ -465,7 +534,7 @@ export class Dunia {
     }
     b.push(bagian(kotak(6.4, 0.7, 1.35), batu, { p: [x, y + 5.3, gz] }), bagian(kotak(4.6, 0.5, 1.1), batu, { p: [x, y + 5.9, gz] }));
     for (const s of [-1, 1]) for (const [a, c] of [[7.5, 5], [7.5, -10]]) b.push(bagian(tabung(0.26, 0.36, 1.7, 9), batu, { p: [x + s * a, y + 0.85, z + c + 7] }), bagian(tabung(0.46, 0.26, 0.34, 10), 0x5b5144, { p: [x + s * a, y + 1.85, z + c + 7] }));
-    this.#jaring(satukan(b), bahan({ roughness: 0.95 }));
+    this.jaring(satukan(b), bahan({ roughness: 0.95 }));
 
     // batu permata puncak + lambang gerbang: menyala penuh setelah misi gerbang selesai
     this.permata = new THREE.Mesh(new THREE.OctahedronGeometry(0.62), new THREE.MeshStandardMaterial({ color: 0x6ff0e0, emissive: 0x1fd6c4, emissiveIntensity: 1.1, roughness: 0.15, metalness: 0.2 }));
@@ -477,7 +546,7 @@ export class Dunia {
       this.permata.rotation.y = t * 0.8;
       this.permata.position.y = p + 1.7 + Math.sin(t * 1.4) * 0.14;
     });
-    this.#obor([
+    this.obor([
       [x - 2.45, y + 3.6, gz + 1.2],
       [x + 2.45, y + 3.6, gz + 1.2],
       [GUA.x + 9.2, GUA.y + 2, GUA.z + 4.5],
@@ -497,7 +566,7 @@ export class Dunia {
     // atap menggantung di sisi belakang
     for (const [dx, dz, s] of [[-5, -2.4, 4.2], [-2.4, -6, 4], [-5.2, 3, 3.4]]) b.push(bagian(gumpal(1, 2, 0.6, dx), gelap, { p: [GUA.x + dx, GUA.y + 8.6, GUA.z + dz], s: [s, 1.7, s] }));
     b.push(bagian(tabung(0.1, 0.14, 1.9, 7), 0x6e4a2a, { p: [GUA.x + 9.2, GUA.y + 0.9, GUA.z + 4.5] }), bagian(tabung(0.24, 0.13, 0.3, 9), 0x4a3a2c, { p: [GUA.x + 9.2, GUA.y + 1.85, GUA.z + 4.5] }));
-    this.#jaring(satukan(b), bahan({ roughness: 0.95 }));
+    this.jaring(satukan(b), bahan({ roughness: 0.95 }));
     // rumpun kristal bercahaya
     const kristal = [[0x5ef2ff, 0x19bfe0], [0xd18bff, 0x8a3df0], [0x7dffb0, 0x1fc873]];
     kristal.forEach(([w, e], k) => {
@@ -512,7 +581,7 @@ export class Dunia {
       // kristal sepanjang jalan ke gua
       [[-24, -57], [-31, -68], [-20, -66]].forEach(([x, z], j) => j === k && c.push(bagian(tabung(0.14, 0.26, 1.5, 6), w, { p: [x, tinggiTanah(x, z) + 0.6, z], r: [0.2, 0, 0.15] }), bagian(tabung(0.1, 0.18, 0.9, 6), w, { p: [x + 0.4, tinggiTanah(x, z) + 0.35, z + 0.2], r: [-0.2, 0, -0.4] })));
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: e, emissiveIntensity: 1, roughness: 0.12, metalness: 0.1, flatShading: true });
-      this.#jaring(satukan(c), mat, { terima: false });
+      this.jaring(satukan(c), mat, { terima: false });
       this.animasi.push((t) => (mat.emissiveIntensity = 0.95 + Math.sin(t * 1.6 + k * 2) * 0.4));
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.kilau, color: e, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
       const a = 1.7 + k * 1.4;
@@ -573,15 +642,16 @@ export class Dunia {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uWaktu: waktu, peta: { value: this.kilau }, rapat: { value: this.dprDasar } },
-      vertexShader: `uniform float uWaktu; uniform float rapat; varying float a;
+      uniforms: { uWaktu: waktu, peta: { value: this.kilau }, rapat: { value: this.dprDasar }, air: { value: 0 } },
+      vertexShader: `uniform float uWaktu; uniform float rapat; uniform float air; varying float a;
         void main(){ vec3 pusat = modelMatrix[3].xyz; vec3 q = position;
           q.x += uWaktu * .5 + sin(uWaktu * .4 + position.y) * 1.2; q.y = q.y * .25 + sin(uWaktu * .5 + position.x) * .7; q.z += cos(uWaktu * .35 + position.x) * 1.2;
+          q.y = mix(q.y, mod(position.y + uWaktu * (.7 + fract(position.x) * .8) - pusat.y, 12.) - 6., air);
           q.xz = mod(q.xz - pusat.xz, 44.) - 22.;
           vec4 v = viewMatrix * vec4(pusat + q, 1.);
           a = (.45 + .55 * sin(uWaktu * 1.4 + position.x * 9.)) * smoothstep(22., 15., length(q.xz));
           gl_PointSize = rapat * (55. + 35. * fract(position.x * 7.)) / max(1., -v.z); gl_Position = projectionMatrix * v; }`,
-      fragmentShader: 'uniform sampler2D peta; varying float a; void main(){ gl_FragColor = vec4(1., .95, .62, texture2D(peta, gl_PointCoord).a * max(a, 0.) * .8); }',
+      fragmentShader: 'uniform sampler2D peta; uniform float air; varying float a; void main(){ gl_FragColor = vec4(mix(vec3(1., .95, .62), vec3(.7, .95, 1.), air), texture2D(peta, gl_PointCoord).a * max(a, 0.) * .8); }',
     });
     this.debu = new THREE.Points(g, mat);
     this.debu.frustumCulled = false;

@@ -70,15 +70,27 @@ h1, h2, p { margin: 0; }
 .putus { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: #a92f22; color: #fff; border-radius: 10px; padding: .35rem .9rem; font-weight: 600; z-index: 4; }
 .stik { position: absolute; left: calc(var(--kiri) + 6px); bottom: calc(var(--bawah) + 4px); width: 132px; height: 132px; border-radius: 50%; pointer-events: auto; touch-action: none; display: grid; place-items: center; }
 .stik i { width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #d3e6e4); box-shadow: 0 4px 10px rgb(0 30 40 / .4); pointer-events: none; }
-.peta { position: absolute; left: calc(var(--kiri) + 152px); bottom: var(--bawah); width: 104px; height: 104px; border-radius: 50%; border: 3px solid rgb(255 255 255 / .85); box-shadow: 0 4px 14px rgb(0 30 40 / .35); background: #34a8ba; }
+.peta { pointer-events: auto; cursor: pointer; padding: 0; position: absolute; left: calc(var(--kiri) + 152px); bottom: var(--bawah); width: 104px; height: 104px; border-radius: 50%; border: 3px solid rgb(255 255 255 / .85); box-shadow: 0 4px 14px rgb(0 30 40 / .35); background: #34a8ba; }
 .tombol { position: absolute; right: var(--kanan); bottom: var(--bawah); display: grid; grid-template-columns: auto auto; gap: 10px; align-items: end; justify-items: end; }
 .bulat { pointer-events: auto; touch-action: none; width: 66px; height: 66px; border-radius: 50%; border: 2px solid rgb(255 255 255 / .75); background: rgb(12 44 52 / .55); color: #fff; display: grid; place-content: center; justify-items: center; line-height: 1; padding: 0; }
 .bulat small { font-size: .7rem; font-weight: 700; margin-top: 1px; }
 .bulat:active, .bulat.nyala { background: var(--kuning); color: #3a2600; border-color: #fff; }
 .bulat.lompat { width: 82px; height: 82px; background: rgb(24 121 110 / .8); }
 .bulat.lompat:active { background: var(--kuning); }
-.bulat.jip { grid-column: 1 / -1; background: rgb(196 104 14 / .88); }
-.bulat.redup { opacity: .35; }
+.angka .mutiara svg { color: #ffb8ea; }
+.bulat.selam { grid-area: 1 / 1; background: rgb(18 92 170 / .88); }
+.bulat.jip { grid-area: 1 / 2; background: rgb(196 104 14 / .88); }
+.bulat.lari { grid-area: 2 / 1; }
+.bulat.lompat { grid-area: 2 / 2; }
+.bulat.redup { opacity: .45; }
+.udara { position: absolute; bottom: calc(var(--bawah) + 78px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem; padding: .3rem .9rem; border-radius: 99px; font-weight: 700; font-size: .9rem; }
+.udara span { width: 130px; height: 12px; border-radius: 99px; background: rgb(255 255 255 / .3); overflow: hidden; }
+.udara i { display: block; height: 100%; border-radius: 99px; background: #7fe9ff; }
+.udara.tipis i { background: #ff8a5c; }
+#app.bawah-air::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, rgb(4 50 84 / .55)); }
+.peta-besar { background: rgb(6 34 42 / .78); }
+.peta-besar canvas { height: min(calc(100dvh - 16px), 100vw); aspect-ratio: 1; border-radius: 18px; border: 3px solid rgb(255 255 255 / .85); }
+.peta-besar .tbl { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 12px; }
 .periksa { position: absolute; left: 50%; bottom: calc(var(--bawah) + 14px); transform: translateX(-50%); pointer-events: auto; white-space: nowrap; animation: denyut 1.1s infinite alternate ease-in-out; }
 @keyframes denyut { to { transform: translateX(-50%) scale(1.05); } }
 @media (max-width: 800px) { .periksa { left: 56%; padding-inline: .8rem; } }
@@ -158,3 +170,10 @@ h1, h2, p { margin: 0; }
 .pecahan .susun { display: inline-grid; text-align: center; font-size: .82em; line-height: 1.15; }
 .pecahan .susun span:first-child { border-bottom: 2px solid currentColor; padding: 0 .2em; }
 @media (prefers-reduced-motion: reduce) { .periksa, .kabar-isi, .kuis, .putar-hp .hp { animation: none; } }
+
+/* HP kecil: tombol periksa dan meteran udara muat di antara peta dan tombol aksi */
+@media (max-width: 720px) and (orientation: landscape) {
+  .periksa, .udara { left: calc(50% + 47px); }
+  .hud .periksa.periksa { font-size: 13px; padding-inline: 9px; }
+  .udara span { width: 90px; }
+}

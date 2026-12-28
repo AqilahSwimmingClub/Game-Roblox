@@ -110,7 +110,8 @@ await s.locator('.bulat.lompat').dispatchEvent('pointerdown');
 cek('tombol lompat', await melompat);
 await s.evaluate(() => {
   const m = __ekspedisi.main;
-  m.pemain.pindah(m.pemain.jip[0].x + 1.9, m.pemain.jip[0].z);
+  const j = m.pemain.kendaraan.find((x) => x.jenis === 'jip');
+  m.pemain.pindah(j.x + 1.9, j.z);
 });
 await s.waitForSelector('.bulat.jip:not([hidden])');
 await s.locator('.bulat.jip').dispatchEvent('pointerdown');

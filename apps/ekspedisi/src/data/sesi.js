@@ -122,8 +122,9 @@ export class Sesi {
     this.toko.saatPutus(`${this.akar}/pos/${this.uid}`);
     return this.toko.tulis(`${this.akar}/hadir/${this.uid}`, true).catch(() => {});
   }
-  kirimPosisi(x, z, arah, gerak, uid = this.uid) {
-    return this.toko.tulis(`${this.akar}/pos/${uid}`, `${x.toFixed(1)},${z.toFixed(1)},${arah.toFixed(1)},${gerak}`).catch(() => {});
+  /** y hanya dikirim saat tidak berpijak (menyelam, meluncur). */
+  kirimPosisi(x, z, arah, gerak, y) {
+    return this.toko.tulis(`${this.akar}/pos/${this.uid}`, `${x.toFixed(1)},${z.toFixed(1)},${arah.toFixed(1)},${gerak}${y === undefined ? '' : `,${y.toFixed(1)}`}`).catch(() => {});
   }
   /**
    * Jawab satu soal. Pilihan dicatat dulu dan tidak bisa diganti; lalu database sendiri yang memutuskan benar/salah,

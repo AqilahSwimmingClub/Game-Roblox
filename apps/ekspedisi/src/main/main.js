@@ -31,9 +31,9 @@ const kualitas = params.get('grafis') ?? ingat.baca('grafis') ?? (lemah ? 'renda
 let mesin; // { dunia, rombongan, … } setelah 3D siap
 const siap3D = (async () => {
   await new Promise((r) => setTimeout(r, 30)); // lobi tampil dulu
-  const [{ Dunia }, { Rombongan }, { Misi3D }, { Pemain }, { Kendali }, pulau, peta] = await Promise.all([import('../dunia/dunia.js'), import('../dunia/penjelajah.js'), import('../dunia/misi3d.js'), import('./pemain.js'), import('./kendali.js'), import('../dunia/pulau.js'), import('../dunia/peta.js')]);
+  const [{ Dunia }, { Rombongan }, { Misi3D }, { Pemain, UDARA_DETIK }, { Kendali }, pulau, peta] = await Promise.all([import('../dunia/dunia.js'), import('../dunia/penjelajah.js'), import('../dunia/misi3d.js'), import('./pemain.js'), import('./kendali.js'), import('../dunia/pulau.js'), import('../dunia/peta.js')]);
   const dunia = new Dunia(el('kanvas'), kualitas);
-  mesin = { dunia, rombongan: new Rombongan(dunia), Misi3D, Pemain, Kendali, pulau, peta };
+  mesin = { udaraDetik: UDARA_DETIK, dunia, rombongan: new Rombongan(dunia), Misi3D, Pemain, Kendali, pulau, peta };
   putaran();
   return mesin;
 })();
@@ -59,9 +59,9 @@ function putaran() {
     else {
       // lobi: kamera melayang mengitari pulau
       const a = t * 0.05 + 0.5;
-      dunia.kamera.position.set(Math.sin(a) * 64, 25, 40 + Math.cos(a) * 58);
-      dunia.kamera.lookAt(0, 5, -6);
-      fokus = { x: Math.sin(a) * 32, y: 4, z: 20 + Math.cos(a) * 26 };
+      dunia.kamera.position.set(Math.sin(a) * 118, 34, 60 + Math.cos(a) * 82);
+      dunia.kamera.lookAt(0, 4, 16);
+      fokus = { x: Math.sin(a) * 60, y: 4, z: 34 + Math.cos(a) * 42 };
     }
     main?.misi?.gambar(t, dt);
     rombongan.gambar(dt, dunia.kamera);
@@ -99,7 +99,7 @@ function lobi(pesan = '') {
   const layar = h(
     'div',
     { class: 'layar-lobi' },
-    h('div', { class: 'judul-game' }, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Jelajahi pantai, hutan, jembatan, dan candi. Jawab soalnya, temukan artefaknya!'), h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), h('a', { class: 'tbl polos', href: `${import.meta.env.BASE_URL}guru.html${location.search.includes('demo') ? '?demo' : ''}` }, 'Masuk sebagai Guru'))),
+    h('div', { class: 'judul-game' }, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Daki gunung api, naik perahu, menyelam ke kapal karam. Jawab soalnya, temukan artefaknya!'), h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), h('a', { class: 'tbl polos', href: `${import.meta.env.BASE_URL}guru.html${location.search.includes('demo') ? '?demo' : ''}` }, 'Masuk sebagai Guru'))),
     form,
   );
   if (demo) form.prepend(h('p', { class: 'ket-demo' }, 'Mode Demo: kode ruang hanya berlaku di perangkat ini.'));
@@ -214,7 +214,9 @@ class Permainan {
     const warna = warnaPeserta(siapa, sesi.uid);
     this.saya = rombongan.atur(sesi.uid, { nama: siapa.nama, warna, utama: true });
     this.pemain = new Pemain(this.saya, this.simpanan?.pos);
-    rombongan.parkir = this.pemain.jip;
+    this.pemain.alat = this.saya.alat = !!this.simpanan?.alat;
+    rombongan.parkir = this.pemain.kendaraan;
+    mesin.dunia.mutiara = new Set(this.simpanan?.mutiara);
     this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), lompat: () => this.#lompat() });
 
     sesi.pantau('meta', (m) => this.#meta(m));
@@ -262,26 +264,49 @@ class Permainan {
       h(
         'div',
         { class: 'hud' },
-        h('section', { class: 'kartu-saya kaca' }, h('b', { class: 'nama' }, s.nama), s.tim ? h('span', { class: 'tim', style: `--tim:${TIM[s.tim].warna}` }, TIM[s.tim].nama) : null, h('div', { class: 'angka' }, h('span', { class: 'skor' }, ikon('bintang', 20), t('skor', h('b', { id: 'skor' }, '0'))), h('span', { class: 'permata' }, ikon('permata', 20), t('permata', h('b', null, '0'))), t('peringkat', h('span', { class: 'peringkat' }, '')))),
+        h('section', { class: 'kartu-saya kaca' }, h('b', { class: 'nama' }, s.nama), s.tim ? h('span', { class: 'tim', style: `--tim:${TIM[s.tim].warna}` }, TIM[s.tim].nama) : null, h('div', { class: 'angka' }, h('span', { class: 'skor' }, ikon('bintang', 20), t('skor', h('b', { id: 'skor' }, '0'))), h('span', { class: 'permata' }, ikon('permata', 20), t('permata', h('b', null, '0'))), h('span', { class: 'mutiara', title: 'Mutiara tersembunyi' }, ikon('mutiara', 18), t('mutiara', h('b', null, '0'))), t('peringkat', h('span', { class: 'peringkat' }, '')))),
         h('section', { class: 'kartu-misi kaca' }, h('span', { class: 'artefak' }, 'Artefak: ', t('artefak', h('b', { id: 'artefak' }, '0/0'))), h('span', { class: 'waktu' }, ikon('jam', 18), t('waktu', h('b', { id: 'waktu' }, '00:00'))), h('button', { type: 'button', class: 'menu', 'aria-label': 'Menu', onclick: () => this.#menu() }, ikon('menu', 24))),
         t('petunjuk', h('div', { class: 'petunjuk kaca', hidden: true })),
         t('cepat', h('div', { class: 'cepat', hidden: true }, 'LARI CEPAT!')),
+        t('udara', h('div', { class: 'udara kaca', hidden: true, role: 'meter', 'aria-label': 'Udara' }, 'Udara', h('span', null, h('i')))),
         t('putus', h('div', { class: 'putus', hidden: true, role: 'status' }, 'Sinyal terputus. Menyambungkan lagi…')),
         t('stik', h('div', { class: 'stik kaca', 'aria-label': 'Joystick' }, t('kepala', h('i')))),
-        t('peta', h('canvas', { class: 'peta', width: 220, height: 220, 'aria-label': 'Peta kecil' })),
+        t('peta', h('canvas', { class: 'peta', width: 220, height: 220, role: 'button', tabindex: 0, 'aria-label': 'Peta, tekan untuk memperbesar', onclick: () => this.#petaBesar() })),
         t('periksa', h('button', { type: 'button', class: 'periksa tbl kuning besar', hidden: true, onclick: () => this.#bukaMisi() }, '▲ PERIKSA / MULAI KUIS')),
-        h('div', { class: 'tombol' }, tombol('naikJip', 'jip', 'jip', 'Naik', () => this.#jip()), tombol('sprint', 'lari', 'lari', 'Sprint', () => this.#sprint()), tombol('lompat', 'lompat', 'lompat', 'Lompat', () => this.#lompat())),
+        h('div', { class: 'tombol' }, tombol('selam', 'selam', 'selam', 'Selam', () => this.#selam()), tombol('naikJip', 'jip', 'jip', 'Naik', () => this.#jip()), tombol('sprint', 'lari', 'lari', 'Sprint', () => this.#sprint()), tombol('lompat', 'lompat', 'lompat', 'Lompat', () => this.#lompat())),
         t('kabar', h('div', { class: 'kabar', role: 'status' })),
       ),
       t('atas', h('div', { class: 'atas-semua' })),
       putarHP(),
     );
-    e.naikJip.hidden = true;
+    e.naikJip.hidden = e.selam.hidden = true;
+    // tombol yang bisa ditahan: turun dan naik saat menyelam
+    for (const [b, k] of [[e.selam, 'turun'], [e.lompat, 'naik']]) {
+      b.addEventListener('pointerdown', (ev) => {
+        this.kendali[k] = true;
+        if (ev.isTrusted) b.setPointerCapture(ev.pointerId);
+      });
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => (this.kendali[k] = false));
+    }
   }
   kabarkan(teks, kelas = '') {
     const x = h('div', { class: `kabar-isi ${kelas}` }, teks);
     this.e.kabar.replaceChildren(x);
     setTimeout(() => x.remove(), 3600);
+  }
+  /** Peta seluruh dunia dengan nama tempat. */
+  #petaBesar() {
+    if (!this.boleh) return;
+    const c = h('canvas', { width: 900, height: 900, 'aria-label': 'Peta besar' });
+    const tutup = () => (clearInterval(jam), tirai.remove());
+    const tirai = h('div', { class: 'tirai peta-besar', role: 'dialog', 'aria-label': 'Peta', onclick: tutup }, c, h('button', { type: 'button', class: 'tbl kuning' }, 'Tutup peta'));
+    const gambar = () => {
+      mesin.peta.gambarPeta(c, { x: 0, z: 58, radius: 218, titik: this.#titikPeta(1.5) });
+      mesin.peta.namaTempat(c, { x: 0, z: 58, radius: 218 });
+    };
+    gambar();
+    const jam = setInterval(gambar, 500);
+    this.e.atas.append(tirai);
   }
   #menu() {
     siapkanSuara();
@@ -382,11 +407,11 @@ class Permainan {
     for (const [uid, p] of Object.entries(this.peserta)) {
       const pos = this.posisi[uid];
       if (uid === this.sesi.uid || !pos || !this.hadir?.[uid]) continue;
-      const [x, z, arah, gerak] = pos.split(',');
+      const [x, z, arah, gerak, y] = pos.split(',');
       ada.add(uid);
       const baru = !rombongan.orang.has(uid);
       const o = rombongan.atur(uid, { nama: p.nama, warna: warnaPeserta(p, uid) });
-      o.tuju = { x: +x, z: +z, arah: +arah, gerak };
+      o.tuju = { x: +x, z: +z, arah: +arah, gerak, y: y === undefined ? null : +y };
       if (baru || Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) > 26) Object.assign(o, { x: +x, z: +z, arah: +arah, y: pulau.pijakan(+x, +z) });
       o.v = Math.max(3, Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) / 1.1);
     }
@@ -407,7 +432,7 @@ class Permainan {
   #simpan() {
     const o = this.saya;
     if (!o || this.podium) return;
-    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0 });
+    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0, alat: this.pemain?.alat, mutiara: [...(mesin.dunia.mutiara ?? [])] });
   }
 
   // ---------- tindakan ----------
@@ -423,7 +448,40 @@ class Permainan {
     this.e.sprint.classList.toggle('nyala', this.kendali.sprint);
   }
   #jip() {
-    if (this.boleh && this.pemain.naikTurun()) suara.tekan();
+    if (!this.boleh) return;
+    if (this.pemain.meluncur()) return suara.luncur();
+    if (this.pemain.naikTurun()) suara.tekan();
+  }
+  #selam() {
+    if (this.boleh && !this.pemain.alat) this.kabarkan('Ambil alat selam dulu di rak kuning dekat dermaga.');
+  }
+  /** Akibat gerak pemain: suara dan pesan. */
+  #kejadian(k) {
+    if (k === 'cebur') {
+      suara.cebur();
+      this.kabarkan('Byur! Kamu kembali ke tepi sungai.');
+    } else if (k === 'air') {
+      suara.cebur();
+      if (!this.pernahRenang) this.kabarkan(this.pemain.alat ? 'Tahan tombol Selam untuk menyelam.' : 'Kamu berenang! Ambil alat selam di dermaga untuk menyelam.');
+      this.pernahRenang = true;
+    } else if (k === 'alat') {
+      this.saya.alat = true;
+      suara.streak();
+      this.kabarkan('ALAT SELAM DIDAPAT! Ayo menyelam!', 'benar');
+    } else if (k === 'udara') this.kabarkan('Udaramu habis. Naik dulu untuk mengambil napas!');
+    else if (k === 'pantul') suara.pantul();
+  }
+  #cariMutiara() {
+    const { dunia, pulau } = mesin;
+    const o = this.saya;
+    pulau.MUTIARA.forEach((p, i) => {
+      if (dunia.mutiara.has(i) || Math.hypot(p.x - o.x, p.z - o.z) > 1.9 || Math.abs(p.y - o.y - 0.7) > 2) return;
+      dunia.mutiara.add(i);
+      suara.mutiara();
+      const n = dunia.mutiara.size;
+      this.kabarkan(n === pulau.MUTIARA.length ? 'LUAR BIASA! Semua mutiara ditemukan!' : `Mutiara ditemukan! ${n} dari ${pulau.MUTIARA.length}`, 'benar');
+      this.#simpan();
+    });
   }
   async #bukaMisi() {
     const m = this.dekat;
@@ -460,7 +518,7 @@ class Permainan {
   bingkai(dt, t) {
     const { rombongan, dunia, pulau } = mesin;
     const k = this.kendali.baca();
-    if (!this.boleh) Object.assign(k, { x: 0, y: 0 });
+    if (!this.boleh) Object.assign(k, { x: 0, y: 0, naik: false, turun: false, jeda: true });
     // langkah kecil agar HP lambat pun tidak menembus dinding
     let sisa = dt;
     while (sisa > 0) {
@@ -468,10 +526,7 @@ class Permainan {
       const kejadian = this.pemain.langkah(d, k);
       k.geser = [0, 0];
       sisa -= d;
-      if (kejadian === 'cebur') {
-        suara.cebur();
-        this.kabarkan('Byur! Kamu kembali ke tepi sungai.');
-      }
+      if (kejadian) this.#kejadian(kejadian);
     }
     for (const [uid, o] of rombongan.orang) {
       if (uid === this.sesi.uid || !o.tuju) continue;
@@ -485,13 +540,15 @@ class Permainan {
         const a = Math.atan2(dx, dz);
         o.arah += Math.atan2(Math.sin(a - o.arah), Math.cos(a - o.arah)) * Math.min(1, dt * 8);
         o.gerak = o.tuju.gerak === 'd' ? 'j' : o.tuju.gerak;
+        o.renang = 1;
       } else {
-        o.gerak = o.tuju.gerak === 'k' ? 'k' : 'd';
+        o.gerak = 'kprsz'.includes(o.tuju.gerak) ? o.tuju.gerak : 'd';
+        o.renang = 0.1;
         o.arah += Math.atan2(Math.sin(o.tuju.arah - o.arah), Math.cos(o.tuju.arah - o.arah)) * Math.min(1, dt * 6);
       }
-      const y = pulau.pijakan(o.x, o.z);
-      o.y += (y - o.y) * Math.min(1, dt * 12);
-      o.tanah = y;
+      const y = o.tuju.y ?? (o.gerak === 'p' ? 0 : o.gerak === 'r' ? -0.95 : pulau.pijakan(o.x, o.z));
+      o.y += (y - o.y) * Math.min(1, dt * (o.tuju.y === null ? 12 : 3));
+      o.tanah = 'prsz'.includes(o.gerak) ? -30 : y;
     }
     this.pemain.kamera(dunia.kamera, dt);
     this.#kirim(t);
@@ -504,11 +561,11 @@ class Permainan {
     if (t - (this.kirimT ?? -9) < jeda) return;
     const g = o.gerak === 'a' ? 'j' : o.gerak;
     const p = this.kirimP;
-    if (p && !this.kirimLagi && Math.hypot(p.x - o.x, p.z - o.z) < 0.25 && p.g === g && Math.abs(Math.sin((p.a - o.arah) / 2)) < 0.15) return;
+    if (p && !this.kirimLagi && Math.hypot(p.x - o.x, p.z - o.z, p.y - o.y) < 0.25 && p.g === g && Math.abs(Math.sin((p.a - o.arah) / 2)) < 0.15) return;
     this.kirimLagi = false;
     this.kirimT = t;
-    this.kirimP = { x: o.x, z: o.z, a: o.arah, g };
-    void this.sesi.kirimPosisi(o.x, o.z, Math.atan2(Math.sin(o.arah), Math.cos(o.arah)), g);
+    this.kirimP = { x: o.x, z: o.z, y: o.y, a: o.arah, g };
+    void this.sesi.kirimPosisi(o.x, o.z, Math.atan2(Math.sin(o.arah), Math.cos(o.arah)), g, g === 's' || g === 'z' ? o.y : undefined);
   }
   #detik() {
     if (this.podium || !this.meta) return;
@@ -521,12 +578,33 @@ class Permainan {
       this.kuis?.tutup();
       this.habis ??= this.kabarkan('WAKTU HABIS! Menunggu hasil…', 'besar') ?? true;
     } else this.habis = null;
-    this.dekat = m.status === 'berjalan' && sisa > 0 ? (this.misi?.terdekat(o, this.pemain.naik ? 4.5 : 3) ?? null) : null;
+    this.dekat = m.status === 'berjalan' && sisa > 0 ? (this.pemain.luncur ? null : (this.misi?.terdekat(o, this.pemain.naik ? 4.5 : 3) ?? null)) : null;
     this.e.periksa.hidden = !this.dekat || !!this.kuis;
-    const j = this.pemain.naik ?? this.pemain.jipDekat();
-    this.e.naikJip.hidden = !j;
-    this.e.naikJip.querySelector('small').textContent = this.pemain.naik ? 'Turun' : 'Naik';
-    this.e.lompat.classList.toggle('redup', !!this.pemain.naik);
+    const pm = this.pemain;
+    const kend = pm.naik ?? pm.dekatKendaraan();
+    const luncur = !kend && pm.dekatLuncur();
+    const bk = this.e.naikJip;
+    bk.hidden = !kend && !luncur;
+    const gambarBk = luncur ? 'luncur' : (kend?.jenis ?? 'jip');
+    if (bk.dataset.gambar !== gambarBk) {
+      bk.dataset.gambar = gambarBk;
+      bk.firstElementChild.replaceWith(ikon(gambarBk, 28));
+    }
+    bk.querySelector('small').textContent = luncur ? 'Luncur' : pm.naik ? 'Turun' : 'Naik';
+    this.e.selam.hidden = !pm.air;
+    this.e.selam.classList.toggle('redup', !pm.alat);
+    this.e.lompat.querySelector('small').textContent = pm.menyelam ? 'Naik' : 'Lompat';
+    this.e.lompat.classList.toggle('redup', !!pm.naik || !!pm.luncur);
+    this.e.udara.hidden = !pm.menyelam;
+    if (pm.menyelam) {
+      const u = Math.max(0, pm.udara / mesin.udaraDetik);
+      this.e.udara.querySelector('i').style.width = `${Math.round(u * 100)}%`;
+      this.e.udara.classList.toggle('tipis', u < 0.25);
+      if (Math.random() < 0.12) suara.gelembung();
+    }
+    app.classList.toggle('bawah-air', pm.menyelam);
+    this.#cariMutiara();
+    this.e.mutiara.textContent = mesin.dunia.mutiara.size;
     this.e.cepat.hidden = !this.pemain.cepat;
     // petunjuk arah ke misi aktif terdekat
     const aktif = this.misi?.daftar.filter((x) => x.status === 'aktif') ?? [];
@@ -535,23 +613,35 @@ class Permainan {
     if (m.status !== 'lobi') {
       this.e.petunjuk.hidden = !tuju || !!this.dekat;
       if (tuju) {
-        const a = Math.atan2(tuju.x - o.x, tuju.z - o.z) - this.pemain.yaw + Math.PI;
-        this.e.petunjuk.replaceChildren(h('i', { class: 'panah', style: `transform:rotate(${(-a).toFixed(2)}rad)` }, '▲'), `${NAMA_ZONA[tuju.zona]} · ${Math.round(jarak(tuju))} m`);
+        // misi laut butuh alat selam, misi pulau butuh perahu: tunjukkan dulu tempat mengambilnya
+        const dekat = (l) => l.reduce((a, b) => (jarak(b) < jarak(a) ? b : a));
+        let ke = tuju;
+        let nama = NAMA_ZONA[tuju.zona];
+        const { pulau } = mesin;
+        if (tuju.zona === 'laut' && !pm.alat) [ke, nama] = [dekat(pulau.RAK_SELAM), 'Ambil alat selam'];
+        else if (tuju.zona === 'pulau' && !pm.naik && !pulau.diPulauKecil(o.x, o.z) && jarak(tuju) > 60) [ke, nama] = [dekat(pm.kendaraan.filter((x) => x.jenis === 'perahu')), 'Naik perahu ke pulau'];
+        else if (tuju.zona === 'laut' && jarak(tuju) < 12 && !pm.menyelam) nama = pm.air ? 'Tahan Selam' : pm.naik ? 'Turun, lalu menyelam' : nama;
+        const a = Math.atan2(ke.x - o.x, ke.z - o.z) - pm.yaw + Math.PI;
+        this.e.petunjuk.replaceChildren(h('i', { class: 'panah', style: `transform:rotate(${(-a).toFixed(2)}rad)` }, '▲'), `${nama} · ${Math.round(jarak(ke))} m`);
       }
     }
-    mesin.peta.gambarPeta(this.e.peta, {
-      x: o.x,
-      z: o.z,
-      radius: 46,
-      titik: [
-        ...Object.entries(this.posisi).filter(([u]) => u !== this.sesi.uid && this.hadir?.[u] && this.peserta[u]).map(([u, p]) => ({ x: +p.split(',')[0], z: +p.split(',')[1], warna: warnaPeserta(this.peserta[u], u), r: 4.5 })),
-        ...this.pemain.jip.filter((x) => !x.dipakai).map((x) => ({ x: x.x, z: x.z, warna: '#7a4a1c', r: 5 })),
-        ...(this.misi?.daftar ?? []).map((x) => ({ x: x.x, z: x.z, warna: x.status === 'aktif' ? '#ffb700' : x.status === 'benar' ? '#35c46e' : '#93a5ae', r: x.status === 'aktif' ? 10 : 6, bentuk: 'bintang', tepi: x === tuju })),
-        { x: o.x, z: o.z, warna: '#1267c9', r: 11, bentuk: 'panah', arah: o.arah },
-      ],
-    });
+    this.tuju = tuju;
+    mesin.peta.gambarPeta(this.e.peta, { x: o.x, z: o.z, radius: 58, titik: this.#titikPeta() });
     suasana(Math.max(0, 1 - Math.max(0, mesin.pulau.kePantai(o.x, o.z)) / 34));
     if ((this.hitung = (this.hitung ?? 0) + 1) % 12 === 0) this.#simpan();
+  }
+
+  #titikPeta(besar = 1) {
+    const o = this.saya;
+    return [
+      ...Object.entries(this.posisi)
+        .filter(([u]) => u !== this.sesi.uid && this.hadir?.[u] && this.peserta[u])
+        .map(([u, p]) => ({ x: +p.split(',')[0], z: +p.split(',')[1], warna: warnaPeserta(this.peserta[u], u), r: 4.5 * besar })),
+      ...this.pemain.kendaraan.filter((x) => !x.dipakai).map((x) => ({ x: x.x, z: x.z, warna: x.jenis === 'jip' ? '#7a4a1c' : '#e5533d', r: 5 * besar })),
+      ...mesin.pulau.RAK_SELAM.filter(() => !this.pemain.alat).map((x) => ({ x: x.x, z: x.z, warna: '#ffd400', r: 5 * besar })),
+      ...(this.misi?.daftar ?? []).map((x) => ({ x: x.x, z: x.z, warna: x.status === 'aktif' ? '#ffb700' : x.status === 'benar' ? '#35c46e' : '#93a5ae', r: x.status === 'aktif' ? 10 * besar : 6 * besar, bentuk: 'bintang', tepi: x === this.tuju })),
+      { x: o.x, z: o.z, warna: '#1267c9', r: 11 * besar, bentuk: 'panah', arah: o.arah },
+    ];
   }
 
   async #selesai() {
@@ -560,6 +650,8 @@ class Permainan {
     const papan = (await this.sesi.toko.baca(`${this.sesi.akar}/papan`).catch(() => null)) ?? this.papan;
     const { rombongan, dunia } = mesin;
     const { juaraDari, pasangPodium } = await import('../dunia/podium3d.js');
+    app.classList.remove('bawah-air');
+    this.e.atas.querySelector('.peta-besar')?.click();
     if (this.pemain.naik) this.pemain.naikTurun();
     rombongan.parkir = [];
     const kelompok = this.meta.mode === 'kelompok';

@@ -1,9 +1,9 @@
 /**
  * Semua penjelajah (sampai 40) digambar sekaligus: tiap jenis anggota badan satu kawanan, jadi 33 siswa hanya ±5 kali gambar.
- * Pose dihitung dari gerak: d diam · j jalan · l lari · a di udara · k mengemudi jip · m merayakan.
+ * Pose dihitung dari gerak: d diam · j jalan · l lari · a di udara · k mengemudi jip · p perahu · r berenang · s menyelam · z tali luncur · m merayakan.
  */
 import * as THREE from 'three';
-import { bagian, bahan, bola, kapsul, kotak, kotakHalus, satukan, tabung } from './alat.js';
+import { bagian, bahan, bola, kapsul, kotak, kotakHalus, satukan, tabung, waktu } from './alat.js';
 
 const KULIT = 0xe8b48a;
 const { sin, cos, PI } = Math;
@@ -80,9 +80,47 @@ export function geometriJip() {
   ]);
 }
 
+/** Perahu layar bermotor. Depan = +z, permukaan air = y 0. */
+export function geometriPerahu() {
+  const lambung = new THREE.CylinderGeometry(1.05, 0.55, 5.2, 14, 6, true, 0, PI);
+  const p = lambung.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / 2.6;
+    const k = Math.sqrt(Math.max(0.02, 1 - t * t * 0.96));
+    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+  }
+  lambung.rotateZ(-PI / 2).rotateY(-PI / 2).computeVertexNormals(); // memanjang ke depan, terbuka ke atas
+  const layar = new THREE.BufferGeometry();
+  layar.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 4.6, 0.6, 0, 1.75, 0.62, 0.35, 1.75, 2.35, 0, 4.4, 0.44, 0.4, 1.95, -1.5, 0, 1.95, 0.42]), 3));
+  layar.computeVertexNormals();
+  return satukan([
+    bagian(lambung, (_x, y) => new THREE.Color(y > 0.18 ? 0xfdf6e3 : 0xe5533d), { p: [0, 0.42, 0] }),
+    bagian(kotak(1.5, 0.06, 3.6), 0xb98754, { p: [0, 0.12, 0] }),
+    ...[-1.15, 0.95].map((z) => bagian(kotakHalus(1.6, 0.1, 0.44, 0.03), 0xc4935e, { p: [0, 0.42, z] })),
+    bagian(tabung(0.05, 0.07, 4.5, 8), 0x8a5f37, { p: [0, 2.4, 0.52] }),
+    bagian(layar, (_x, y) => new THREE.Color(y > 3.2 ? 0xffd23f : 0xfff3d1)),
+    // motor tempel, pelampung, bendera
+    bagian(kotakHalus(0.34, 0.46, 0.3, 0.07), 0x2f7fe6, { p: [0, 0.72, -2.42] }),
+    bagian(kotak(0.1, 0.8, 0.12), 0x33404a, { p: [0, 0.1, -2.5] }),
+    bagian(new THREE.TorusGeometry(0.26, 0.09, 7, 14), 0xff7a2e, { p: [0.98, 0.5, -0.6], r: [0, PI / 2, 0] }),
+    bagian(kotak(0.02, 0.24, 0.4), 0xe5533d, { p: [0, 4.75, 0.32] }),
+  ]);
+}
+/** Tabung, masker, dan sirip untuk menyelam; menempel pada badan. */
+function geometriSelam() {
+  return satukan([
+    ...[-1, 1].map((s) => bagian(kapsul(0.095, 0.42, 4, 10), 0xffc531, { p: [s * 0.1, 1.02, -0.4] })),
+    bagian(kotak(0.36, 0.06, 0.12), 0x26313a, { p: [0, 1.02, -0.36] }),
+    bagian(tabung(0.05, 0.05, 0.1, 8), 0x9fb3bd, { p: [0.1, 1.36, -0.4] }),
+    bagian(kotakHalus(0.38, 0.19, 0.1, 0.05), 0x1c2a33, { p: [0, 1.535, 0.235] }),
+    bagian(kotakHalus(0.31, 0.13, 0.06, 0.03), 0x7fe3ff, { p: [0, 1.535, 0.27] }),
+    bagian(kapsul(0.02, 0.4, 3, 6), 0xff7a2e, { p: [0.29, 1.62, 0.08] }),
+  ]);
+}
+
 const A = new THREE.Matrix4();
 const B = new THREE.Matrix4();
-const eul = new THREE.Euler();
+const eul = new THREE.Euler(0, 0, 0, 'YXZ'); // miring mengikuti arah hadap
 const qt = new THREE.Quaternion();
 const v = new THREE.Vector3();
 const satu = new THREE.Vector3(1, 1, 1);
@@ -104,7 +142,8 @@ export class Rombongan {
       dunia.scene.add(m);
       return m;
     };
-    this.m = { badan: buat(g.badan, maks), baju: buat(g.baju, maks), lengan: buat(g.lengan, maks * 2), lenganBaju: buat(g.lenganBaju, maks * 2), kaki: buat(g.kaki, maks * 2), jip: buat(geometriJip(), maks) };
+    this.m = { badan: buat(g.badan, maks), baju: buat(g.baju, maks), lengan: buat(g.lengan, maks * 2), lenganBaju: buat(g.lenganBaju, maks * 2), kaki: buat(g.kaki, maks * 2), jip: buat(geometriJip(), maks), perahu: buat(geometriPerahu(), maks), selam: buat(geometriSelam(), maks) };
+    this.m.perahu.material = bahan({ side: THREE.DoubleSide });
     this.m.baju.setColorAt(0, new THREE.Color());
     this.m.lenganBaju.setColorAt(0, new THREE.Color());
     this.parkir = [];
@@ -168,19 +207,22 @@ export class Rombongan {
   }
 
   gambar(dt, kamera) {
-    const { badan, baju, lengan, lenganBaju, kaki, jip } = this.m;
+    const { badan, baju, lengan, lenganBaju, kaki, jip, perahu, selam } = this.m;
     let n = 0;
     let nj = 0;
+    let np = 0;
+    let ns = 0;
     for (const o of this.orang.values()) {
       if (n >= this.maks || o.sembunyi) {
         if (o.label) o.label.visible = false;
         continue;
       }
       const g = o.gerak;
-      const cepat = g === 'l' ? 13 : g === 'j' ? 8.5 : g === 'm' ? 7 : 2;
+      const cepat = g === 'l' ? 13 : g === 'j' ? 8.5 : g === 'm' ? 7 : g === 'r' || g === 's' ? 3 + (o.renang ?? 0.6) * 4 : 2;
       o.fase += dt * cepat;
       const t = o.fase;
       let [ka, kb, la, lb, bungkuk, naik, buka] = [0, 0, 0, 0, 0, 0, 0.12];
+      let mundur = 0;
       if (g === 'j' || g === 'l') {
         const k = g === 'l' ? 0.95 : 0.6;
         [ka, kb] = [sin(t) * k, -sin(t) * k];
@@ -188,6 +230,19 @@ export class Rombongan {
         naik = Math.abs(cos(t)) * (g === 'l' ? 0.07 : 0.035);
         bungkuk = g === 'l' ? 0.16 : 0.05;
       } else if (g === 'a') [ka, kb, la, lb, buka] = [-0.7, 0.45, -2.3, -2.3, 0.45];
+      else if (g === 'r' || g === 's') {
+        // tengkurap di air: lengan mengayuh, kaki mengepak
+        const kuat = 0.35 + (o.renang ?? 0.6) * 0.65;
+        const datar = 0.35 + (o.renang ?? 0.6) * 0.95;
+        o.datar = (o.datar ?? datar) + (datar - (o.datar ?? datar)) * Math.min(1, dt * 5);
+        bungkuk = o.datar;
+        [ka, kb] = [sin(t * 1.6) * 0.45 * kuat, -sin(t * 1.6) * 0.45 * kuat];
+        if (g === 'r') [la, lb] = [-1.6 + sin(t) * 1.3 * kuat, -1.6 - sin(t) * 1.3 * kuat];
+        else [la, lb, buka] = [-1.5 - cos(t * 0.7) * 0.9 * kuat, -1.5 - cos(t * 0.7) * 0.9 * kuat, 0.3 + (1 + sin(t * 0.7)) * 0.4 * kuat];
+        naik = g === 'r' ? 0.05 + sin(bungkuk) * 0.42 : 0.35;
+        mundur = sin(bungkuk) * 0.95;
+      } else if (g === 'z') [ka, kb, la, lb, buka] = [-0.9 + sin(t) * 0.1, -0.7, -3.05, -3.05, 0.02];
+      else if (g === 'p') [ka, kb, la, lb, naik] = [-1.45, -1.45, -0.9, -0.9, -0.1];
       else if (g === 'k') [ka, kb, la, lb, naik] = [-1.45, -1.45, -1.15, -1.15, 0.38];
       else if (g === 'm') [la, lb, naik, buka] = [-2.75 + sin(t * 1.4) * 0.25, -2.75 - sin(t * 1.4) * 0.25, Math.abs(sin(t)) * 0.24, 0.35];
       else [la, lb, naik] = [sin(t) * 0.05, -sin(t) * 0.05, sin(t) * 0.008];
@@ -198,6 +253,12 @@ export class Rombongan {
         jip.setMatrixAt(nj++, A);
         [ox, oz] = [-0.34, -0.38];
       }
+      if (g === 'p') {
+        letak(A, o.x, o.y, o.z, o.miringX ?? 0, o.arah, o.miringZ ?? 0);
+        perahu.setMatrixAt(np++, A);
+        oz = -1.15;
+      }
+      if (mundur) oz = -mundur;
       const c = cos(o.arah);
       const s = sin(o.arah);
       const X = o.x + ox * c + oz * s;
@@ -212,6 +273,7 @@ export class Rombongan {
         lenganBaju.setColorAt(n * 2 + i, o.rgb);
       }
       for (const [i, r] of [[0, ka], [1, kb]]) kaki.setMatrixAt(n * 2 + i, B.multiplyMatrices(A, letak(TMP, (i ? 1 : -1) * 0.115, 0.64, 0, r)));
+      if (g === 's' || (g === 'r' && o.alat)) selam.setMatrixAt(ns++, A);
       this.bayang?.setMatrixAt(n, letak(B, X, (o.tanah ?? o.y) + 0.04, Z));
       if (o.label) {
         const d = kamera.position.distanceTo(v.set(X, o.y, Z));
@@ -220,10 +282,16 @@ export class Rombongan {
       }
       n++;
     }
-    for (const p of this.parkir) if (!p.dipakai && nj < this.maks) jip.setMatrixAt(nj++, letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));
+    for (const p of this.parkir) {
+      if (p.dipakai || p.jenis !== 'perahu' || np >= this.maks) continue;
+      perahu.setMatrixAt(np++, letak(A, p.x, Math.sin(waktu.value * 1.1 + p.x) * 0.07, p.z, Math.sin(waktu.value * 0.8 + p.x) * 0.025, p.arah, Math.sin(waktu.value * 1.3 + p.z) * 0.05));
+    }
+    for (const p of this.parkir) if (!p.dipakai && p.jenis === 'jip' && nj < this.maks) jip.setMatrixAt(nj++, letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));
     badan.count = baju.count = n;
     lengan.count = lenganBaju.count = kaki.count = n * 2;
     jip.count = nj;
+    perahu.count = np;
+    selam.count = ns;
     if (this.bayang) {
       this.bayang.count = n;
       this.bayang.instanceMatrix.needsUpdate = true;

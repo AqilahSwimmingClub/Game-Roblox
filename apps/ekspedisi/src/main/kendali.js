@@ -3,6 +3,8 @@ export class Kendali {
   x = 0;
   y = 0;
   sprint = false;
+  naik = false; // tombol ditahan (menyelam)
+  turun = false;
   geserX = 0;
   geserY = 0;
   constructor({ stik, kepala, layar, lompat }) {
@@ -55,6 +57,7 @@ export class Kendali {
     });
     addEventListener('keyup', (e) => this.tombol.delete(e.code));
     addEventListener('blur', () => {
+      this.naik = this.turun = false;
       this.tombol.clear();
       lepas();
     });
@@ -70,6 +73,6 @@ export class Kendali {
     } else [this.x, this.y] = [this.sx ?? 0, this.sy ?? 0];
     const g = [this.geserX, this.geserY];
     this.geserX = this.geserY = 0;
-    return { x: this.x, y: this.y, lari: this.sprint || k('ShiftLeft', 'ShiftRight'), geser: g };
+    return { x: this.x, y: this.y, lari: this.sprint || k('ShiftLeft', 'ShiftRight'), naik: this.naik || k('Space'), turun: this.turun || k('KeyC', 'ControlLeft'), geser: g };
   }
 }

@@ -16,7 +16,17 @@ Di komputer: `npm install`, lalu `npm run ekspedisi`, buka http://localhost:5175
 - **Coba sebagai guru dan siswa:** buka `/ekspedisi/guru.html?demo` → **Paket soal** → **Pakai 10 soal contoh** → **Mainkan** → **Buat sesi**.
   Tekan **Buka halaman siswa** (tab baru di perangkat yang sama), isi nama, masuk. Tekan **Tambah 32 siswa simulasi**, lalu **Mulai permainan**.
 
-Mode Demo berjalan di satu perangkat saja. Di komputer: WASD/panah untuk berjalan, Shift lari, Spasi lompat, geser tetikus untuk melihat sekeliling.
+Mode Demo berjalan di satu perangkat saja. Di komputer: WASD/panah untuk berjalan, Shift lari, Spasi lompat, geser tetikus untuk melihat sekeliling. Saat menyelam: tahan C untuk turun, Spasi untuk naik.
+
+## Isi dunia
+
+- Pulau utama: pantai, hutan hujan, sungai dan jembatan, candi, gua kristal, Gunung Api di barat, Desa Nelayan di timur.
+- Dua pulau kecil di selatan (Mercusuar dan Pulau Harta Karun), dicapai dengan perahu atau berenang.
+- Laguna di antaranya: terumbu karang, ikan, penyu, kapal karam, dan kuil tenggelam.
+- Perahu: dekati di dermaga, tekan **Naik**, arahkan dengan joystick, tekan **Turun** di dermaga tujuan.
+- Menyelam: sentuh rak kuning berbendera di dekat dermaga untuk mendapat alat selam, masuk ke laut, lalu tahan **Selam**. Tombol Lompat berubah menjadi **Naik**. Udara cukup 75 detik dan terisi lagi di permukaan; kalau habis, pemain naik sendiri. Udara tidak berkurang selama soal terbuka.
+- Jip, jamur pantul, tali luncur dari lereng gunung ke pantai, dan 24 mutiara tersembunyi (hiasan, tidak menambah nilai).
+- Tekan peta kecil untuk membuka peta besar. Panah di atas layar menunjukkan misi terdekat, termasuk tempat mengambil alat selam atau perahu bila diperlukan.
 
 ## Memasukkan soal (sama seperti aplikasi CBT)
 
@@ -34,7 +44,7 @@ id_soal,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,jawaban_benar,poin,zona
 1,Hewan yang bernapas dengan paru-paru adalah …,Hiu,Lumba-lumba,Kepiting,Cumi-cumi,B,10,pantai
 ```
 
-- `zona`: `pantai`, `hutan`, `sungai` (jembatan), atau `candi`. Boleh kosong; tempatnya dibagi otomatis.
+- `zona`: `pantai`, `hutan`, `sungai` (jembatan), `candi`, `desa`, `gunung`, `laut` (harus menyelam), atau `pulau` (naik perahu). Boleh kosong; tempatnya dibagi otomatis.
 - `poin` kosong = 10. `pembahasan` boleh ditambahkan dan ditampilkan setelah soal selesai.
 - Bentuk yang dimainkan: pilihan ganda, PG kompleks (kunci `A,C`), dan benar/salah (kunci `B,S,B`). Isian dan uraian tidak dipakai.
 - Paling banyak 100 soal per paket. Paket disimpan di browser tablet; unduh Excel/CSV-nya untuk cadangan.
@@ -81,7 +91,7 @@ benar/salah diputuskan oleh aturan database, jadi skor tidak bisa diubah dari HP
 | `src/data/sesi.js` | semua fungsi database; `toko-firebase.js` dan `toko-lokal.js` (demo) di bawahnya |
 | `src/data/wasit.js`, `bot.js` | penghitung peringkat; siswa simulasi |
 | `src/soal/impor.js` | pembaca soal (memakai pembaca CBT di `apps/server/src/cbtText.ts`) |
-| `src/dunia/` | bentuk pulau, 3D, karakter, jip, misi, peta, podium |
+| `src/dunia/` | bentuk pulau, 3D, karakter, kendaraan, bawah laut, misi, peta, podium |
 | `src/main/`, `src/guru/` | halaman siswa dan guru |
 
 ## Uji
@@ -90,6 +100,7 @@ benar/salah diputuskan oleh aturan database, jadi skor tidak bisa diubah dari HP
 npm test -w @eduverse/ekspedisi
 npm run build -w @eduverse/ekspedisi && (cd apps/ekspedisi && npx vite preview --port 4180)
 node tests/ekspedisi/demo.mjs
+node tests/ekspedisi/jelajah.mjs   # menyelam, perahu, tali luncur, peta di layar HP kecil
 # Firebase memakai emulator resmi (butuh Java):
 npx firebase-tools@13 emulators:start --only auth,database --project demo-ekspedisi --config apps/ekspedisi/firebase/firebase.json
 node tests/ekspedisi/firebase.mjs

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { hitungSkor, kodeAcak, sisaWaktu, statusMisi, urutkan, urutkanTim, zonaDari } from './aturan.js';
 import { TokoLokal } from './data/toko-lokal.js';
 import { Sesi } from './data/sesi.js';
-import { rute } from './data/bot.js';
-import { JEMBATAN, MULAI, TITIK, gerakkan, letakMisi, pijakan, diSungai } from './dunia/pulau.js';
+import { majukan, rute } from './data/bot.js';
+import { BATAS, JAMUR, JEMBATAN, LUNCUR, MULAI, MUTIARA, PARKIR, RAK_SELAM, SEMUA_DERMAGA, TAMBAT, TITIK, diPulauKecil, diSungai, gerakkan, kePantai, letakMisi, penghalang, pijakan, tinggiTanah } from './dunia/pulau.js';
+import { Pemain } from './main/pemain.js';
 import { bacaBerkas, bacaTabel, bacaTeks, keCsv, keJson } from './soal/impor.js';
 import { SOAL_CONTOH } from './soal/contoh.js';
 
@@ -72,6 +73,7 @@ describe('impor soal', () => {
     }
   });
   it('zona', () => expect(['Pantai', 'Jembatan Gantung', 'gua kristal', 'hutan', '4', 'bulan', ''].map(zonaDari)).toEqual(['pantai', 'sungai', 'candi', 'hutan', 'candi', null, null]));
+  it('zona baru', () => expect(['Desa Nelayan', 'laut', 'terumbu karang', 'Gunung Api', 'Pulau Harta Karun', 'tepi laut'].map(zonaDari)).toEqual(['desa', 'laut', 'laut', 'gunung', 'pulau', 'pantai']));
 });
 
 describe('pulau', () => {
@@ -105,6 +107,191 @@ describe('pulau', () => {
   it('siswa simulasi menemukan rute ke semua titik lewat jembatan', () => {
     for (const t of Object.values(TITIK).flat()) expect(rute(MULAI, t).at(-1)).toEqual({ x: t.x, z: t.z });
     expect(rute(MULAI, TITIK.candi[0]).some((p) => Math.abs(p.x - 10) < 1 && Math.abs(p.z + 34) < 4)).toBe(true);
+  });
+});
+
+describe('menjelajah', () => {
+  const DIAM = { x: 0, y: 0, geser: [0, 0] };
+  const siap = (x, z) => {
+    const p = new Pemain({});
+    p.pindah(x, z);
+    return p;
+  };
+  /** Dorong pemain lurus ke arah (x,z) selama sekian detik. */
+  const menuju = (p, x, z, detik, tombol = {}, cukup = 1.5) => {
+    const kejadian = [];
+    for (let i = 0; i < detik * 30; i++) {
+      p.yaw = 0;
+      const [dx, dz] = [x - p.o.x, z - p.o.z];
+      const d = Math.hypot(dx, dz);
+      if (d < cukup) break;
+      const k = p.langkah(1 / 30, { ...DIAM, x: dx / d, y: dz / d, ...tombol });
+      if (k) kejadian.push(k);
+    }
+    return kejadian;
+  };
+  it('berjalan ke laut = berenang, dan selalu bisa kembali ke darat dari mana pun', () => {
+    const p = siap(-30, 92);
+    expect(menuju(p, -30, 140, 60)).toContain('air');
+    expect(p.air).toBe(true);
+    let n = 0;
+    for (let a = 0; a < 6.28; a += 0.13) {
+      const q = siap(Math.cos(a) * 255, Math.sin(a) * 255);
+      if (tinggiTanah(q.o.x, q.o.z) > -1.2) continue; // kebetulan di pulau kecil
+      expect(q.air).toBe(true);
+      // berenang lurus ke daratan terdekat menurut arah kemiringan pantai
+      for (let i = 0; i < 30 * 90 && q.air; i++) {
+        const { x, z } = q.o;
+        const gx = kePantai(x + 1, z) - kePantai(x - 1, z);
+        const gz = kePantai(x, z + 1) - kePantai(x, z - 1);
+        const l = Math.hypot(gx, gz) || 1;
+        q.yaw = 0;
+        q.langkah(1 / 30, { ...DIAM, x: gx / l, y: gz / l, lari: true });
+      }
+      expect(q.air, `tersangkut di ${q.o.x.toFixed(0)},${q.o.z.toFixed(0)}`).toBe(false);
+      n++;
+    }
+    expect(n).toBeGreaterThan(40);
+  });
+  it('menyelam butuh alat; udara habis membawa naik lagi', () => {
+    const p = siap(20, 150);
+    for (let i = 0; i < 60; i++) p.langkah(1 / 30, { ...DIAM, turun: true });
+    expect(p.menyelam).toBe(false);
+    p.pindah(RAK_SELAM[0].x + 1, RAK_SELAM[0].z - 1.5);
+    expect(p.langkah(1 / 30, DIAM)).toBe('alat');
+    p.pindah(20, 150);
+    for (let i = 0; i < 90; i++) p.langkah(1 / 30, { ...DIAM, turun: true });
+    expect(p.menyelam).toBe(true);
+    const dalam = p.o.y;
+    for (let i = 0; i < 30; i++) p.langkah(1 / 30, { ...DIAM, jeda: true }); // sedang menjawab: udara tidak berkurang
+    const kejadian = [];
+    for (let i = 0; i < 30 * 85 && !kejadian.includes('udara'); i++) kejadian.push(p.langkah(1 / 30, { ...DIAM, turun: true }));
+    for (let i = 0; i < 150; i++) p.langkah(1 / 30, DIAM);
+    expect(kejadian).toContain('udara');
+    expect(p.o.y).toBeGreaterThan(dalam + 2);
+    expect(p.udara).toBeGreaterThan(70);
+  });
+  it('semua misi laguna bisa dicapai penyelam dari dermaga', () => {
+    for (const m of TITIK.laut) {
+      const p = siap(11, 121);
+      p.alat = true;
+      menuju(p, m.x, m.z, 60, { lari: true });
+      for (let i = 0; i < 150; i++) p.langkah(1 / 30, { ...DIAM, turun: true });
+      expect(Math.hypot(p.o.x - m.x, p.o.z - m.z)).toBeLessThan(3);
+      expect(Math.abs(p.o.y - m.y)).toBeLessThan(2.4);
+    }
+  });
+  it('dari air bisa melompat naik ke dermaga', () => {
+    const p = siap(9.5, 113);
+    expect(p.air).toBe(true);
+    menuju(p, 6, 113, 0.6, {}, 0.2);
+    expect(p.lompat()).toBe(true);
+    menuju(p, 6, 113, 1.5, {}, 0.2);
+    for (let i = 0; i < 30; i++) p.langkah(1 / 30, DIAM);
+    expect(p.o.y).toBeCloseTo(SEMUA_DERMAGA[0].y, 1);
+  });
+  it('perahu: naik dari dermaga, berlayar ke pulau, turun di dermaganya', () => {
+    for (const [i, asal] of TAMBAT.entries()) {
+      const d = SEMUA_DERMAGA.find((q) => Math.abs(q.x - asal.x) < 5);
+      const p = siap(d.x + Math.sign(asal.x - d.x), asal.z);
+      expect(p.naikTurun(), `perahu ${i}`).toBe(true);
+      expect(p.naik.jenis).toBe('perahu');
+    }
+    for (const t of [SEMUA_DERMAGA[2], SEMUA_DERMAGA[3]]) {
+      const p = siap(7, 111);
+      p.naikTurun();
+      menuju(p, 14, 130, 20, {}, 3);
+      menuju(p, t.x + 3.2, t.z0 - 3, 40, {}, 3);
+      menuju(p, t.x + 3.2, t.z0 + 6, 10, {}, 2);
+      p.naikTurun();
+      expect(p.naik).toBe(null);
+      expect(p.air).toBe(false);
+      menuju(p, t.x, t.z1 + 6, 20, { lari: true });
+      expect(diPulauKecil(p.o.x, p.o.z) && kePantai(p.o.x, p.o.z) > 8).toBe(true);
+    }
+  });
+  it('perahu tidak pernah naik ke darat atau keluar batas', () => {
+    let s = 5;
+    const acak = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const p = siap(7, 111);
+    p.naikTurun();
+    for (let i = 0; i < 12000; i++) {
+      if (i % 90 === 0) p.arahUji = acak() * 6.28;
+      p.yaw = 0;
+      p.langkah(1 / 30, { ...DIAM, x: Math.sin(p.arahUji), y: Math.cos(p.arahUji) });
+      expect(tinggiTanah(p.o.x, p.o.z) < -0.5 && Math.abs(p.o.x) <= BATAS && Math.abs(p.o.z) <= BATAS).toBe(true);
+    }
+  });
+  it('jamur memantulkan, tali luncur mendarat di pantai', () => {
+    for (const j of JAMUR) {
+      const k = [[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]].flatMap(([a, b]) => menuju(siap(j.x + a, j.z + b), j.x, j.z, 3, {}, 0.1));
+      expect(k, `jamur ${j.x},${j.z}`).toContain('pantul');
+    }
+    const p = siap(LUNCUR.dari.x + 1, LUNCUR.dari.z);
+    expect(p.meluncur()).toBe(true);
+    let k;
+    for (let i = 0; i < 600 && k !== 'sampai'; i++) k = p.langkah(1 / 30, DIAM);
+    for (let i = 0; i < 60; i++) p.langkah(1 / 30, DIAM);
+    expect(k).toBe('sampai');
+    expect(p.diTanah && Math.hypot(p.o.x - LUNCUR.ke.x, p.o.z - LUNCUR.ke.z) < 3).toBe(true);
+  });
+  it('semua misi darat, jip, dan mutiara bisa dicapai berjalan kaki dari titik mulai atau dermaga pulau', () => {
+    const G = 1;
+    const k = (i, j) => i * 1000 + j;
+    const jelajah = (x0, z0) => {
+      const a = [Math.round(x0 / G), Math.round(z0 / G)];
+      const y = new Map([[k(...a), pijakan(x0, z0)]]);
+      const antre = [a];
+      while (antre.length) {
+        const [i, j] = antre.pop();
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const n = k(i + di, j + dj);
+          if (y.has(n)) continue;
+          const b = { x: i * G, z: j * G, y: y.get(k(i, j)) };
+          for (let s = 0; s < 5; s++) {
+            gerakkan(b, di * 0.2, dj * 0.2);
+            b.y = pijakan(b.x, b.z, b.y + 0.3);
+          }
+          if (Math.hypot(b.x - (i + di), b.z - (j + dj)) > 0.35 || b.y < -0.9) continue;
+          y.set(n, b.y);
+          antre.push([i + di, j + dj]);
+        }
+      }
+      return y;
+    };
+    const utama = jelajah(MULAI.x, MULAI.z);
+    const pulau = [SEMUA_DERMAGA[2], SEMUA_DERMAGA[3]].map((d) => jelajah(d.x, d.z1 + 3));
+    const sampai = (p, r) => {
+      for (const y of [utama, ...pulau]) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (y.has(k(Math.round(p.x) + i, Math.round(p.z) + j))) return true;
+      return false;
+    };
+    const gagal = [];
+    for (const [zona, l] of Object.entries(TITIK)) if (zona !== 'laut') for (const m of l) if (!sampai(m, 2)) gagal.push([zona, m.x, m.z]);
+    for (const m of [...PARKIR, ...JAMUR, LUNCUR.dari, ...RAK_SELAM, ...MUTIARA.filter((q) => q.y > 0)]) if (!sampai(m, 1)) gagal.push(['lain', m.x, m.z]);
+    expect(gagal).toEqual([]);
+    expect(MUTIARA.filter((q) => penghalang(q.x, q.y, q.z, 0.1))).toEqual([]);
+  });
+});
+
+describe('siswa simulasi', () => {
+  it('langkahnya selalu selesai dan tepat jauhnya', () => {
+    let n = 12;
+    const acak = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 100_000; i++) {
+      const t = { x: acak() * 100, z: acak() * 100 };
+      const b = { x: t.x + acak() * 4, z: t.z + acak() * 4, jalan: [t] };
+      const awal = { x: b.x, z: b.z };
+      const [d, maju] = [Math.hypot(t.x - b.x, t.z - b.z), acak() * 5];
+      majukan(b, maju);
+      if (Math.abs(Math.hypot(b.x - awal.x, b.z - awal.z) - Math.min(d, maju)) > 1e-6) throw new Error(`${i}`);
+    }
+  });
+  it('punya rute ke semua zona', () => {
+    for (const l of Object.values(TITIK)) for (const m of l.slice(0, 8)) {
+      const j = rute(MULAI, m);
+      expect(j.length).toBeGreaterThan(2);
+      for (let i = 1; i < j.length - 1; i++) expect(Math.hypot(j[i].x - j[i - 1].x, j[i].z - j[i - 1].z)).toBeLessThan(9);
+    }
   });
 });
 

@@ -147,7 +147,7 @@ function unggah(akar, kembali) {
       h('p', null, 'Pilih berkas Excel, CSV, JSON, atau Word. Berkas soal dari aplikasi CBT bisa langsung dipakai.'),
       h('div', { class: 'row' }, h('span', { class: 'btn utama unggah' }, 'Pilih berkas', berkas)),
       h('div', { class: 'row' }, h('b', null, 'Unduh templat:'), btn('Excel', 'kecil', () => unduhExcel('templat-soal-ekspedisi.xlsx', SOAL_CONTOH)), btn('CSV', 'kecil', () => unduh('templat-soal-ekspedisi.csv', keCsv(SOAL_CONTOH), 'text/csv')), btn('JSON', 'kecil', () => unduh('templat-soal-ekspedisi.json', keJson(SOAL_CONTOH), 'application/json'))),
-      h('p', { class: 'muted' }, 'Kolom: id_soal, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, jawaban_benar (A–D), poin, zona (pantai, hutan, sungai, candi), pembahasan. Kolom id_soal, poin, zona, dan pembahasan boleh kosong.'),
+      h('p', { class: 'muted' }, 'Kolom: id_soal, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, jawaban_benar (A–D), poin, zona (pantai, hutan, sungai, candi, desa, gunung, laut, pulau), pembahasan. Kolom id_soal, poin, zona, dan pembahasan boleh kosong.'),
       h('details', null, h('summary', null, 'Cara menulis soal di Word'), h('pre', { class: 'contoh' }, '1. Isi pertanyaan ....\nA. pilihan pertama\nB. pilihan kedua\nC. pilihan ketiga\nD. pilihan keempat\nKunci: B\nPembahasan: boleh dikosongkan'), h('p', { class: 'muted' }, 'Gambar di dalam Word ikut terambil. Bila kuncinya ada di berkas terpisah, pilih kedua berkas sekaligus.')),
     ),
     tempel: h('div', { class: 'col' }, h('p', null, 'Tempel sel dari Excel/Google Sheets (beserta baris judul kolomnya), atau soal bernomor dengan pilihan A. B. C. D. dan baris "Kunci:".')),

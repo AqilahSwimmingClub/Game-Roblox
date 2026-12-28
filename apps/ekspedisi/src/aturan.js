@@ -1,6 +1,6 @@
 /** Aturan main murni (tanpa DOM/3D/jaringan): skor, streak, peringkat, tim, waktu. Dipakai HP siswa dan tablet guru. */
-export const ZONA = ['pantai', 'hutan', 'sungai', 'candi'];
-export const NAMA_ZONA = { pantai: 'Pantai Pasir Putih', hutan: 'Hutan Hujan', sungai: 'Jembatan Gantung', candi: 'Candi & Gua Kristal' };
+export const ZONA = ['pantai', 'hutan', 'desa', 'laut', 'sungai', 'candi', 'gunung', 'pulau'];
+export const NAMA_ZONA = { pantai: 'Pantai Pasir Putih', hutan: 'Hutan Hujan', sungai: 'Jembatan Gantung', candi: 'Candi & Gua Kristal', desa: 'Desa Nelayan', laut: 'Laguna Bawah Laut', gunung: 'Gunung Api', pulau: 'Pulau Harta Karun' };
 export const TIM = {
   merah: { nama: 'Tim Merah', warna: '#e5484d' },
   biru: { nama: 'Tim Biru', warna: '#2f7fe6' },
@@ -23,7 +23,11 @@ export function kodeAcak(acak = Math.random) {
 
 export function zonaDari(teks) {
   const s = String(teks ?? '').toLowerCase();
+  if (/laguna|bawah laut|dasar laut|karang|selam|^laut$|^6$/.test(s)) return 'laut';
   if (/pantai|laut|pesisir|^1$/.test(s)) return 'pantai';
+  if (/desa|kampung|nelayan|^5$/.test(s)) return 'desa';
+  if (/gunung|kawah|^7$/.test(s)) return 'gunung';
+  if (/pulau|harta|mercusuar|^8$/.test(s)) return 'pulau';
   if (/hutan|rimba|^2$/.test(s)) return 'hutan';
   if (/sungai|jembatan|^3$/.test(s)) return 'sungai';
   if (/candi|gua|puncak|kristal|^4$/.test(s)) return 'candi';

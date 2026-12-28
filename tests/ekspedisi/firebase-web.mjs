@@ -58,13 +58,24 @@ await g.getByRole('button', { name: 'Mulai permainan' }).click();
 await Promise.all([a, c].map((s) => siap(s, () => window.__ekspedisi.main.misi)));
 await a.evaluate(() => __ekspedisi.main.pemain.pindah(12, 70));
 cek('gerak Ayu terlihat di HP Bima', await siap(c, () => [...__ekspedisi.mesin.rombongan.orang.values()].some((o) => o.nama === 'Ayu' && Math.hypot(o.x - 12, o.z - 70) < 1)).then(() => true, () => false));
+await a.evaluate(() => {
+  const m = __ekspedisi.main;
+  m.pemain.alat = m.saya.alat = true;
+  m.pemain.pindah(20, 150);
+  m.kendali.turun = true;
+});
+cek('Ayu menyelam terlihat di kedalaman yang sama di HP Bima', await siap(c, () => [...__ekspedisi.mesin.rombongan.orang.values()].some((o) => o.nama === 'Ayu' && o.gerak === 's' && o.y < -3)).then(() => true, () => false));
+await a.evaluate(() => (__ekspedisi.main.kendali.turun = false));
 const main = async (s, no, huruf) => {
   await s.evaluate((n) => {
     const m = __ekspedisi.main;
     const t = m.misi.daftar.find((x) => x.no === n);
+    m.pemain.alat ||= t.zona === 'laut';
     m.pemain.pindah(t.x + 1.8, t.z + 0.6);
+    m.kendali.turun = t.zona === 'laut'; // peti di dasar laguna: menyelam dulu
   }, no);
   await s.waitForSelector('.periksa:not([hidden])');
+  await s.evaluate(() => (__ekspedisi.main.kendali.turun = false));
   await s.locator('.periksa').dispatchEvent('click');
   await s.locator(`.pilihan[data-huruf=${huruf}]`).click();
   await s.getByRole('button', { name: 'JAWAB' }).click();
