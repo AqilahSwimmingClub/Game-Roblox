@@ -14,12 +14,6 @@ const TIPS = [
 /** Logo Djawas EduPlay: nama kumpulan game ini, tampil di setiap halaman masuk. */
 const merek = (cls = '') => h('img', { class: `merek ${cls}`, src: '/merek/logo.webp', alt: 'Djawas EduPlay', width: 614, height: 895 });
 
-/** Semua game Djawas EduPlay; kodenya satu, jadi siswa tidak perlu memilih game dulu. */
-function pilihanGame() {
-  const kartu = (href: string, nama: string, isi: string, warna: string) => h('a', { class: 'kartu-game', href, style: `--warna:${warna}` }, h('b', null, nama), h('span', null, isi));
-  return h('nav', { class: 'daftar-game', 'aria-label': 'Game Djawas EduPlay' }, kartu('/demo.html', 'EDUVERSE', 'Jelajah kota, hutan, laut, dan angkasa', '#3BA7FF'), kartu('/ekspedisi/', 'Ekspedisi Pulau', 'Berburu artefak, sendiri atau bersama tim', '#0d8a7c'));
-}
-
 function floating() {
   const colors = ['#FFC93C', '#2FBF71', '#FF8A3D', '#8B5CF6', '#F4F8FF'];
   return h(
@@ -111,7 +105,7 @@ export function welcome(): Promise<void> {
         { class: 'screen', style: 'flex-direction:column;justify-content:space-between;gap:12px;background:linear-gradient(180deg,rgba(59,167,255,0.15),rgba(30,42,74,0.55))' },
         h('div', { class: 'row', style: 'align-self:flex-end' }, soundBtn),
         merek('besar'),
-        h('div', { class: 'col', style: 'align-items:center' }, h('div', { class: 'row wrap', style: 'justify-content:center' }, main, btn('Cara Bermain', 'putih', () => howTo(() => {}))), pilihanGame()),
+        h('div', { class: 'col', style: 'align-items:center' }, h('div', { class: 'row wrap', style: 'justify-content:center' }, main, btn('Cara Bermain', 'putih', () => howTo(() => {})))),
       ),
     );
   });
