@@ -99,7 +99,7 @@ export async function createApp(): Promise<AppHandle> {
       });
     }
     app.use(mount, express.static(dir, { index: false, maxAge: '1h', setHeaders: (res, p) => {
-      if (p.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      if (/\.(html|webmanifest)$/.test(p)) res.setHeader('Cache-Control', 'no-cache');
       // nama berkas hasil build memuat sidik isinya, jadi aman disimpan browser selamanya
       else if (/[\\/]assets[\\/].+-[\w-]{8}\.\w+$/.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     } }));
