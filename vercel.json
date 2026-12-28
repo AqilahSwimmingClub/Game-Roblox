@@ -6,6 +6,17 @@
   "outputDirectory": "apps/game/dist",
   "redirects": [
     {
+      "source": "/",
+      "missing": [
+        {
+          "type": "query",
+          "key": "kode"
+        }
+      ],
+      "destination": "/katalog.html",
+      "permanent": false
+    },
+    {
       "source": "/guru",
       "destination": "/guru/",
       "permanent": false
@@ -19,6 +30,12 @@
       "source": "/ekspedisi/guru",
       "destination": "/ekspedisi/guru.html",
       "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/eduverse",
+      "destination": "/index.html"
     }
   ],
   "headers": [

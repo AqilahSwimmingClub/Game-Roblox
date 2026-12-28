@@ -11,6 +11,10 @@ Menu dan fungsinya sama dengan aplikasi CBT. Bedanya hanya satu: **ujian dimaink
 | **Guru** (admin) | Akun guru: nama, username, password, kelas yang dipegang |
 | **Pengaturan** | Nama sekolah dan batas capaian (admin), ganti password |
 
+## Halaman siswa
+
+Alamat utama membuka **katalog game** (`apps/game/katalog.html`): kotak kode dan kartu setiap game. Siswa cukup mengetik kodenya; game pilihan guru terbuka sendiri. Link dan QR yang sudah berisi kode langsung ke gamenya. Game EDUVERSE tanpa kode ada di `/eduverse`.
+
 ## Alur singkat
 
 1. **Peserta → Impor dari Excel.** Yang wajib hanya kolom `Nama`; `Kelas`, `NISN`, dan `Absen` dibaca bila ada. Tanpa kolom Kelas, isi kotak Kelas (ditebak dari nama berkas, mis. `data-5B.xlsx`).

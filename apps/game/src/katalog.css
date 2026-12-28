@@ -1,0 +1,38 @@
+/* Djawas EduPlay — katalog game (halaman depan) */
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: #f4f8ff; color: #1e2a4a; font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; }
+h1, h2, strong, button, .main { font-family: 'Fredoka', 'Nunito', sans-serif; font-weight: 600; }
+header, main, footer { padding-inline: max(20px, env(safe-area-inset-left), calc((100vw - 1080px) / 2)); }
+header { display: flex; align-items: center; gap: clamp(20px, 5vw, 56px); padding-block: clamp(20px, 4vh, 40px); background: #8fd0ff linear-gradient(180deg, #3ba7ff, #8fd0ff); }
+.logo { width: auto; height: clamp(170px, 32vh, 270px); border-radius: 26px; background: #fff; padding: 10px; box-shadow: 0 8px 0 #1e2a4a26; }
+.sambutan { flex: 1; min-width: 0; max-width: 560px; }
+h1 { margin: 0 0 18px; color: #fff; font-size: clamp(30px, 5.2vw, 54px); line-height: 1.05; text-shadow: 0 3px 0 #1e2a4a40; text-wrap: balance; }
+label { display: block; margin-bottom: 8px; font-size: 18px; font-weight: 800; }
+.baris { display: flex; gap: 10px; }
+input { flex: 1; min-width: 0; height: 60px; padding: 0 18px; border: 3px solid #fff; border-radius: 18px; background: #fff; color: inherit; font: 600 26px 'Fredoka', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }
+input::placeholder { color: #a9b6cd; }
+button { height: 60px; padding: 0 28px; border: 0; border-radius: 18px; background: #1e2a4a; color: #fff; font-size: 21px; cursor: pointer; box-shadow: 0 5px 0 #0d1530; }
+button:active { transform: translateY(4px); box-shadow: 0 1px 0 #0d1530; }
+button:disabled { opacity: 0.6; }
+:focus-visible { outline: 4px solid #1e2a4a; outline-offset: 3px; }
+#pesan { min-height: 24px; margin: 8px 0 0; font-weight: 800; }
+main { flex: 1; padding-block: 24px 32px; }
+h2 { margin: 0 0 14px; font-size: 28px; }
+.daftar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px; }
+.game { display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; background: #fff; color: inherit; text-decoration: none; box-shadow: 0 7px 0 #c9d8ee, 0 16px 30px #1e2a4a1f; transition: transform 0.12s; }
+.game img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.isi { flex: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; align-content: start; gap: 4px 16px; padding: 16px 20px 20px; }
+.isi strong { font-size: 26px; line-height: 1.15; }
+.isi > span:not(.main) { grid-column: 1; color: #55607a; font-size: 17px; line-height: 1.35; }
+.main { grid-column: 2; grid-row: 1 / 3; padding: 12px 22px; border-radius: 16px; background: var(--warna); color: #1e2a4a; font-size: 19px; box-shadow: 0 5px 0 color-mix(in srgb, var(--warna) 65%, #000); }
+@media (hover: hover) { .game:hover { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .game { transition: none; } .game:hover { transform: none; } }
+footer { padding-block: 0 28px; text-align: center; }
+footer a { display: inline-block; padding: 12px 20px; color: #1e2a4a; font-size: 17px; font-weight: 800; }
+@media (max-width: 560px) {
+  header { flex-direction: column; text-align: center; gap: 14px; }
+  .sambutan { width: 100%; }
+  h1 { margin-bottom: 14px; }
+  .logo { height: 190px; }
+}
+@media (max-height: 460px) { header { padding-block: 16px; } .logo { height: 170px; } h1 { font-size: 30px; margin-bottom: 8px; } }

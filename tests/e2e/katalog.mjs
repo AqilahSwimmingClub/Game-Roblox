@@ -1,0 +1,85 @@
+/**
+ * Halaman depan Djawas EduPlay: katalog game, kotak kode yang membuka game pilihan guru, link berkode langsung ke game.
+ *   WEB_URL=http://localhost:4173 BACKEND_URL=http://localhost:3000 node tests/e2e/katalog.mjs
+ */
+import { createRequire } from 'node:module';
+let pw;
+try {
+  pw = createRequire('/opt/node22/lib/node_modules/')('playwright');
+} catch {
+  pw = await import('playwright');
+}
+const WEB = process.env.WEB_URL ?? 'http://localhost:4173';
+const API = `${process.env.BACKEND_URL ?? process.env.BASE_URL ?? 'http://localhost:3000'}/api`;
+const SHOTS = process.env.SHOTS;
+let gagal = 0;
+const cek = (n, ok, info = '') => {
+  if (!ok) gagal++;
+  console.log(`  ${ok ? '✔' : '✘'} ${n}${ok ? '' : ` — ${JSON.stringify(info)}`}`);
+};
+let token = '';
+const api = async (jalur, method = 'GET', body) => {
+  const r = await fetch(API + jalur, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(`${jalur}: ${d.error}`);
+  return d;
+};
+token = (await api('/auth/login', 'POST', { email: process.env.TEACHER_EMAIL ?? 'guru@sekolah.id', password: process.env.TEACHER_PASSWORD ?? 'rahasia123' })).token;
+const soal = { subject: 'IPAS', grade: 5, topic: `Katalog ${Date.now()}`, type: 'pg', options: ['a', 'b'], key: { type: 'pg', index: 0 }, difficulty: 'sedang', points: 10 };
+await api('/questions/import/commit', 'POST', { filename: 'uji', duplicateMode: 'tambah', questions: [1, 2, 3].map((i) => ({ ...soal, prompt: `${soal.topic} nomor ${i}` })) });
+const ids = (await api('/questions?pageSize=100')).items.filter((q) => q.topic === soal.topic).map((q) => q.id);
+const buat = (game) => api('/sessions', 'POST', { title: `Katalog ${game}`, className: '5A', questionIds: ids, settings: { questionMode: 'misi', worlds: ['kota'], durationMinutes: 10, game } });
+const [edu, eks] = [await buat('eduverse'), await buat('ekspedisi')];
+
+const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const galat = [];
+const buka = async (w, h) => {
+  const p = await b.newPage({ viewport: { width: w, height: h } });
+  p.setDefaultTimeout(30_000);
+  p.on('pageerror', (e) => galat.push(e.message));
+  await p.goto(`${WEB}/`);
+  await p.getByRole('heading', { name: 'Pilih game' }).waitFor();
+  return p;
+};
+const ukuran = { tablet: [1194, 834], tegak: [834, 1194], hp: [390, 844], mendatar: [780, 360] };
+await Promise.all(Object.entries(ukuran).map(async ([n, [w, h]]) => {
+  const p = await buka(w, h);
+  await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
+  await p.waitForTimeout(400);
+  cek(`${n}: dua game tampil, tidak ada geser ke samping`, (await p.locator('.game').count()) === 2 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/katalog-${n}.png`, fullPage: true });
+  await p.close();
+}));
+const p = await buka(1194, 834);
+await p.fill('#kode', 'zz-9zz9');
+await p.getByRole('button', { name: 'Masuk' }).click();
+await p.waitForFunction(() => /tidak ditemukan/.test(document.querySelector('#pesan').textContent));
+cek('kode salah: pesan jelas, tetap di katalog', true);
+await p.fill('#kode', eks.code.toLowerCase());
+await p.getByRole('button', { name: 'Masuk' }).click();
+await p.waitForURL(/\/ekspedisi\/\?kode=/);
+cek('kode Ekspedisi Pulau membuka Ekspedisi Pulau', (await p.inputValue('input[maxlength]')).toUpperCase() === eks.code);
+await p.goto(`${WEB}/`);
+await p.fill('#kode', edu.code);
+await p.press('#kode', 'Enter');
+await p.waitForURL(/\/\?kode=/);
+await p.waitForSelector('#scene');
+cek('kode EDUVERSE membuka EDUVERSE', new URL(p.url()).searchParams.get('kode') === edu.code);
+await p.goto(`${WEB}/`);
+await p.getByRole('link', { name: /EDUVERSE/ }).click();
+await p.getByRole('button', { name: 'MAIN', exact: true }).waitFor();
+cek('kartu EDUVERSE membuka gamenya', new URL(p.url()).pathname === '/eduverse');
+await p.goto(`${WEB}/`);
+await p.getByRole('link', { name: /Ekspedisi Pulau/ }).click();
+await p.getByRole('button', { name: 'MASUK', exact: true }).waitFor();
+cek('kartu Ekspedisi Pulau membuka gamenya', true);
+await p.goto(`${WEB}/`);
+await p.getByRole('link', { name: 'Masuk sebagai Guru' }).click();
+await p.waitForURL(/\/guru\//);
+cek('tautan guru membuka Dashboard', true);
+cek('tanpa galat JavaScript', !galat.length, galat);
+await b.close();
+for (const s of [edu, eks]) await api(`/sessions/${s.id}`, 'DELETE');
+await api('/questions/delete', 'POST', { ids });
+console.log(gagal ? `GAGAL ${gagal}` : 'LULUS — katalog');
+process.exit(gagal ? 1 : 0);

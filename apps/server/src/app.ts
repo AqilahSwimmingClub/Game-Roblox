@@ -89,6 +89,15 @@ export async function createApp(): Promise<AppHandle> {
       );
       return;
     }
+    // "/" tanpa kode = katalog game; dengan kode (QR, link ujian) atau "/eduverse" = game EDUVERSE
+    const katalog = path.join(dir, 'katalog.html');
+    if (mount === '/' && fs.existsSync(katalog)) {
+      app.get('/', (req, res, next) => {
+        if (Object.keys(req.query).length) return next();
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(katalog);
+      });
+    }
     app.use(mount, express.static(dir, { index: false, maxAge: '1h', setHeaders: (res, p) => p.endsWith('.html') && res.setHeader('Cache-Control', 'no-cache') }));
     app.get(mount === '/' ? '*' : [mount, `${mount}/*`], (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');

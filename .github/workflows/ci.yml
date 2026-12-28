@@ -97,6 +97,10 @@ jobs:
       - run: node tests/e2e/demo.mjs
         env:
           SHOTS: e2e-shots
+      - name: Katalog game di halaman depan (kode membuka game pilihan guru)
+        run: node tests/e2e/katalog.mjs
+        env:
+          SHOTS: e2e-shots
       - name: Ekspedisi Pulau (unggah soal, sesi kelompok, kuis, podium di Mode Demo)
         run: node tests/ekspedisi/demo.mjs && node tests/ekspedisi/jelajah.mjs && node tests/ekspedisi/kelompok.mjs
         env:

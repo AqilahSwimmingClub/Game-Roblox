@@ -28,7 +28,9 @@ http
   .createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     let p = decodeURIComponent(url.pathname);
-    for (const r of vercel.redirects ?? []) if (p === r.source) return res.writeHead(307, { location: r.destination }).end();
+    for (const r of vercel.redirects ?? []) if (p === r.source && !r.missing) return res.writeHead(307, { location: r.destination }).end();
+    if (p === '/' && !url.search) p = '/katalog.html';
+    if (p === '/eduverse') p = '/';
     let file = path.join(root, p);
     if (!file.startsWith(root)) return res.writeHead(403).end();
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
