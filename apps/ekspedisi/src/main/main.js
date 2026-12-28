@@ -86,7 +86,7 @@ function lobi(pesan = '') {
   const pilihTim = h('div', { class: 'pilih-tim', hidden: true, role: 'radiogroup', 'aria-label': 'Pilih tim' });
   let tim = null;
   let meta = null;
-  const demo = !firebaseTerisi();
+  const demo = params.has('demo') || !firebaseTerisi();
   const form = h(
     'form',
     { class: 'lobi kaca', novalidate: true },

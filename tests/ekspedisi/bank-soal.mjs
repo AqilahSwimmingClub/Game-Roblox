@@ -13,7 +13,7 @@ p.setDefaultTimeout(12_000);
 const galat = [];
 p.on('pageerror', (e) => galat.push(e.message));
 p.on('console', (m) => m.type() === 'error' && galat.push(m.text()));
-await p.goto(`${BASE}/ekspedisi/guru.html#soal`);
+await p.goto(`${BASE}/ekspedisi/guru.html?demo#soal`);
 const bukaBank = async () => {
   await p.getByRole('button', { name: 'Tambah paket soal' }).click();
   await p.getByRole('tab', { name: 'Ambil dari Bank Soal' }).click();

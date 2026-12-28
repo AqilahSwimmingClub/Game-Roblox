@@ -33,9 +33,9 @@ const foto = (p, n) => (FOTO ? p.screenshot({ path: `${FOTO}/${n}.png` }).catch(
 
 // ---------- guru: unggah soal ----------
 const g = await halaman('guru', { width: 1180, height: 820 });
-await g.goto(`${BASE}guru.html`);
+await g.goto(`${BASE}guru.html?demo`);
 cek('tanpa paket, guru diarahkan menyiapkan soal', await g.waitForSelector('text=Siapkan soalnya dulu').then(() => true, () => false));
-await g.goto(`${BASE}guru.html#soal`);
+await g.goto(`${BASE}guru.html?demo#soal`);
 await g.getByRole('button', { name: 'Tambah paket soal' }).click();
 const csv = ['id_soal,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,jawaban_benar,poin,zona', '1,Hewan bertelur?,Kucing,Ayam,Sapi,Kambing,B,10,pantai', '2,7 x 8 = …,54,56,63,64,B,20,hutan', '3,Planet tempat kita tinggal?,Mars,Venus,Bumi,Saturnus,C,10,sungai', '4,Candi terbesar di Indonesia?,Prambanan,Mendut,Dieng,Borobudur,D,10,candi', '5,Soal tanpa kunci,a,b,c,d,,10,'].join('\n');
 await g.setInputFiles('[data-field=berkas]', { name: 'ulangan-ipas.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });

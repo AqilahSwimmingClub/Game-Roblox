@@ -1,6 +1,7 @@
 /**
  * Guru dan dua siswa di tiga browser terpisah lewat Firebase (emulator), seperti di kelas.
  * Butuh emulator (lihat firebase.mjs) dan halaman di BASE (bawaan http://localhost:4180/ekspedisi/).
+ * NYATA=1: pakai firebase-config.js yang terpasang (proyek sungguhan) alih-alih emulator; datanya dihapus di akhir.
  */
 import { createRequire } from 'node:module';
 let pw;
@@ -16,12 +17,12 @@ const cek = (n, ok, info = '') => {
   if (!ok) gagal++;
   console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : ` → ${JSON.stringify(info)}`}`);
 };
-const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const b = await pw.chromium.launch({ ...(process.env.NYATA && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' } } : {}), args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 const galat = [];
 const buka = async (nama, lebar, tinggi) => {
   const c = await b.newContext({ viewport: { width: lebar, height: tinggi }, hasTouch: true });
   c.setDefaultTimeout(15_000);
-  await c.route('**/firebase-config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: KONFIG }));
+  if (!process.env.NYATA) await c.route('**/firebase-config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: KONFIG }));
   const p = await c.newPage();
   if (process.env.DEBUG) p.on('console', (m) => console.log(nama, m.text().slice(0, 400)));
   p.on('pageerror', (e) => galat.push(`${nama}: ${e.message}`));
@@ -94,6 +95,12 @@ await a.waitForSelector('.akhir', { timeout: 20_000 });
 cek('podium di HP siswa', /Ayu/.test(await a.textContent('.kartu-juara.j1')));
 await c.context().setOffline(false);
 cek('tanpa galat JavaScript', !galat.length, galat);
+if (process.env.NYATA) {
+  console.log('kode', kode);
+  await g.getByRole('button', { name: 'Tutup' }).click();
+  await g.getByRole('button', { name: 'Sesi baru' }).click();
+  await g.waitForTimeout(2500);
+}
 await b.close();
 console.log(gagal ? `${gagal} GAGAL` : 'SEMUA LULUS');
 process.exit(gagal ? 1 : 0);

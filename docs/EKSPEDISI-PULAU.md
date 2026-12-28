@@ -13,7 +13,7 @@ Satu soal = satu titik misi. Kodenya ada di `apps/ekspedisi/`.
 Di komputer: `npm install`, lalu `npm run ekspedisi`, buka http://localhost:5175/ekspedisi/.
 
 - **Coba sendiri:** buka halaman siswa, tekan **Coba sendiri (demo)**. Langsung bermain dengan 10 soal contoh dan 12 teman simulasi.
-- **Coba sebagai guru dan siswa:** buka halaman guru → **Paket soal** → **Pakai 10 soal contoh** → **Mainkan** → **Buat sesi**.
+- **Coba sebagai guru dan siswa:** buka `/ekspedisi/guru.html?demo` → **Paket soal** → **Pakai 10 soal contoh** → **Mainkan** → **Buat sesi**.
   Tekan **Buka halaman siswa** (tab baru di perangkat yang sama), isi nama, masuk. Tekan **Tambah 32 siswa simulasi**, lalu **Mulai permainan**.
 
 Mode Demo berjalan di satu perangkat saja. Di komputer: WASD/panah untuk berjalan, Shift lari, Spasi lompat, geser tetikus untuk melihat sekeliling.
@@ -41,7 +41,7 @@ id_soal,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,jawaban_benar,poin,zona
 
 ## Main bersama dari 33 HP (Firebase)
 
-Sekali saja, gratis (paket Spark, tanpa kartu kredit):
+Sudah terpasang ke proyek Firebase `ekspedisi-pulau`. Langkah di bawah hanya perlu bila pindah ke proyek lain (gratis, paket Spark, tanpa kartu kredit):
 
 1. Buka https://console.firebase.google.com → **Create a project**.
 2. **Build → Realtime Database → Create Database**, lokasi **Singapore**, pilih **locked mode**.
@@ -93,5 +93,5 @@ node tests/ekspedisi/demo.mjs
 # Firebase memakai emulator resmi (butuh Java):
 npx firebase-tools@13 emulators:start --only auth,database --project demo-ekspedisi --config apps/ekspedisi/firebase/firebase.json
 node tests/ekspedisi/firebase.mjs
-node tests/ekspedisi/firebase-web.mjs
+node tests/ekspedisi/firebase-web.mjs   # NYATA=1: ke proyek Firebase yang terpasang
 ```
