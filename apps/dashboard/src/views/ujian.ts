@@ -2,6 +2,7 @@
 import QRCode from 'qrcode';
 import { GAME_NAMA, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
 import { h, api, btn, formDialog, field, input, toast } from '../lib.js';
+import { ikon, type NamaIkon } from '../ikon.js';
 import { me } from '../sesi.js';
 import { listSiswa } from './peserta.js';
 import { listPaket, paketIds, paketName, type Paket, type PaketKey } from './questions.js';
@@ -37,10 +38,35 @@ export function bukaLagi(id: string, done: () => Promise<void> | void) {
   });
 }
 
+const KELOMPOK: [string, string, NamaIkon, (s: string) => boolean][] = [
+  ['semua', 'Semua', 'semua', () => true],
+  ['menunggu', 'Belum dimulai', 'menunggu', (s) => s === 'menunggu'],
+  ['main', 'Dimainkan', 'main', (s) => s === 'hitung' || s === 'berjalan' || s === 'jeda'],
+  ['selesai', 'Selesai', 'selesai', (s) => s === 'selesai'],
+];
+let saring = 'semua';
+const GAME: { id: GameId; ket: string; href: string }[] = [
+  { id: 'eduverse', ket: 'Empat dunia: kota, hutan, laut, angkasa', href: '/eduverse' },
+  { id: 'ekspedisi', ket: 'Berburu artefak, sendiri atau bertim', href: '/ekspedisi/' },
+];
+const gambar = (nama: string) => `${import.meta.env.BASE_URL}tampilan/${nama}.webp`;
+
 export async function ujianView(): Promise<HTMLElement> {
   const daftar = h('section', { class: 'card' });
+  const pilah = h('div', { class: 'pilah', role: 'group', 'aria-label': 'Saring ujian' });
+  const jumlahGame = new Map(GAME.map((g) => [g.id, h('small')]));
+  const jumlah = { ujian: h('dd', null, '…'), siswa: h('dd', null, '…'), soal: h('dd', null, '…') };
   async function muat() {
-    const { items } = await api<{ items: UjianItem[] }>('/sessions');
+    const { items: semua } = await api<{ items: UjianItem[] }>('/sessions');
+    jumlah.ujian.textContent = String(semua.length);
+    for (const [g, el] of jumlahGame) el.textContent = `${semua.filter((u) => u.game === g).length} ujian`;
+    const items = semua.filter((u) => KELOMPOK.find(([k]) => k === saring)![3](u.status));
+    pilah.hidden = !semua.length;
+    pilah.replaceChildren(
+      ...KELOMPOK.map(([k, nama, gbr, uji]) =>
+        h('button', { type: 'button', 'aria-pressed': String(k === saring), onclick: () => ((saring = k), void muat().catch((e: Error) => toast(e.message, true))) }, ikon(gbr), nama, h('small', null, String(semua.filter((u) => uji(u.status)).length))),
+      ),
+    );
     daftar.replaceChildren(
       ...(items.length
         ? items.map((u) => {
@@ -51,7 +77,8 @@ export async function ujianView(): Promise<HTMLElement> {
             const ket = [u.subject, u.soal ? `${u.soal} soal` : '', `${u.duration} menit`].filter(Boolean).join(', ');
             return h(
               'div',
-              { class: 'baris', 'data-ujian': u.id },
+              { class: 'baris berujian', 'data-ujian': u.id },
+              h('img', { class: 'cuplik', src: gambar(u.game === 'ekspedisi' ? 'ekspedisi' : 'eduverse'), alt: '', width: 480, height: 270 }),
               h(
                 'div',
                 null,
@@ -81,7 +108,9 @@ export async function ujianView(): Promise<HTMLElement> {
               ),
             );
           })
-        : [h('p', { style: 'margin:0' }, 'Belum ada ujian. Isi ', h('a', { href: '#/peserta' }, 'Peserta'), ' dan ', h('a', { href: '#/soal' }, 'Bank Soal'), ', lalu tekan Buat ujian.')]),
+        : semua.length
+          ? [h('p', { style: 'margin:0' }, 'Tidak ada ujian di kelompok ini.')]
+          : [h('p', { style: 'margin:0' }, 'Belum ada ujian. Isi ', h('a', { href: '#/peserta' }, 'Peserta'), ' dan ', h('a', { href: '#/soal' }, 'Bank Soal'), ', lalu tekan Buat ujian.')]),
     );
   }
   await muat();
@@ -94,12 +123,34 @@ export async function ujianView(): Promise<HTMLElement> {
   sessionStorage.removeItem('eduverse.paket');
   if (titip) queueMicrotask(() => void buatUjian(JSON.parse(titip) as PaketKey).catch((e: Error) => toast(e.message, true)));
 
+  // angka ringkas menyusul; daftar ujian tidak menunggunya
+  void listSiswa().then((s) => (jumlah.siswa.textContent = String(s.length)), () => (jumlah.siswa.textContent = '-'));
+  void listPaket().then((p) => (jumlah.soal.textContent = String(p.reduce((a, x) => a + x.n, 0))), () => (jumlah.soal.textContent = '-'));
+  const buat = btn('Buat ujian', 'besar', () => buatUjian());
+  buat.append(ikon('main'));
+
   return h(
     'main',
-    null,
-    h('div', { class: 'judul' }, h('h1', null, 'Ujian'), btn('Buat ujian', 'utama', () => buatUjian())),
-    h('section', { class: 'card alamat' }, qr, h('div', null, h('h2', null, 'Alamat untuk siswa'), h('strong', null, alamat), h('p', null, 'Siswa dapat memakai Wi-Fi atau paket data apa saja. Pindai QR atau ketik alamatnya di browser, lalu masukkan kode di kartu.'))),
-    daftar,
+    { class: 'beranda' },
+    h('section', { class: 'spanduk' }, h('div', null, h('p', null, 'Djawas EduPlay'), h('h2', null, 'Bermain sambil Belajar'), buat), h('img', { src: gambar('tokoh'), alt: '', width: 964, height: 721 })),
+    h(
+      'section',
+      { class: 'para-game' },
+      h('h2', null, 'Game'),
+      h('div', null, ...GAME.map((g) => h('a', { class: 'kartu-game', href: g.href }, h('img', { src: gambar(g.id), alt: '', width: 480, height: 270 }), h('span', null, h('strong', null, GAME_NAMA[g.id]), h('span', null, g.ket), jumlahGame.get(g.id)!)))),
+    ),
+    h('section', { class: 'semua-ujian' }, h('h1', null, 'Ujian'), pilah, daftar),
+    h(
+      'section',
+      { class: 'card alamat' },
+      qr,
+      h('div', null, h('h2', null, 'Alamat untuk siswa'), h('strong', null, alamat), h('p', null, 'Siswa dapat memakai Wi-Fi atau paket data apa saja. Pindai QR atau ketik alamatnya di browser, lalu masukkan kode di kartu.')),
+      h('dl', null, ...([['Ujian', jumlah.ujian], ['Siswa', jumlah.siswa], ['Soal', jumlah.soal]] as const).map(([k, v]) => h('div', null, h('dt', null, k), v))),
+      btn('Salin alamat', 'utama', async () => {
+        await navigator.clipboard.writeText(alamat).catch(() => Promise.reject(new Error('Tidak bisa menyalin otomatis. Tekan lama alamatnya, lalu pilih Salin.')));
+        toast('Alamat disalin');
+      }),
+    ),
   );
 }
 
@@ -253,6 +304,7 @@ async function buatUjian(awal?: PaketKey) {
           },
         },
       });
+      saring = 'semua';
       if (r.dilewati) alert(`${r.dilewati} soal isian atau menjodohkan dilewati, karena Ekspedisi Pulau memakai pilihan.`);
       location.href = linkPantau(r.id, game.value);
     },

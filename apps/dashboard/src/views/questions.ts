@@ -225,7 +225,9 @@ export async function questionsView(): Promise<HTMLElement> {
       }, 300);
     });
 
-  await load();
+  search.value = cariTitipan;
+  cariTitipan = '';
+  await Promise.all([load(), find()]);
   return h(
     'main',
     null,
@@ -242,6 +244,10 @@ export async function questionsView(): Promise<HTMLElement> {
     list,
   );
 }
+
+/** Kata dari kotak cari di atas halaman, dipakai sekali saat Bank Soal dibuka. */
+let cariTitipan = '';
+export const titipCari = (kata: string) => void (cariTitipan = kata);
 
 function mainkan(p: PaketKey) {
   sessionStorage.setItem('eduverse.paket', JSON.stringify(p));

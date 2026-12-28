@@ -1,4 +1,5 @@
 /** Masuk / daftar guru (kata sandi di-hash bcrypt di server; sesi = cookie httpOnly 12 jam). */
+import { ikon } from '../ikon.js';
 import { h, api, btn, sandi, setToken } from '../lib.js';
 
 export function loginView(onDone: () => void): HTMLElement {
@@ -11,7 +12,8 @@ export function loginView(onDone: () => void): HTMLElement {
   const name = h('input', { class: 'in', autocomplete: 'name', placeholder: 'mis. Bu Sari' }) as HTMLInputElement;
   const code = h('input', { class: 'in', placeholder: 'Dari admin sekolah (kosongkan untuk guru pertama)' }) as HTMLInputElement;
   const extra = h('div', { class: 'col' }, h('label', { class: 'f' }, 'Nama guru', name), h('label', { class: 'f' }, 'Kode pendaftaran guru', code));
-  const title = h('h1', null, 'Masuk Dashboard Guru');
+  const title = h('h1');
+  const tanya = h('span');
   const switcher = h('a', { href: '#' });
   const submit = btn('Masuk', 'utama', async () => {
     err.textContent = '';
@@ -29,9 +31,10 @@ export function loginView(onDone: () => void): HTMLElement {
   });
   const render = () => {
     extra.style.display = mode === 'daftar' ? '' : 'none';
-    title.textContent = mode === 'masuk' ? 'Masuk Dashboard Guru' : 'Daftar Akun Guru';
+    title.textContent = mode === 'masuk' ? 'Selamat datang kembali' : 'Daftar akun guru';
     submit.textContent = mode === 'masuk' ? 'Masuk' : 'Daftar & Masuk';
-    switcher.textContent = mode === 'masuk' ? 'Belum punya akun? Daftar' : 'Sudah punya akun? Masuk';
+    switcher.textContent = mode === 'masuk' ? 'Daftar' : 'Masuk di sini';
+    tanya.textContent = mode === 'masuk' ? 'Belum punya akun? ' : 'Sudah punya akun? ';
     pw.autocomplete = mode === 'masuk' ? 'current-password' : 'new-password';
   };
   switcher.addEventListener('click', (e) => {
@@ -41,23 +44,31 @@ export function loginView(onDone: () => void): HTMLElement {
   });
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && submit.click());
   render();
+  const gambar = `${import.meta.env.BASE_URL}tampilan/`;
+  kolomSandi.append(ikon('kunci'));
   return h(
     'div',
     { class: 'masuk' },
-    h('div', { class: 'masuk-logo' }, h('img', { src: `${import.meta.env.BASE_URL}merek/logo.webp`, alt: 'Djawas EduPlay', width: 614, height: 895 })),
     h(
       'div',
-      { class: 'masuk-isi' },
+      { class: 'bingkai' },
+      h(
+        'div',
+        { class: 'pemandangan', style: `background-image:url(${gambar}malam.webp)` },
+        h('img', { src: `${gambar}maskot.webp`, alt: '', width: 192, height: 192 }),
+        h('div', null, h('strong', null, 'Djawas EduPlay'), h('span', null, 'Bermain sambil Belajar')),
+      ),
       h(
         'div',
         { class: 'kotak' },
-        h('div', { class: 'kepala' }, title, h('p', null, 'Kelola soal, sesi permainan, dan hasil belajar kelas Anda.')),
-        h('label', { class: 'f' }, 'Username atau email', email),
+        h('div', { class: 'kepala' }, title, h('p', null, 'Dashboard guru: soal, ujian, dan nilai kelas Anda.')),
+        h('label', { class: 'f' }, 'Username atau email', h('span', { class: 'berikon' }, email, ikon('surat'))),
         h('label', { class: 'f' }, 'Kata sandi', kolomSandi),
         extra,
         err,
         submit,
-        switcher,
+        h('a', { class: 'btn lain', href: '/' }, 'Buka halaman game'),
+        h('p', { class: 'ganti' }, tanya, switcher),
       ),
     ),
   );

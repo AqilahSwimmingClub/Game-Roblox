@@ -3,6 +3,7 @@ import '../../../dashboard/src/style.css';
 import './gaya.css';
 import QRCode from 'qrcode';
 import { btn, field, modal, toast } from '../../../dashboard/src/lib.ts';
+import { ikon } from '../../../dashboard/src/ikon.ts';
 import { MAKS_SISWA, TIM, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
 import { KelasSimulasi, warnaPeserta } from '../data/bot.js';
 import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
@@ -36,10 +37,15 @@ const tokoGuru = async () =>
     throw e;
   })));
 
-const MENU = demo || mandiri ? [['#main', 'Permainan'], ['#soal', 'Paket soal'], ['#cara', 'Cara main']] : [['#main', 'Pantau'], ['#cara', 'Cara main'], [`${DASHBOARD}#/`, 'Ujian'], [`${DASHBOARD}#/soal`, 'Bank Soal'], [`${DASHBOARD}#/peserta`, 'Peserta'], [`${DASHBOARD}#/arsip`, 'Arsip Nilai']];
-const menu = h('nav', { class: 'menu', 'aria-label': 'Menu' }, ...MENU.map(([href, t]) => h('a', { href, 'data-ke': href.startsWith('#') ? href.slice(1) : '' }, t)));
+const MENU = demo || mandiri ? [['#main', 'Permainan', 'main'], ['#soal', 'Paket soal', 'soal'], ['#cara', 'Cara main', 'cara']] : [['#main', 'Pantau', 'main'], ['#cara', 'Cara main', 'cara'], [`${DASHBOARD}#/`, 'Ujian', 'ujian'], [`${DASHBOARD}#/soal`, 'Bank Soal', 'soal'], [`${DASHBOARD}#/peserta`, 'Peserta', 'peserta'], [`${DASHBOARD}#/arsip`, 'Arsip Nilai', 'arsip']];
+const menu = h('nav', { class: 'menu', 'aria-label': 'Menu' }, ...MENU.map(([href, t, gbr]) => h('a', { href, 'data-ke': href.startsWith('#') ? href.slice(1) : '' }, ikon(gbr), t)));
 el('app').append(
-  h('header', { class: 'atas' }, h('div', null, h('div', { class: 'merek' }, h('img', { src: `${import.meta.env.BASE_URL}merek/ikon-192.png`, alt: 'Djawas EduPlay' }), h('div', null, h('strong', null, 'Ekspedisi Pulau'), h('small', null, demo ? 'Djawas EduPlay · Mode Demo' : 'Djawas EduPlay'))), h('a', { class: 'btn', href: DASHBOARD }, 'Dashboard Guru'), menu)),
+  h(
+    'header',
+    { class: 'atas' },
+    h('aside', { class: 'sisi' }, h('img', { class: 'lambang', src: `${import.meta.env.BASE_URL}merek/maskot.webp`, alt: 'Djawas EduPlay' }), menu, h('a', { class: 'btn keluar', href: DASHBOARD }, ikon('keluar'), 'Dashboard')),
+    h('div', { class: 'puncak nama-game' }, h('strong', null, 'Ekspedisi Pulau'), h('small', null, demo ? 'Djawas EduPlay · Mode Demo' : 'Djawas EduPlay')),
+  ),
   akar,
 );
 function pesan(e) {

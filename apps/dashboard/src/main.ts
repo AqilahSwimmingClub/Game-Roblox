@@ -1,6 +1,7 @@
 /** Dashboard Guru Djawas EduPlay — menu & fungsi seperti aplikasi CBT. Router hash: #/, #/sesi/:id(/hasil|/papan), #/soal(/paket/…), #/peserta, #/arsip, #/guru, #/pengaturan. */
 import './style.css';
 import { h, api, btn, runLeave, ApiError, setToken, getToken, siapkan, pantauPerubahan, lupakanData, setGambarUlang } from './lib.js';
+import { ikon } from './ikon.js';
 import { me, lupakan, muatSaya, sudahMasuk } from './sesi.js';
 import { loginView } from './views/auth.js';
 import { ujianView } from './views/ujian.js';
@@ -11,7 +12,7 @@ import { pesertaView } from './views/peserta.js';
 import { arsipView } from './views/arsip.js';
 import { guruView } from './views/guru.js';
 import { pengaturanView } from './views/pengaturan.js';
-import { questionsView, paketView, paketFromHash, paketQuery } from './views/questions.js';
+import { questionsView, titipCari, paketView, paketFromHash, paketQuery } from './views/questions.js';
 
 const app = document.getElementById('app')!;
 
@@ -26,31 +27,47 @@ const MENU = [
 const bar = h('header', { class: 'atas' });
 const marker = h('span', { class: 'penanda' });
 const teacherEl = h('small');
+const namaEl = h('strong');
+const gambar = (nama: string) => `${import.meta.env.BASE_URL}tampilan/${nama}`;
 
 function buildBar() {
+  const keluar = btn('Keluar', 'keluar', async () => {
+    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    setToken('');
+    lupakan();
+    location.hash = '#/masuk';
+  });
+  keluar.prepend(ikon('keluar'));
+  const kata = h('input', { type: 'search', placeholder: 'Cari di bank soal…', 'aria-label': 'Cari di bank soal', enterkeyhint: 'search' });
+  const cari = h('form', { class: 'cari', role: 'search' }, ikon('cari'), kata);
+  cari.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!kata.value.trim()) return;
+    titipCari(kata.value.trim());
+    kata.value = '';
+    kata.blur();
+    location.hash = '#/soal';
+  });
   bar.replaceChildren(
     h(
-      'div',
-      null,
-      h('div', { class: 'merek' }, h('img', { src: `${import.meta.env.BASE_URL}merek/ikon-192.png`, alt: '' }), h('div', null, h('strong', null, 'Djawas EduPlay'), teacherEl)),
-      btn('Keluar', 'kecil', async () => {
-        await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
-        setToken('');
-        lupakan();
-        location.hash = '#/masuk';
-      }),
-      h('nav', { class: 'menu' }, marker, ...MENU.map(([href, label, key]) => h('a', { href, 'data-menu': key }, label))),
+      'aside',
+      { class: 'sisi' },
+      h('img', { class: 'lambang', src: gambar('maskot.webp'), alt: 'Djawas EduPlay', width: 192, height: 192 }),
+      h('nav', { class: 'menu', 'aria-label': 'Menu utama' }, marker, ...MENU.map(([href, label, key]) => h('a', { href, 'data-menu': key }, ikon(key), label))),
+      keluar,
     ),
+    h('div', { class: 'puncak' }, cari, h('div', { class: 'saya' }, h('div', null, namaEl, teacherEl), h('img', { src: `${import.meta.env.BASE_URL}merek/ikon-64.png`, alt: '', width: 64, height: 64 }))),
   );
 }
 buildBar();
 
-/** Penanda kuning meluncur ke menu yang terpilih (seperti di aplikasi CBT). */
+/** Penanda meluncur ke menu yang terpilih: tegak di layar lebar, mendatar di HP. */
 function moveMarker() {
   const a = bar.querySelector<HTMLElement>('.menu [aria-current]');
   marker.style.visibility = a ? '' : 'hidden';
   if (!a || !a.offsetWidth) return;
   marker.style.width = `${a.offsetWidth}px`;
+  marker.style.height = `${a.offsetHeight}px`;
   marker.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`;
   if (!marker.classList.contains('siap')) requestAnimationFrame(() => requestAnimationFrame(() => marker.classList.add('siap')));
 }
@@ -63,12 +80,14 @@ void document.fonts?.ready.then(moveMarker);
 function kepala() {
   if (!sudahMasuk()) return;
   const s = me();
+  namaEl.textContent = `Halo, ${s.name}`;
   teacherEl.textContent = [s.sekolah, s.admin ? 'Admin' : `${s.name}${s.classes.length ? `, kelas ${s.classes.join(', ')}` : ''}`].filter(Boolean).join(' · ');
   bar.querySelector<HTMLElement>('[data-menu=guru]')!.hidden = !s.admin;
 }
 
 function show(active: string, view: HTMLElement) {
   kepala();
+  bar.dataset.halaman = active;
   bar.querySelectorAll<HTMLElement>('.menu a').forEach((a) => (a.dataset.menu === active ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (bar.isConnected && app.children.length === 2) app.children[1]!.replaceWith(view);
   else app.replaceChildren(bar, view);

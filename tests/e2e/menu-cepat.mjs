@@ -85,6 +85,23 @@ try {
   await buka('Peserta', 'Peserta');
   cek('data lama tidak muncul lagi', await ada(`Dodi ${tag}`, 1500));
 
+  // beranda: kotak cari membuka Bank Soal, saringan hanya menampilkan ujian yang cocok
+  await buka('Ujian', 'Ujian');
+  const { items: ujian } = await (await fetch(`${BASE}/api/sessions`, { headers: { authorization: `Bearer ${token}` } })).json();
+  const { items: soal } = await (await fetch(`${BASE}/api/questions?pageSize=1`, { headers: { authorization: `Bearer ${token}` } })).json();
+  const selesai = ujian.filter((u) => u.status === 'selesai').length;
+  if (ujian.length) {
+    await t.locator('.pilah button', { hasText: 'Selesai' }).click();
+    cek('saringan Selesai hanya menampilkan ujian selesai', (await t.locator('[data-ujian]').count()) === selesai && (await t.locator('[data-ujian] .status:not(.selesai)').count()) === 0);
+    await t.locator('.pilah button', { hasText: 'Semua' }).click();
+    cek('saringan Semua mengembalikan semuanya', (await t.locator('[data-ujian]').count()) === ujian.length);
+  }
+  const kata = soal[0]?.topic || 'soal';
+  await t.getByRole('searchbox', { name: 'Cari di bank soal' }).fill(kata);
+  await t.keyboard.press('Enter');
+  await t.locator('main h1', { hasText: 'Bank Soal' }).waitFor();
+  cek('kotak cari di beranda mencari di Bank Soal', (await t.locator('main input[type=search]').inputValue()) === kata && (await t.getByText(soal.length ? /soal ditemukan/ : /Tidak ada soal/).waitFor({ timeout: 5000 }).then(() => true, () => false)));
+
   await t.getByRole('button', { name: 'Keluar', exact: true }).click();
   await t.getByPlaceholder('Minimal 8 karakter').waitFor();
   await t.goto(`${WEB}/guru/#/peserta`);
