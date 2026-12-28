@@ -267,6 +267,15 @@ export function apiRouter(registry: RuntimeRegistry) {
     for (const rt of registry.all()) if (rt.teacherId === id.data) rt.teacherId = admin;
     res.json({ ok: true });
   }));
+  /** Pemakaian database online; batas paket gratis Supabase 500 MB (DB_BATAS_MB=0 bila tidak dibatasi). */
+  r.get('/penyimpanan', adminOnly, wrap(async (_req, res) => {
+    const p = (await query<{ total: string; soal: string; hasil: string; n: number; gambar: number }>(
+      `SELECT pg_database_size(current_database())::text AS total, pg_total_relation_size('questions')::text AS soal,
+              (pg_total_relation_size('answers') + pg_total_relation_size('session_roster') + pg_total_relation_size('sessions'))::text AS hasil,
+              (SELECT count(*)::int FROM questions) AS n, (SELECT count(*)::int FROM questions WHERE image IS NOT NULL) AS gambar`,
+    )).rows[0]!;
+    res.json({ total: Number(p.total), soal: Number(p.soal), hasil: Number(p.hasil), jumlahSoal: p.n, bergambar: p.gambar, batas: config.dbBatasMb * 1024 * 1024 });
+  }));
   r.put('/pengaturan', adminOnly, wrap(async (req, res) => {
     const n = z.coerce.number().min(1).max(100);
     const b = z.object({ sekolah: z.string().trim().min(2).max(100), batas: z.object({ istimewa: n, baik: n, memadai: n }) }).safeParse(req.body);

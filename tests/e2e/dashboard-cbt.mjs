@@ -62,6 +62,7 @@ try {
     await t.locator('[data-field=sekolah]').fill('SD Negeri Contoh 01');
     await klik('Simpan');
     await t.getByText('SD Negeri Contoh 01 · Admin').waitFor({ timeout: 10000 });
+    await t.getByText(/ MB terpakai dari 500 MB/).waitFor();
     await shot('c1-pengaturan');
   });
   await step('Guru: tambah, ubah kelas, hapus', async () => {

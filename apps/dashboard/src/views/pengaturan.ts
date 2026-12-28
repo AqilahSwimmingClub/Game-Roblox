@@ -2,6 +2,26 @@
 import { h, api, btn, field, input, sandi, setToken, toast } from '../lib.js';
 import { me, muatSaya } from '../sesi.js';
 
+const mb = (b: number) => `${(b / 1048576).toLocaleString('id-ID', { maximumFractionDigits: b < 10485760 ? 1 : 0 })} MB`;
+
+/** Pemakaian database online, supaya paket gratis tidak penuh diam-diam. */
+function penyimpanan(): HTMLElement {
+  const isi = h('div', { class: 'col' }, h('p', { class: 'samar', style: 'margin:0' }, 'Menghitung…'));
+  void api<{ total: number; soal: number; hasil: number; jumlahSoal: number; bergambar: number; batas: number }>('/penyimpanan')
+    .then((d) => {
+      const persen = d.batas ? Math.round((d.total / d.batas) * 100) : 0;
+      isi.replaceChildren(
+        h('p', { style: 'margin:0', 'data-terpakai': '' }, h('b', null, d.batas ? `${mb(d.total)} terpakai dari ${mb(d.batas)} (${persen}%)` : `${mb(d.total)} terpakai`)),
+        ...(d.batas ? [h('progress', { max: '100', value: String(persen), 'aria-label': 'Penyimpanan terpakai', style: 'width:100%' })] : []),
+        h('p', { style: 'margin:0' }, `Bank Soal ${mb(d.soal)} untuk ${d.jumlahSoal} soal (${d.bergambar} bergambar). Ujian dan hasilnya ${mb(d.hasil)}.`),
+        ...(persen >= 80 ? [h('p', { class: 'err', style: 'margin:0' }, 'Hampir penuh. Unduh Excel hasil ujian lama, lalu hapus ujian dan paket soal yang tidak dipakai.')] : []),
+        h('p', { class: 'samar', style: 'margin:0' }, 'Berkas Word dan Excel yang diunggah tidak disimpan, hanya soalnya. Gambar diperkecil otomatis.'),
+      );
+    })
+    .catch(() => isi.replaceChildren(h('p', { class: 'samar', style: 'margin:0' }, 'Pemakaian belum bisa dihitung.')));
+  return h('section', { class: 'card col' }, h('h2', null, 'Penyimpanan online'), isi);
+}
+
 export function pengaturanView(segarkan: () => void): HTMLElement {
   const s = me();
   const sekolah = input('sekolah', { maxlength: 100, value: s.sekolah, placeholder: 'SD Negeri …' });
@@ -40,6 +60,7 @@ export function pengaturanView(segarkan: () => void): HTMLElement {
         toast('Password diganti. Perangkat lain harus masuk lagi.');
       })),
     ),
+    s.admin ? penyimpanan() : null,
     h('section', { class: 'card col' }, h('h2', null, 'Cadangan data'), h('p', { style: 'margin:0' }, 'Semua soal, siswa, dan hasil tersimpan di server online. Unduh Excel dari ', h('a', { href: '#/arsip' }, 'Arsip Nilai'), ' setiap selesai ujian sebagai cadangan nilai di perangkat Anda.')),
   );
 }

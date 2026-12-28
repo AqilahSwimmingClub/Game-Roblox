@@ -32,6 +32,7 @@ export const config = {
    * Pisahkan dengan koma; '*' boleh dipakai sebagai wildcard satu label, mis.
    * https://eduverse-web-preview.vercel.app,https://eduverse-web-preview-*.vercel.app
    */
+  dbBatasMb: Math.max(0, Number(process.env.DB_BATAS_MB ?? 500) || 0),
   corsOrigins: (process.env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
   maxPlayersPerNode: Number(process.env.MAX_PLAYERS_PER_NODE ?? 600),
   /** Batas gabung per IP per menit. Satu kelas biasanya berbagi satu IP publik (NAT sekolah), jadi jangan terlalu kecil. */

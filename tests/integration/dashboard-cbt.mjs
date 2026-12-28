@@ -242,6 +242,8 @@ await check('Ganti password: sandi lama salah ditolak, perangkat lain keluar', a
 });
 await check('Pengaturan sekolah: batas capaian harus menurun', async () => {
   const me = (await admin('/auth/me')).body;
+  const simpanan = (await admin('/penyimpanan')).body;
+  expect(simpanan.total > simpanan.soal && simpanan.jumlahSoal > 0 && simpanan.batas === 500 * 1048576 && (await sari('/penyimpanan')).status === 403, simpanan);
   expect((await admin('/pengaturan', 'PUT', { sekolah: 'SD Uji', batas: { istimewa: 60, baik: 70, memadai: 50 } })).status === 400, 'naik turun');
   expect((await admin('/pengaturan', 'PUT', { sekolah: 'SD Uji', batas: { istimewa: 99, baik: 45, memadai: 40 } })).status === 200, 'simpan');
   try {
