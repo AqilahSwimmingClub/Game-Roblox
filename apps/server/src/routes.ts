@@ -6,7 +6,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, QUESTION_SOURCE_LABEL, questionFingerprint, type SessionSettings } from '@eduverse/shared';
+import { DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, type SessionSettings } from '@eduverse/shared';
 import { query } from './db/pool.js';
 import { config } from './config.js';
 import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, canManage, COOKIE, revokeToken, tokenFrom } from './auth.js';
@@ -17,10 +17,10 @@ import { templateDocx } from './wordTemplate.js';
 import { templateAiDocx } from './wordTemplate.js';
 import { GambarGagal, pelukis } from './gambarAi.js';
 import { arsipXlsx, resultsCsv, resultsXlsx, resultsPdf, sessionResults } from './exporter.js';
-import { SAMPLE_QUESTIONS } from './data/sampleQuestions.js';
 import type { RuntimeRegistry } from './game/runtime.js';
 import { newCode } from './codes.js';
 import * as siswa from './classStudents.js';
+import * as ekspedisi from './ekspedisi.js';
 import { arsip, hasilUjian, hitungUlang } from './nilai.js';
 import { AccountError, deleteTeacher, getSchool, listTeachers, saveSchool, saveTeacher } from './school.js';
 
@@ -45,9 +45,16 @@ const settingsSchema = z
     showLeaderboard: z.boolean(),
     allowGifts: z.boolean(),
     allowTrades: z.boolean(),
-    questionSource: z.enum(['guru', 'bawaan', 'gabungan']),
     difficulties: z.array(z.enum(['mudah', 'sedang', 'sulit'])).max(3),
     randomCount: z.number().int().min(1).max(10000).nullable(),
+    acakSoal: z.boolean(),
+    acakOpsi: z.boolean(),
+    tampilNilai: z.boolean(),
+    kunciKeluar: z.boolean(),
+    penilaian: z.enum(['penuh', 'sebagian']),
+    game: z.enum(['eduverse', 'ekspedisi']),
+    mode: z.enum(['individu', 'kelompok']),
+    tim: z.number().int().min(2).max(4),
   })
   .partial();
 
@@ -83,7 +90,7 @@ const questionSchema = z.object({
 /** Saringan soal sesi dari pengaturan (+ soal terpilih). */
 function poolOf(settings: Partial<SessionSettings>, ids: string[] | null | undefined): repo.PoolFilter {
   const st = { ...DEFAULT_SETTINGS, ...settings };
-  return { subjects: st.subjects, grade: st.grade, source: st.questionSource, difficulties: st.difficulties, ids: ids?.length ? ids : null };
+  return { subjects: st.subjects, grade: st.grade, difficulties: st.difficulties, ids: ids?.length ? ids : null };
 }
 
 const ACTIVE_WORLDS = new Set(WORLDS.filter((w) => w.tersedia).map((w) => w.id));
@@ -101,7 +108,8 @@ export function apiRouter(registry: RuntimeRegistry) {
   const r = express.Router();
   const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan masuk. Coba lagi 15 menit lagi.' } });
   const apiLimiter = rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false });
-  const publicLimiter = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  // satu kelas biasanya keluar lewat satu alamat IP Wi-Fi sekolah, jadi batasnya harus cukup untuk beberapa kelas yang masuk bersamaan
+  const publicLimiter = rateLimit({ windowMs: 60_000, limit: 400, standardHeaders: true, legacyHeaders: false });
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 25 * 1024 * 1024, files: 3, fieldSize: 4 * 1024 * 1024 },
@@ -131,6 +139,19 @@ export function apiRouter(registry: RuntimeRegistry) {
       res.json({ code, title: row.title, className: row.class_name, status: row.status, worlds: { ...DEFAULT_SETTINGS, ...row.settings }.worlds });
     }),
   );
+
+  // Halaman masuk siswa: kode ini untuk game yang mana? (kode pribadi → ruang yang sedang dibuka gurunya)
+  r.get('/public/masuk/:code', publicLimiter, wrap(async (req, res) => {
+    const code = String(req.params.code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    const pemilik = code ? await siswa.studentByCode(code) : null;
+    const id = pemilik ? await siswa.sessionFor(pemilik) : null;
+    const s = (await query<{ id: string; code: string; title: string; settings: Partial<SessionSettings> }>('SELECT id, code, title, settings FROM sessions WHERE ' + (pemilik ? 'id = $1' : 'code = $1'), [pemilik ? id : code])).rows[0];
+    if (!s) return res.status(404).json({ error: pemilik ? `Halo ${pemilik.nama}! Gurumu belum membuka permainan. Tunggu sebentar, lalu coba lagi.` : 'Kode tidak ditemukan. Periksa lagi kodenya.' });
+    const game = s.settings.game ?? 'eduverse';
+    if (game !== 'ekspedisi') return res.json({ game });
+    if (!pemilik && s.settings.kodeKelas) return res.status(403).json({ error: 'Kelas ini memakai kode pribadi. Ketik kode yang ada di kartumu.' });
+    res.json({ game, kode: s.code, judul: s.title, ...(pemilik ? await ekspedisi.pesertaRuang(s.id, pemilik) : {}) });
+  }));
 
   // ───────── Autentikasi guru ─────────
   r.post(
@@ -274,6 +295,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       const s = await query(
         `SELECT s.id, s.code, s.title, s.class_name, s.status, s.created_at, s.started_at, s.ended_at, s.subject,
                 (s.settings->>'durationMinutes')::int AS duration, s.settings->>'kodeKelas' AS kode_kelas,
+                COALESCE(s.settings->>'game', 'eduverse') AS game, s.settings->>'mode' AS mode,
                 CASE WHEN s.settings->>'questionMode' = 'misi' THEN cardinality(s.question_ids) END AS soal,
                 CASE WHEN s.teacher_id <> $2 THEN t.name END AS pemilik,
                 (SELECT count(*) FROM session_roster r WHERE r.session_id = s.id AND NOT r.kicked)::int AS peserta,
@@ -309,8 +331,15 @@ export function apiRouter(registry: RuntimeRegistry) {
       const settings: SessionSettings = { ...DEFAULT_SETTINGS, ...b.data.settings };
       settings.worlds = settings.worlds.filter((w) => ACTIVE_WORLDS.has(w));
       if (!settings.worlds.length) settings.worlds = ['kota'];
-      // Sumber soal mengikuti pilihan guru; bila kosong, beri tahu — jangan diam-diam memakai soal contoh.
       let questionIds = b.data.questionIds?.length ? b.data.questionIds : null;
+      let dilewati = 0;
+      if (settings.game === 'ekspedisi') {
+        settings.questionMode = 'misi';
+        const asal = questionIds?.length ?? 0;
+        questionIds = await ekspedisi.soalCocok(owner, questionIds ?? []);
+        dilewati = asal - questionIds.length;
+        if (!questionIds.length) return res.status(400).json({ error: 'Ekspedisi Pulau memakai soal pilihan ganda, PG kompleks, dan Benar/Salah. Paket ini hanya berisi isian atau menjodohkan.' });
+      }
       const pool = poolOf(settings, questionIds);
       if (settings.randomCount && !questionIds) {
         questionIds = await repo.randomIds(owner, pool, settings.randomCount);
@@ -318,7 +347,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       }
       const count = (await repo.poolCount(owner, pool)).total;
       if (!count)
-        return res.status(400).json({ error: `Bank soal untuk pilihan ini kosong (sumber: ${QUESTION_SOURCE_LABEL[settings.questionSource]}). Tambahkan/impor soal Anda di Bank Soal atau ubah sumber, mapel, kelas, atau tingkat kesulitan.` });
+        return res.status(400).json({ error: `Bank soal untuk pilihan ini kosong. Tambahkan/impor soal Anda di Bank Soal atau ubah mapel, kelas, atau tingkat kesulitan.` });
       if (settings.questionMode === 'misi') {
         if (count > MISI_MAX) return res.status(400).json({ error: `Mode Misi memuat paling banyak ${MISI_MAX} soal per sesi (sekarang ${count}). Pilih satu paket soal atau "Acak sejumlah soal".` });
         // kunci daftar soalnya: soal yang ditambah ke bank nanti tidak mengubah misi sesi ini
@@ -360,7 +389,7 @@ export function apiRouter(registry: RuntimeRegistry) {
            SELECT $1, absen, nama, true, true, student_id, full_name, class_name FROM jsonb_to_recordset($2::jsonb) AS x(absen int, nama text, student_id uuid, full_name text, class_name text)`,
           [id, JSON.stringify(roster)],
         );
-      res.json({ id, code, link: `${config.publicUrl}/?kode=${code}`, questionCount: settings.questionMode === 'misi' ? questionIds!.length : count });
+      res.json({ id, code, link: `${config.publicUrl}/?kode=${code}`, questionCount: settings.questionMode === 'misi' ? questionIds!.length : count, dilewati });
     }),
   );
 
@@ -437,7 +466,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       if (!rt) return;
       const b = z.object({ title: z.string().min(2).max(100).optional(), className: z.string().min(1).max(40).optional(), settings: settingsSchema.optional() }).safeParse(req.body);
       if (!b.success) return res.status(400).json({ error: 'Pengaturan tidak valid.' });
-      if (rt.status !== 'menunggu' && b.data.settings && Object.keys(b.data.settings).some((k) => !['showLeaderboard', 'secondChance', 'allowRepeat', 'allowGifts', 'allowTrades'].includes(k)))
+      if (rt.status !== 'menunggu' && b.data.settings && Object.keys(b.data.settings).some((k) => !['showLeaderboard', 'secondChance', 'allowRepeat', 'allowGifts', 'allowTrades', 'tampilNilai', 'kunciKeluar'].includes(k)))
         return res.status(409).json({ error: 'Sebagian pengaturan hanya bisa diubah sebelum permainan dimulai.' });
       const settings = { ...rt.settings, ...(b.data.settings ?? {}) };
       settings.worlds = settings.worlds.filter((w) => ACTIVE_WORLDS.has(w));
@@ -477,6 +506,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       wrap(async (req, res) => {
         const rt = await ownedRuntime(req, res);
         if (!rt) return;
+        if (rt.settings.game === 'ekspedisi') return res.status(409).json({ error: 'Permainan Ekspedisi Pulau dikendalikan dari halaman Pantau di tablet guru.' });
         const err =
           action === 'start'
             ? await rt.start()
@@ -497,7 +527,7 @@ export function apiRouter(registry: RuntimeRegistry) {
     );
   }
 
-  for (const action of ['approve', 'reject', 'reset', 'restart', 'kick'] as const) {
+  for (const action of ['approve', 'reject', 'reset', 'restart', 'kick', 'unlock'] as const) {
     r.post(
       `/sessions/:id/roster/:absen/${action}`,
       wrap(async (req, res) => {
@@ -505,12 +535,31 @@ export function apiRouter(registry: RuntimeRegistry) {
         if (!rt) return;
         const absen = Number(req.params.absen);
         const ok =
-          action === 'approve' ? await rt.approve(absen, true) : action === 'reject' ? await rt.approve(absen, false) : action === 'reset' ? await rt.resetClaim(absen) : action === 'restart' ? await rt.restart(absen) : await rt.kick(absen);
+          action === 'approve' ? await rt.approve(absen, true) : action === 'reject' ? await rt.approve(absen, false) : action === 'reset' ? await rt.resetClaim(absen) : action === 'restart' ? await rt.restart(absen) : action === 'unlock' ? await rt.unlock(absen) : await rt.kick(absen);
         if (!ok) return res.status(404).json({ error: 'Siswa tidak ditemukan.' });
         res.json({ ok: true });
       }),
     );
   }
+
+  // ───────── Ekspedisi Pulau: tablet guru mengambil soal & daftar siswa, lalu mengirim jawabannya ─────────
+  r.get('/sessions/:id/ekspedisi', wrap(async (req, res) => {
+    const rt = await ownedRuntime(req, res);
+    if (!rt) return;
+    if (rt.settings.game !== 'ekspedisi') return res.status(409).json({ error: 'Ujian ini bukan permainan Ekspedisi Pulau.' });
+    res.json(await ekspedisi.dataRuang(rt.id));
+  }));
+  r.post('/sessions/:id/ekspedisi', wrap(async (req, res) => {
+    const rt = await ownedRuntime(req, res);
+    if (!rt) return;
+    if (rt.settings.game !== 'ekspedisi') return res.status(409).json({ error: 'Ujian ini bukan permainan Ekspedisi Pulau.' });
+    const b = ekspedisi.kirimanSchema.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Data permainan tidak terbaca.' });
+    const ok = await ekspedisi.simpanHasil(rt.id, b.data);
+    registry.drop(rt.id);
+    if (!ok) return res.status(409).json({ error: 'Hasil yang tersimpan lebih lengkap daripada kiriman ini, jadi tidak ditimpa.' });
+    res.json({ ok: true });
+  }));
 
   // Halaman Hasil: nilai 0–100, capaian, analisis soal, dan lembar jawaban
   r.get('/sessions/:id/hasil', wrap(async (req, res) => {
@@ -554,7 +603,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       if (!rt) return;
       const buf = await resultsXlsx(rt.id);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', `attachment; filename="EDUVERSE-${rt.code}.xlsx"`);
+      res.setHeader('Content-Disposition', `attachment; filename="Djawas-EduPlay-${rt.code}.xlsx"`);
       res.send(buf);
     }),
   );
@@ -565,7 +614,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       const rt = await ownedRuntime(req, res);
       if (!rt) return;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="EDUVERSE-${rt.code}.csv"`);
+      res.setHeader('Content-Disposition', `attachment; filename="Djawas-EduPlay-${rt.code}.csv"`);
       res.send(Buffer.from(await resultsCsv(rt.id)));
     }),
   );
@@ -579,7 +628,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       if (!q.success) return res.status(400).json({ error: 'Pilihan PDF tidak valid.' });
       const buf = await resultsPdf(rt.id, { ...q.data, capaian: q.data.capaian !== '0' });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="EDUVERSE-${rt.code}.pdf"`);
+      res.setHeader('Content-Disposition', `attachment; filename="Djawas-EduPlay-${rt.code}.pdf"`);
       res.send(buf);
     }),
   );
@@ -595,7 +644,6 @@ export function apiRouter(registry: RuntimeRegistry) {
           subject: q.subject,
           grade: q.grade ? Number(q.grade) : undefined,
           type: q.type,
-          source: q.source === 'guru' || q.source === 'bawaan' ? q.source : undefined,
           difficulty: q.difficulty,
           topic: q.topic === undefined ? undefined : String(q.topic).slice(0, 200),
           oldestFirst: q.urut === 'lama',
@@ -612,9 +660,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       const t = { sub: ownerOf(req, res) };
       const s = await query<{ subject: string; grade: number; n: number }>('SELECT subject, grade, count(*)::int n FROM questions WHERE teacher_id = $1 GROUP BY 1,2 ORDER BY 1,2', [t.sub]);
       const b = await query('SELECT id, filename, question_count, created_at FROM import_batches WHERE teacher_id = $1 ORDER BY created_at DESC LIMIT 20', [t.sub]);
-      const src = await query<{ source: string; n: number }>('SELECT source, count(*)::int n FROM questions WHERE teacher_id = $1 GROUP BY 1', [t.sub]);
-      const bySource = { guru: 0, bawaan: 0, ...Object.fromEntries(src.rows.map((x) => [x.source, x.n])) };
-      res.json({ total: s.rows.reduce((a, x) => a + x.n, 0), bySubject: s.rows, bySource, subjects: SUBJECTS, imports: b.rows });
+      res.json({ total: s.rows.reduce((a, x) => a + x.n, 0), bySubject: s.rows, subjects: SUBJECTS, imports: b.rows });
     }),
   );
 
@@ -692,30 +738,7 @@ export function apiRouter(registry: RuntimeRegistry) {
     }),
   );
 
-  r.post(
-    '/questions/sample',
-    wrap(async (req, res) => {
-      const t = { sub: ownerOf(req, res) };
-      const fps = SAMPLE_QUESTIONS.map((q) => questionFingerprint(q));
-      const have = await repo.existingFingerprints(t.sub, fps, 'bawaan');
-      const fresh = SAMPLE_QUESTIONS.filter((_, i) => !have.has(fps[i]!));
-      if (!fresh.length) return res.json({ inserted: 0 });
-      // disimpan sebagai SOAL BAWAAN: hanya dipakai bila guru memilih sumber "Soal Bawaan" atau "Gabungan"
-      const out = await repo.insertBatch(t.sub, 'Contoh soal EDUVERSE', fresh, 'bawaan');
-      res.json(out);
-    }),
-  );
-
-  // Hapus seluruh soal bawaan dari bank guru (soal guru tidak tersentuh; riwayat sesi tetap utuh lewat cuplikan jawaban)
-  r.post(
-    '/questions/delete-bawaan',
-    wrap(async (req, res) => {
-      const d = await query("DELETE FROM questions WHERE teacher_id = $1 AND source = 'bawaan'", [ownerOf(req, res)]);
-      res.json({ deleted: d.rowCount ?? 0 });
-    }),
-  );
-
-  // Pratinjau jumlah soal yang cocok dengan pengaturan sesi (sumber, mapel, kelas, kesulitan, soal terpilih)
+  // Pratinjau jumlah soal yang cocok dengan pengaturan sesi (mapel, kelas, kesulitan, soal terpilih)
   r.post(
     '/questions/pool-count',
     wrap(async (req, res) => {

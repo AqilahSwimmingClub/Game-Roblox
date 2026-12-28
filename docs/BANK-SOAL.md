@@ -2,17 +2,9 @@
 
 Semua soal disimpan di PostgreSQL (Supabase atau Server Sekolah) per akun guru. Perubahan berlaku pada sesi berikutnya tanpa deploy ulang.
 
-## Sumber soal per sesi
+## Asal soal
 
-| Pilihan API `questionSource` (dashboard mengisinya dari paket yang dipilih di "Buat ujian") | Soal yang dipakai |
-|---|---|
-| **Hanya Soal Guru** (bawaan, disarankan untuk sesi resmi) | Soal yang Anda buat/impor saja |
-| Soal Bawaan EDUVERSE | Soal contoh EDUVERSE saja (harus dimuat dulu dengan tombol **Muat Soal Bawaan**) |
-| Gabungan Keduanya | Keduanya |
-
-- Soal bawaan disimpan terpisah (label **Bawaan**) dan **tidak pernah dicampur** ke sesi "Hanya Soal Guru".
-- Bila soal yang cocok kosong, formulir menampilkan peringatan dan tombol buat sesi nonaktif; server juga menolak dengan pesan jelas. Tidak ada soal contoh yang diam-diam dipakai.
-- **Hapus Soal Bawaan** menghapus seluruh soal bawaan dari bank Anda (soal Anda aman), jadi bank 100% berisi soal Anda.
+Semua soal berasal dari guru: diunggah, ditulis sendiri, atau dibuat dengan AI. Aplikasi tidak membawa soal contoh. Bila soal yang cocok kosong, ujian tidak bisa dibuat dan alasannya ditampilkan.
 
 ## Memilih soal untuk sesi
 

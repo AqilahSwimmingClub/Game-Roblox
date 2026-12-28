@@ -128,7 +128,7 @@ await check('Unggah CSV sederhana (pertanyaan, opsi_a–d, jawaban_benar, poin) 
   for (const k of ['xlsx', 'csv', 'json']) expect((await http(`/questions/template-misi.${k}`, { raw: true })).status === 200, `templat ${k}`);
 });
 
-const settings = { questionMode: 'misi', worlds: ['kota'], secondChance: true, durationMinutes: 60, questionSource: 'guru', requireApproval: false };
+const settings = { questionMode: 'misi', worlds: ['kota'], secondChance: true, durationMinutes: 60, requireApproval: false };
 let sess;
 await check('Sesi mode Misi: jumlah misi = jumlah soal', async () => {
   const r = await http('/sessions', { method: 'POST', body: { title: 'Perkalian 7', className: '5B', settings } });

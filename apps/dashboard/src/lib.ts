@@ -75,7 +75,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   try {
     res = await fetch(apiUrl(path), { ...init, headers, body, credentials: 'same-origin' });
   } catch {
-    throw new ApiError(`Server EDUVERSE belum bisa dihubungi (${SERVER_URL || location.origin}). Bila server baru dinyalakan, tunggu ±1 menit lalu muat ulang.`, 0, null);
+    throw new ApiError(`Server Djawas EduPlay belum bisa dihubungi (${SERVER_URL || location.origin}). Bila server baru dinyalakan, tunggu ±1 menit lalu muat ulang.`, 0, null);
   }
   const ct = res.headers.get('content-type') ?? '';
   const data = ct.includes('json') ? await res.json() : null;
@@ -196,6 +196,21 @@ export function formDialog(title: string, isi: (Node | null)[], label: string, s
 }
 export function field(label: string, input: HTMLElement, hint?: string) {
   return h('label', { class: 'f' }, label, input, hint ? h('small', null, hint) : null);
+}
+/** Mata terbuka/tertutup untuk kolom password. */
+const MATA = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/><path class="coret" d="M4 4l16 16"/></svg>';
+/** Kolom password dengan ikon mata untuk melihat ketikan. Kembaliannya: kotak untuk ditampilkan dan isiannya. */
+export function sandi(name: string, attrs: Attrs = {}) {
+  const i = h('input', { class: 'in', type: 'password', 'data-field': name, autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...attrs });
+  const mata = h('button', { type: 'button', 'data-lihat': '', 'aria-pressed': 'false', 'aria-label': 'Lihat password' });
+  mata.innerHTML = MATA;
+  mata.addEventListener('click', () => {
+    const buka = i.type === 'password';
+    i.type = buka ? 'text' : 'password';
+    mata.setAttribute('aria-pressed', String(buka));
+    mata.setAttribute('aria-label', buka ? 'Sembunyikan password' : 'Lihat password');
+  });
+  return { el: h('span', { class: 'sandi' }, i, mata), i };
 }
 export function input(name: string, attrs: Attrs = {}) {
   return h('input', { class: 'in', 'data-field': name, autocomplete: 'off', ...attrs });

@@ -147,7 +147,7 @@ try {
   };
   const siswa = await main(kode[0]);
   await step('Siswa masuk dengan kode kartu, mengerjakan satu misi, permainan diakhiri', async () => {
-    await t.getByRole('button', { name: /Mulai Permainan/ }).click();
+    await t.getByRole('button', { name: 'Mulai permainan' }).click();
     await t.waitForTimeout(3800);
     const e = await siswa.emit('world:enter', { scene: 'kota' });
     must(e.ok, e.error);
@@ -166,11 +166,11 @@ try {
     must((await siswa.emit('answer:submit', { token: q.question.token, answer: { type: 'pg', index: q.question.options.findIndex((o) => o !== '99') } })).ok, 'jawab');
     await t.waitForTimeout(800);
     await shot('c7-pantau');
-    await t.getByRole('button', { name: /Akhiri Permainan/ }).click();
+    await t.getByRole('button', { name: 'Akhiri permainan' }).click();
     await t.getByRole('heading', { name: 'Hasil Akhir' }).waitFor({ timeout: 15000 });
   });
   await step('Hasil: nilai 0–100, analisis soal, lihat jawaban, unduh Excel & PDF', async () => {
-    await t.getByRole('link', { name: 'Hasil dan nilai' }).click();
+    await t.getByRole('link', { name: 'Hasil', exact: true }).click();
     await t.getByRole('heading', { name: `Hasil ${PAKET}` }).waitFor({ timeout: 10000 });
     const row = t.locator('[data-nilai="Dewi Lestari"]');
     must(/33,3/.test(await row.innerText()), await row.innerText());

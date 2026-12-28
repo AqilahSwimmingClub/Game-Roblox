@@ -72,7 +72,7 @@ try {
   if (!token) throw new Error('login guru gagal (jalankan tests/setup-teacher.mjs)');
 
   const sess = await step('Guru membuat sesi dengan 4 dunia aktif (sumber: Hanya Soal Guru) lalu memulai', async () => {
-    const r = await api('/sessions', 'POST', { title: 'Jelajah 4 Dunia', className: '5C', settings: { worlds: ['kota', 'hutan', 'laut', 'angkasa'], requireApproval: false, durationMinutes: 30, questionSource: 'guru', secondChance: false } });
+    const r = await api('/sessions', 'POST', { title: 'Jelajah 4 Dunia', className: '5C', settings: { worlds: ['kota', 'hutan', 'laut', 'angkasa'], requireApproval: false, durationMinutes: 30, secondChance: false } });
     if (r.status !== 200) throw new Error(JSON.stringify(r.body));
     await api(`/sessions/${r.body.id}/start`, 'POST');
     for (let i = 0; i < 40 && (await api(`/sessions/${r.body.id}`)).body.live.state.status !== 'berjalan'; i++) await sleep(250);
@@ -323,6 +323,7 @@ try {
     await tp.getByRole('button', { name: 'Masuk', exact: true }).click();
     await tp.getByRole('heading', { name: 'Ujian', exact: true }).waitFor({ timeout: 15000 });
     await tp.goto(`${WEB}/guru/#/sesi/${sess.id}`);
+    await tp.getByText('Sebaran dan karakter siswa').click();
     await tp.locator('[data-heat-world="laut"]').waitFor({ timeout: 15000 });
     await tp.waitForFunction(() => /\((1|2)\)/.test(document.querySelector('[data-heat-world="laut"]')?.textContent ?? ''), null, { timeout: 15000 });
     await tp.locator('[data-heat-world="angkasa"]').click();

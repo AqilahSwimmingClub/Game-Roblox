@@ -6,13 +6,14 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import { SERVER_URL, SERVER_LABEL } from './server.js';
-import { EV, ServerClock, type MisiSisa, type PodiumShowMsg, type ItemOffer, type ItemLine, type OfferKind, type Bag, type WalletMsg, type VehicleStateMsg, type AnswerPayload, type AvatarConfig, type SceneId, type SessionPublicState, type RosterEntry, type PublicQuestion, type AnswerResultMsg, type ActivePoint } from '@eduverse/shared';
+import { EV, ServerClock, type MisiSisa, type PodiumShowMsg, type ItemOffer, type ItemLine, type OfferKind, type Bag, type WalletMsg, type VehicleStateMsg, type AnswerPayload, type AvatarConfig, type SceneId, type SessionPublicState, type RosterEntry, type PublicQuestion, type AnswerResultMsg, type ActivePoint, type GameId } from '@eduverse/shared';
 
 export interface Me {
   absen: number;
   nama: string;
   avatar: AvatarConfig;
   approved: boolean;
+  terkunci?: boolean;
   poin?: number;
   benar?: number;
   dijawab?: number;
@@ -35,7 +36,8 @@ export interface JoinOk {
   /** Pertama kali masuk sesi ini (belum memilih karakter). */
   baru?: boolean;
 }
-export type Fail = { ok: false; error: string };
+/** `game` terisi bila kodenya milik game Djawas EduPlay yang lain. */
+export type Fail = { ok: false; error: string; game?: GameId };
 
 const tokenKey = (code: string) => `eduverse.claim.${code.toUpperCase()}`;
 
@@ -84,7 +86,7 @@ export class NetClient {
   offlineMessage() {
     return this.everConnected
       ? 'Koneksi ke server terputus. Menyambung ulang otomatis…'
-      : `Server EDUVERSE belum bisa dihubungi (${SERVER_LABEL}). Bila server baru dinyalakan, tunggu ±1 menit lalu coba lagi.`;
+      : `Server Djawas EduPlay belum bisa dihubungi (${SERVER_LABEL}). Bila server baru dinyalakan, tunggu ±1 menit lalu coba lagi.`;
   }
 
   onReconnect(fn: () => void) {
@@ -162,6 +164,11 @@ export class NetClient {
 
   setAvatar(cfg: AvatarConfig) {
     return this.call<{ ok: boolean }>(EV.setAvatar, cfg);
+  }
+
+  /** Laporkan bahwa siswa meninggalkan halaman selama `lama` milidetik. */
+  left(lama: number) {
+    return this.call<{ ok: true; terkunci?: boolean; peringatan?: boolean }>(EV.left, { lama });
   }
 
   setReady(v: boolean) {

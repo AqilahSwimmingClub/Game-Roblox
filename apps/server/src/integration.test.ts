@@ -4,6 +4,7 @@
  *   DATABASE_URL=postgres://eduverse:eduverse@localhost:5432/eduverse_test npm test -w @eduverse/server
  * Tanpa DATABASE_URL uji ini dilewati (bukan dianggap lulus).
  */
+import fs from 'node:fs';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { io as ioc, type Socket } from 'socket.io-client';
@@ -88,10 +89,12 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     expect(saved).not.toBe('');
   });
 
-  it('bank soal: contoh soal, CRUD, pencarian, duplikat', async () => {
-    const s = await api('/questions/sample', { method: 'POST' });
-    expect(s.body.inserted).toBe(44);
-    expect((await api('/questions/sample', { method: 'POST' })).body.inserted).toBe(0); // tidak duplikat
+  it('bank soal: impor, CRUD, pencarian, duplikat', async () => {
+    expect((await api('/questions/sample', { method: 'POST' })).status).toBe(404); // aplikasi tidak lagi membawa soal contoh
+    const uji = JSON.parse(fs.readFileSync(new URL('../../../tests/fixtures/soal-uji.json', import.meta.url), 'utf8')) as { prompt: string }[];
+    const isi = { method: 'POST', body: JSON.stringify({ filename: 'uji', questions: uji.map((q) => ({ ...q, prompt: `Uji: ${q.prompt}` })), duplicateMode: 'lewati' }) };
+    expect((await api('/questions/import/commit', isi)).body.inserted).toBe(44);
+    expect((await api('/questions/import/commit', isi)).body.inserted).toBe(0); // tidak duplikat
     const list = await api('/questions?search=pecahan&pageSize=5');
     expect(list.body.total).toBeGreaterThan(0);
     expect(list.body.items.length).toBeLessThanOrEqual(5);
@@ -120,7 +123,6 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     const prev = await fetch(base + '/api/questions/import/preview', { method: 'POST', body: fd, headers: { cookie } }).then((r) => r.json());
     expect(prev.total).toBe(5);
     expect(prev.valid).toBe(4);
-    // soal template juga ada sebagai soal BAWAAN, tetapi duplikat dihitung terhadap soal milik guru saja
     expect(prev.duplicates).toBe(0);
     const commit = await api('/questions/import/commit', {
       method: 'POST',

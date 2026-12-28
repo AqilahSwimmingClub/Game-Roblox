@@ -1,8 +1,10 @@
 /**
- * Siapkan akun guru uji + soal contoh (untuk e2e/uji beban lokal & CI).
- * Mendaftar bila belum ada (guru pertama tidak butuh kode), lalu memuat soal contoh bila bank kosong.
+ * Siapkan akun guru uji + soal uji (untuk e2e/uji beban lokal & CI).
+ * Mendaftar bila belum ada (guru pertama tidak butuh kode), lalu mengimpor tests/fixtures/soal-uji.json bila bank kosong.
  * Variabel: BASE_URL, TEACHER_EMAIL, TEACHER_PASSWORD, TEACHER_REGISTRATION_CODE (bila server memintanya).
  */
+import fs from 'node:fs';
+
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const email = process.env.TEACHER_EMAIL ?? 'guru@sekolah.id';
 const password = process.env.TEACHER_PASSWORD ?? 'rahasia123';
@@ -20,14 +22,10 @@ if (!login.ok) {
   login = await call('/auth/login', { email, password });
   if (!login.ok) throw new Error(`Gagal masuk: ${login.data?.error ?? login.status}`);
 }
-const stats = await call('/questions/stats');
-if (!stats.data?.total) await call('/questions/sample', {});
-// Sesi resmi memakai "Hanya Soal Guru" (bawaan). Guru uji meniru guru sungguhan: soal bawaan diimpor sebagai soal miliknya.
-if (!(await call('/questions/stats')).data?.bySource?.guru) {
-  const list = await call('/questions?source=bawaan&pageSize=500');
-  const questions = (list.data?.items ?? []).map(({ id, source, createdAt, updatedAt, importBatch, ...q }) => q);
+// Bank Soal guru uji diisi dari berkas soal uji (aplikasinya sendiri tidak membawa soal contoh).
+if (!(await call('/questions/stats')).data?.total) {
+  const questions = JSON.parse(fs.readFileSync(new URL('./fixtures/soal-uji.json', import.meta.url), 'utf8'));
   const c = await call('/questions/import/commit', { filename: 'Soal guru uji', questions, duplicateMode: 'tambah' });
   if (!c.ok) throw new Error(`Gagal mengimpor soal guru uji: ${c.data?.error ?? c.status}`);
 }
-const after = await call('/questions/stats');
-console.log(`Guru ${email} siap · ${after.data?.total ?? 0} soal di bank (guru ${after.data?.bySource?.guru ?? 0}, bawaan ${after.data?.bySource?.bawaan ?? 0})`);
+console.log(`Guru ${email} siap · ${(await call('/questions/stats')).data?.total ?? 0} soal di bank`);

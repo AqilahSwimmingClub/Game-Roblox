@@ -1,10 +1,11 @@
 /** Ekspor hasil pembelajaran ke Excel dan PDF. */
 import { formatWaktu, plainText, rankEntries } from '@eduverse/shared';
+import fs from 'node:fs';
 import ExcelJS from 'exceljs';
-import PDFDocument from 'pdfkit';
 import { query } from './db/pool.js';
 import { toCsv } from './tableText.js';
-import { hasilUjian, type Arsip, type NilaiSiswa } from './nilai.js';
+import { hasilUjian, type Arsip } from './nilai.js';
+import { pdfHasil } from './pdfHasil.js';
 import { getSchool } from './school.js';
 
 export interface ResultRow {
@@ -133,7 +134,7 @@ const tulisWaktu = (d: Date | string) => new Date(d).toLocaleString('id-ID', { t
 export async function resultsXlsx(sessionId: string): Promise<Buffer> {
   const [{ info, rows, answers, hasil }, school] = await Promise.all([rekap(sessionId), getSchool()]);
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'EDUVERSE';
+  wb.creator = 'Djawas EduPlay';
   const ws = wb.addWorksheet('Rekap Nilai');
   ws.addRow([`Hasil ${info?.title ?? ''}`]).font = { bold: true, size: 14 };
   ws.addRow([[school.name, hasil.ujian.mapel, `Kelas ${info?.class_name ?? ''}`, info?.ended_at ? tanggal(info.ended_at) : 'belum selesai'].filter(Boolean).join(' · ')]);
@@ -169,7 +170,7 @@ export async function resultsXlsx(sessionId: string): Promise<Buffer> {
 export async function arsipXlsx(a: Arsip, kelas: string): Promise<Buffer> {
   const school = await getSchool();
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'EDUVERSE';
+  wb.creator = 'Djawas EduPlay';
   const siswa = a.siswa.filter((s) => !kelas || s.kelas === kelas);
   const nilai = new Map(a.nilai.map((n) => [`${n.siswaId}|${n.ujianId}`, n]));
   const used = new Set(['rincian']);
@@ -213,62 +214,21 @@ export interface PdfOptions {
   kertas?: 'A4' | 'F4';
   capaian?: boolean;
 }
+/** Logo kop (PNG berpalet, ikut disalin ke dist saat build). */
+const LOGO = (() => {
+  try {
+    return new Uint8Array(fs.readFileSync(new URL('./aset/kop.png', import.meta.url)));
+  } catch {
+    return null; // tanpa logo, PDF tetap bisa dibuat
+  }
+})();
 /** PDF untuk orang tua: urut nama, tanpa NISN dan tanpa jawaban. */
 export async function resultsPdf(sessionId: string, o: PdfOptions = {}): Promise<Buffer> {
   const [h, school] = await Promise.all([hasilUjian(sessionId), getSchool()]);
-  const pakaiCapaian = o.capaian !== false;
   const baris = h.baris.filter((b) => !o.kelas || b.kelas === o.kelas).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
-  const doc = new PDFDocument({ size: o.kertas === 'F4' ? [609.45, 935.43] : 'A4', margin: 48, bufferPages: true });
-  const chunks: Buffer[] = [];
-  doc.on('data', (c: Buffer) => chunks.push(c));
-  const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
-  const lebar = doc.page.width - 96;
+  const kelas = o.kelas || (new Set(baris.map((b) => b.kelas)).size === 1 ? baris[0]!.kelas : '');
   const angka = (n: number) => String(n).replace('.', ',');
-  if (school.name) doc.font('Helvetica-Bold').fontSize(13).fillColor('#172B4A').text(school.name, { align: 'center' });
-  doc.font('Helvetica-Bold').fontSize(16).fillColor('#172B4A').text(`Hasil ${h.ujian.judul}`, { align: 'center' });
-  doc.font('Helvetica').fontSize(10.5).fillColor('#55677A').text([h.ujian.mapel, `Kelas ${o.kelas || h.ujian.kelas}`, tanggal(h.ujian.selesai ?? h.ujian.dibuat)].filter(Boolean).join('. ') + '.', { align: 'center' });
-  if (pakaiCapaian) doc.text(`Sangat Baik mulai ${angka(h.batas.istimewa)}, Baik mulai ${angka(h.batas.baik)}, Cukup mulai ${angka(h.batas.memadai)}.`, { align: 'center' });
-  doc.moveDown();
-
-  const cols: { t: string; w: number; v: (b: NilaiSiswa, i: number) => string; kanan?: boolean }[] = [
-    { t: 'No', w: 32, v: (_b, i) => String(i + 1), kanan: true },
-    { t: 'Nama', w: 0, v: (b) => b.nama },
-    { t: 'Kelas', w: 60, v: (b) => b.kelas },
-    { t: 'Benar', w: 56, v: (b) => (b.nilai === null ? '-' : `${b.benar}/${b.total}`), kanan: true },
-    { t: 'Nilai', w: 52, v: (b) => (b.nilai === null ? '-' : angka(b.nilai)), kanan: true },
-    ...(pakaiCapaian ? [{ t: 'Capaian', w: 84, v: (b: NilaiSiswa) => b.capaian || 'Belum ikut' }] : []),
-  ];
-  cols[1]!.w = lebar - cols.reduce((a, c) => a + c.w, 0);
-  const TINGGI = 19;
-  const row = (vals: string[], head: boolean, zebra: boolean) => {
-    if (doc.y + TINGGI > doc.page.height - 60) {
-      doc.addPage();
-      if (!head) row(cols.map((c) => c.t), true, false);
-    }
-    const y = doc.y;
-    if (head || zebra) doc.rect(48, y, lebar, TINGGI).fill(head ? '#172B4A' : '#F2F5F9');
-    doc.rect(48, y, lebar, TINGGI).lineWidth(0.5).stroke('#C9D5E1');
-    let x = 48;
-    vals.forEach((v, i) => {
-      const c = cols[i]!;
-      doc.font(head || c.t === 'Nilai' ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor(head ? '#FFFFFF' : '#16222E');
-      doc.text(v, x + 6, y + 5, { width: c.w - 12, height: 12, ellipsis: true, lineBreak: false, align: c.kanan ? 'right' : 'left' });
-      x += c.w;
-    });
-    doc.x = 48;
-    doc.y = y + TINGGI;
-  };
-  row(cols.map((c) => c.t), true, false);
-  baris.forEach((b, i) => row(cols.map((c) => c.v(b, i)), false, i % 2 === 1));
-  const ikut = baris.filter((b) => b.nilai !== null);
-  if (ikut.length) doc.moveDown(0.6).font('Helvetica').fontSize(10.5).fillColor('#16222E').text(`Rata-rata kelas: ${angka(Math.round((ikut.reduce((a, b) => a + b.nilai!, 0) / ikut.length) * 10) / 10)}`, 48);
-  if (o.guru) {
-    if (doc.y + 110 > doc.page.height - 48) doc.addPage();
-    const x = doc.page.width - 48 - 190;
-    doc.moveDown(1.5).font('Helvetica').fontSize(10.5).text(tanggal(new Date()), x, doc.y, { width: 190 });
-    doc.text('Guru,', x, doc.y, { width: 190 }).moveDown(3.4);
-    doc.font('Helvetica-Bold').text(o.guru, x, doc.y, { width: 190 });
-  }
-  doc.end();
-  return done;
+  const ket = [`${[h.ujian.mapel, kelas ? `Kelas ${kelas}` : 'Semua kelas', tanggal(h.ujian.dibuat)].filter(Boolean).join('. ')}.${h.bobot ? ' Nilai menurut bobot soal.' : ''}`];
+  if (o.capaian !== false) ket.push(`Sangat Baik mulai ${angka(h.batas.istimewa)}, Baik mulai ${angka(h.batas.baik)}, Cukup mulai ${angka(h.batas.memadai)}.`);
+  return Buffer.from(pdfHasil({ sekolah: school.name, judul: `Hasil ${h.ujian.judul}`, ket, kelas, capaian: o.capaian !== false, guru: o.guru, tanggal: tanggal(new Date()), kertas: o.kertas, baris }, LOGO));
 }

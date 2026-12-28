@@ -55,10 +55,10 @@ export class Sesi {
 
   // ---------- guru ----------
   /** soal = hasil bacaSoal(): { id, tipe, teks, bacaan, opsi, kunci, pembahasan, poin, zona, … } */
-  static async buat(toko, { judul, mode, tim, durasi, ulang, soal }) {
+  static async buat(toko, { kode: tetap, judul, mode, tim, durasi, ulang, soal }) {
     if (toko.jenis === 'demo') await bersihkanDemo(toko);
-    let kode = kodeAcak();
-    for (let i = 0; i < 5 && (await toko.baca(`sesi/${kode}/meta`)); i++) kode = kodeAcak();
+    let kode = tetap ?? kodeAcak(); // ujian dari Dashboard memakai kodenya sendiri
+    for (let i = 0; !tetap && i < 5 && (await toko.baca(`sesi/${kode}/meta`)); i++) kode = kodeAcak();
     const isi = {};
     const kunci = {};
     soal.forEach((s, i) => {

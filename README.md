@@ -15,7 +15,7 @@ dari **Dashboard Guru** di tablet Android. Acuan desain: dokumen *EDUVERSE Tahap
 | Alur kelas resmi: kode → absen+nama → **persetujuan guru** → pilih karakter → ruang tunggu → guru Mulai → semua masuk Kota | ✅ |
 | Mode Demo Kota tanpa kode (`/demo.html`) | ✅ dipertahankan |
 | Dashboard Guru: login, buat sesi, kode + tautan + QR, mulai/jeda/+5 menit/akhiri, setujui/tolak/reset/keluarkan siswa, papan skor & peta sebaran langsung, umpan jawaban, hasil, ekspor Excel/PDF | ✅ berjalan |
-| Bank soal: tambah/ubah/hapus, cari & saring, soal contoh, templat + impor Word/Excel dengan pratinjau & deteksi duplikat | ✅ berjalan |
+| Bank soal: tambah/ubah/hapus, cari & saring, templat + impor Word/Excel dengan pratinjau & deteksi duplikat | ✅ berjalan |
 | Lobi 3D dengan 4 portal (hanya **Kota** yang terbuka) | ✅ |
 | Dunia Kota besar 1,2 × 1,2 km: 12 zona, jalan, sungai, gedung bertingkat + lift, bus berjalan, ±4.700 objek, streaming chunk + LOD | ✅ |
 | Kontrol HP: joystick dinamis, geser kamera, cubit zoom, lompat/lari/selam, tombol aksi kontekstual; keyboard+mouse di laptop | ✅ |
@@ -69,7 +69,7 @@ npm start          # migrasi database otomatis, server di http://localhost:3000
 ```
 
 - Game siswa: **http://localhost:3000/** (dari HP di jaringan yang sama: `http://IP-komputer:3000/`)
-- Dashboard Guru: **http://localhost:3000/guru/** → daftar guru pertama (tanpa kode) → *Bank Soal → Muat Soal Contoh* → *Ujian → Buat ujian*. Panduan menu: [docs/DASHBOARD.md](docs/DASHBOARD.md).
+- Dashboard Guru: **http://localhost:3000/guru/** → daftar guru pertama (tanpa kode) → *Bank Soal → Buat paket soal* (unggah atau tulis soalnya) → *Ujian → Buat ujian*. Panduan menu: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
 Mode pengembangan dengan hot reload: `npm run dev` (server) lalu `npm run dev -w @eduverse/game` (port 5173) dan `npm run dev -w @eduverse/dashboard` (port 5174, `/guru/`); keduanya mem-proxy `/api` dan `/socket.io` ke port 3000.
 
@@ -81,7 +81,7 @@ Mode pengembangan dengan hot reload: `npm run dev` (server) lalu `npm run dev -w
 | `npm run typecheck` | Pemeriksaan TypeScript semua paket |
 | `npm test` | Unit test shared + integrasi server (butuh `DATABASE_URL` ke database uji) |
 | `npm run db:migrate` / `npm run db:seed` | Migrasi manual / buat akun guru dari `SEED_TEACHER_*` |
-| `node tests/setup-teacher.mjs` | Siapkan guru uji + soal contoh di server yang berjalan |
+| `node tests/setup-teacher.mjs` | Siapkan guru uji + soal uji di server yang berjalan |
 | `npm run build:web` | Build frontend statis untuk Vercel (game + Dashboard `/guru/` + demo + `eduverse-config.js`) |
 | `npm run e2e` | Uji alur kelas guru + 2 siswa di 3 browser terpisah (butuh `playwright` + Chromium) |
 | `npm run e2e:demo` / `npm run test:security` | Uji Mode Demo / uji keamanan & kasus tepi |

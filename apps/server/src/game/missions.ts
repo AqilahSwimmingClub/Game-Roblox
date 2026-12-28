@@ -57,6 +57,20 @@ function orderedSpawns(world: WorldId, rnd: () => number): SpawnMarker[] {
   return [...rounds(easy), ...rounds(high)];
 }
 
+/**
+ * "Acak urutan soal": titik misinya sama untuk semua, tetapi soal di tiap titik ditukar per siswa (tetap di dunia yang sama).
+ * Berbenih, jadi susunan seorang siswa tidak berubah setelah ia memuat ulang atau server dimulai ulang.
+ */
+export function acakMisi(seed: string, missions: Mission[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const world of new Set(missions.map((m) => m.world))) {
+    const di = missions.filter((m) => m.world === world);
+    const soal = shuffle(di.map((m) => m.questionId), seeded(`${seed}:${world}`));
+    di.forEach((m, i) => out.set(m.pointId, soal[i]!));
+  }
+  return out;
+}
+
 export function planMissions(seed: string, questions: MissionQuestion[], worlds: WorldId[]): Mission[] {
   const per = new Map<WorldId, string[]>(worlds.map((w) => [w, []]));
   const order = shuffle([...questions].sort((a, b) => (a.id < b.id ? -1 : 1)), seeded(`${seed}:soal`));

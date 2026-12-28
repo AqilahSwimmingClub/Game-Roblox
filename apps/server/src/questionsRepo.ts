@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { MISI_MAX, questionFingerprint, validateQuestion, type QuestionRecord, type AnswerKey, type QuestionSource, type SessionQuestionSource, type Difficulty } from '@eduverse/shared';
+import { MISI_MAX, questionFingerprint, validateQuestion, type QuestionRecord, type AnswerKey, type Difficulty } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 
 export type QuestionInput = Omit<QuestionRecord, 'id'>;
@@ -22,7 +22,6 @@ interface Row {
   world: string;
   fingerprint: string;
   created_at: Date;
-  source?: QuestionSource;
   image?: string | null;
   stimulus?: string;
   option_images?: (string | null)[];
@@ -48,7 +47,6 @@ export function rowToQuestion(r: Row): QuestionRecord {
     image: r.image ?? null,
     stimulus: r.stimulus ?? '',
     optionImages: r.option_images ?? [],
-    source: r.source ?? 'guru',
   };
 }
 
@@ -57,7 +55,6 @@ export interface ListFilter {
   subject?: string;
   grade?: number;
   type?: string;
-  source?: QuestionSource;
   difficulty?: string;
   /** Judul paket, harus sama persis. */
   topic?: string;
@@ -84,10 +81,6 @@ export async function listQuestions(teacherId: string, f: ListFilter) {
   if (f.type) {
     params.push(f.type);
     where.push(`type = $${params.length}`);
-  }
-  if (f.source) {
-    params.push(f.source);
-    where.push(`source = $${params.length}`);
   }
   if (f.difficulty) {
     params.push(f.difficulty);
@@ -117,20 +110,20 @@ export interface PaketKey {
 const phaseOf = (grade: number) => (grade <= 2 ? 'A' : grade <= 4 ? 'B' : 'C');
 
 /**
- * Paket soal = kumpulan soal dengan mapel, kelas, judul (topik), dan asal yang sama. Tabel question_pakets menyimpan
+ * Paket soal = kumpulan soal dengan mapel, kelas, dan judul (topik) yang sama. Tabel question_pakets menyimpan
  * waktunya dan paket yang belum berisi soal. teacherId null = semua guru (admin).
  */
 export async function listPaket(teacherId: string | null) {
-  const r = await query<PaketKey & { source: QuestionSource; n: number; points: number; types: Record<string, number>; duration: number; owner: string; ownerName: string }>(
+  const r = await query<PaketKey & { n: number; points: number; types: Record<string, number>; duration: number; owner: string; ownerName: string }>(
     `WITH q AS (
-       SELECT teacher_id, subject, grade, topic, source, sum(n)::int AS n, sum(p)::int AS points, jsonb_object_agg(type, n) AS types, max(u) AS u
-       FROM (SELECT teacher_id, subject, grade, topic, source, type, count(*)::int AS n, sum(points) AS p, max(created_at) AS u FROM questions
-              WHERE ($1::uuid IS NULL OR teacher_id = $1) GROUP BY 1,2,3,4,5,6) t GROUP BY 1,2,3,4,5),
-     p AS (SELECT *, 'guru' AS source FROM question_pakets WHERE ($1::uuid IS NULL OR teacher_id = $1))
-     SELECT subject, grade, topic, source, COALESCE(q.n, 0) AS n, COALESCE(q.points, 0) AS points, COALESCE(q.types, '{}') AS types,
+       SELECT teacher_id, subject, grade, topic, sum(n)::int AS n, sum(p)::int AS points, jsonb_object_agg(type, n) AS types, max(u) AS u
+       FROM (SELECT teacher_id, subject, grade, topic, type, count(*)::int AS n, sum(points) AS p, max(created_at) AS u FROM questions
+              WHERE ($1::uuid IS NULL OR teacher_id = $1) GROUP BY 1,2,3,4,5) t GROUP BY 1,2,3,4),
+     p AS (SELECT * FROM question_pakets WHERE ($1::uuid IS NULL OR teacher_id = $1))
+     SELECT subject, grade, topic, COALESCE(q.n, 0) AS n, COALESCE(q.points, 0) AS points, COALESCE(q.types, '{}') AS types,
             COALESCE(p.duration, 20) AS duration, teacher_id AS owner, t.name AS "ownerName"
-       FROM q FULL JOIN p USING (teacher_id, subject, grade, topic, source) JOIN teachers t ON t.id = teacher_id
-      ORDER BY (source = 'bawaan'), GREATEST(q.u, p.created_at) DESC`,
+       FROM q FULL JOIN p USING (teacher_id, subject, grade, topic) JOIN teachers t ON t.id = teacher_id
+      ORDER BY GREATEST(q.u, p.created_at) DESC`,
     [teacherId],
   );
   return r.rows;
@@ -140,7 +133,7 @@ const PAKET = "teacher_id=$1 AND subject=$2 AND grade=$3 AND topic=$4";
 const paketArgs = (teacherId: string, k: PaketKey) => [teacherId, k.subject, k.grade, k.topic];
 
 async function paketExists(teacherId: string, k: PaketKey): Promise<boolean> {
-  const r = await query(`SELECT 1 FROM question_pakets WHERE ${PAKET} UNION ALL (SELECT 1 FROM questions WHERE ${PAKET} AND source='guru' LIMIT 1)`, paketArgs(teacherId, k));
+  const r = await query(`SELECT 1 FROM question_pakets WHERE ${PAKET} UNION ALL (SELECT 1 FROM questions WHERE ${PAKET} LIMIT 1)`, paketArgs(teacherId, k));
   return !!r.rowCount;
 }
 
@@ -151,10 +144,10 @@ export async function createPaket(teacherId: string, k: PaketKey, duration: numb
   return true;
 }
 
-/** Ubah judul/mapel/kelas/waktu sebuah paket beserta seluruh soalnya (soal bawaan tidak diubah massal). */
+/** Ubah judul/mapel/kelas/waktu sebuah paket beserta seluruh soalnya. */
 export async function renamePaket(teacherId: string, from: PaketKey, to: PaketKey, duration?: number): Promise<number> {
   return tx(async (c) => {
-    const r = await c.query(`UPDATE questions SET subject=$5, grade=$6, topic=$7, phase=$8, updated_at=now() WHERE ${PAKET} AND source='guru'`, [
+    const r = await c.query(`UPDATE questions SET subject=$5, grade=$6, topic=$7, phase=$8, updated_at=now() WHERE ${PAKET}`, [
       ...paketArgs(teacherId, from),
       to.subject,
       to.grade,
@@ -182,7 +175,7 @@ export async function copyPaket(teacherId: string, k: PaketKey, toTeacher: strin
     `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, source, image, stimulus, option_images, created_at)
      SELECT $5, subject, grade, phase, $6, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, 'guru', image, stimulus, option_images,
             clock_timestamp() + row_number() OVER (ORDER BY created_at, id) * interval '1 millisecond'
-       FROM questions WHERE ${PAKET} AND source='guru'`,
+       FROM questions WHERE ${PAKET}`,
     [...paketArgs(teacherId, k), toTeacher, topic],
   );
   return to;
@@ -190,7 +183,7 @@ export async function copyPaket(teacherId: string, k: PaketKey, toTeacher: strin
 
 export async function deletePaket(teacherId: string, k: PaketKey): Promise<number> {
   return tx(async (c) => {
-    const r = await c.query(`DELETE FROM questions WHERE ${PAKET} AND source='guru'`, paketArgs(teacherId, k));
+    const r = await c.query(`DELETE FROM questions WHERE ${PAKET}`, paketArgs(teacherId, k));
     await c.query(`DELETE FROM question_pakets WHERE ${PAKET}`, paketArgs(teacherId, k));
     return r.rowCount ?? 0;
   });
@@ -204,7 +197,7 @@ export async function moveQuestion(teacherId: string, id: string, up: boolean): 
     const b = (
       await c.query<{ id: string; created_at: string }>(
         `SELECT q.id, q.created_at::text FROM questions q JOIN questions a ON a.id = $1
-          WHERE q.teacher_id = a.teacher_id AND q.subject = a.subject AND q.grade = a.grade AND q.topic = a.topic AND q.source = a.source
+          WHERE q.teacher_id = a.teacher_id AND q.subject = a.subject AND q.grade = a.grade AND q.topic = a.topic
             AND (q.created_at, q.id) ${up ? '<' : '>'} (a.created_at, a.id)
           ORDER BY q.created_at ${up ? 'DESC' : 'ASC'}, q.id ${up ? 'DESC' : 'ASC'} LIMIT 1`,
         [id],
@@ -232,10 +225,10 @@ export async function getQuestion(teacherId: string, id: string): Promise<Questi
   return r.rows[0] ? rowToQuestion(r.rows[0]) : null;
 }
 
-async function insertOne(c: PoolClient | null, teacherId: string, q: QuestionInput, batch: string | null, source: QuestionSource = 'guru'): Promise<string> {
+async function insertOne(c: PoolClient | null, teacherId: string, q: QuestionInput, batch: string | null): Promise<string> {
   const fp = questionFingerprint(q);
-  const sql = `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, import_batch, source, image, stimulus, option_images, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,clock_timestamp()) RETURNING id`;
+  const sql = `INSERT INTO questions (teacher_id, subject, grade, phase, topic, learning_outcome, type, prompt, options, right_items, answer_key, explanation, difficulty, points, world, fingerprint, import_batch, image, stimulus, option_images, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,clock_timestamp()) RETURNING id`;
   const params = [
     teacherId,
     q.subject,
@@ -254,7 +247,6 @@ async function insertOne(c: PoolClient | null, teacherId: string, q: QuestionInp
     q.world,
     fp,
     batch,
-    source,
     q.image ?? null,
     q.stimulus ?? '',
     JSON.stringify(q.optionImages ?? []),
@@ -308,24 +300,14 @@ export async function deleteQuestions(teacherId: string, ids: string[]): Promise
 }
 
 /** Sidik jari yang sudah ada (untuk menandai kemungkinan duplikat pada pratinjau impor). */
-/** Sidik soal yang sudah ada di bank guru untuk satu asal soal (duplikat soal guru dihitung terhadap soal guru saja). */
-export async function existingFingerprints(teacherId: string, fps: string[], source: QuestionSource = 'guru'): Promise<Set<string>> {
+export async function existingFingerprints(teacherId: string, fps: string[]): Promise<Set<string>> {
   if (!fps.length) return new Set();
-  const r = await query<{ fingerprint: string }>('SELECT DISTINCT fingerprint FROM questions WHERE teacher_id = $1 AND source = $3 AND fingerprint = ANY($2)', [teacherId, fps, source]);
+  const r = await query<{ fingerprint: string }>('SELECT DISTINCT fingerprint FROM questions WHERE teacher_id = $1 AND fingerprint = ANY($2)', [teacherId, fps]);
   return new Set(r.rows.map((x) => x.fingerprint));
 }
 
 /** Impor berulang: selalu menambah batch baru, tidak pernah menghapus soal lama. */
 /** Impor berulang: selalu menambah batch baru, tidak pernah menghapus soal lama. */
-export async function insertBatch(teacherId: string, filename: string, items: QuestionInput[], source: QuestionSource = 'guru'): Promise<{ batchId: string; inserted: number }> {
-  return tx(async (c) => {
-    const b = await c.query<{ id: string }>('INSERT INTO import_batches (teacher_id, filename, question_count) VALUES ($1,$2,$3) RETURNING id', [teacherId, filename, items.length]);
-    const batchId = b.rows[0]!.id;
-    for (const q of items) await insertOne(c, teacherId, q, batchId, source);
-    return { batchId, inserted: items.length };
-  });
-}
-
 /**
  * Impor dengan pilihan duplikat: 'lewati' (bawaan), 'perbarui' (soal guru dengan isi sama diperbarui: kunci, pembahasan,
  * kelas, mapel, poin, …), atau 'tambah' (tetap disimpan sebagai soal baru). Satu transaksi per kiriman.
@@ -334,7 +316,7 @@ export async function importQuestions(teacherId: string, filename: string, items
   return tx(async (c) => {
     const fps = items.map((q) => questionFingerprint(q));
     const have = new Set(
-      (await c.query<{ fingerprint: string }>("SELECT DISTINCT fingerprint FROM questions WHERE teacher_id = $1 AND source = 'guru' AND fingerprint = ANY($2)", [teacherId, fps])).rows.map((r) => r.fingerprint),
+      (await c.query<{ fingerprint: string }>("SELECT DISTINCT fingerprint FROM questions WHERE teacher_id = $1 AND fingerprint = ANY($2)", [teacherId, fps])).rows.map((r) => r.fingerprint),
     );
     const b = await c.query<{ id: string }>('INSERT INTO import_batches (teacher_id, filename, question_count) VALUES ($1,$2,0) RETURNING id', [teacherId, filename]);
     const batchId = b.rows[0]!.id;
@@ -349,7 +331,7 @@ export async function importQuestions(teacherId: string, filename: string, items
       const inFileDup = seen.has(fp);
       seen.add(fp);
       if (mode === 'tambah' || !dup) {
-        await insertOne(c, teacherId, q, batchId, 'guru');
+        await insertOne(c, teacherId, q, batchId);
         inserted++;
         continue;
       }
@@ -358,7 +340,7 @@ export async function importQuestions(teacherId: string, filename: string, items
           `UPDATE questions SET subject=$3, grade=$4, phase=$5, topic=$6, learning_outcome=$7, right_items=$8, answer_key=$9, explanation=$10,
              difficulty=$11, points=$12, world=$13, image=COALESCE($14, image), stimulus=$15,
              option_images=CASE WHEN $16::jsonb = '[]'::jsonb THEN option_images ELSE $16::jsonb END, updated_at=now()
-           WHERE teacher_id=$1 AND fingerprint=$2 AND source='guru'`,
+           WHERE teacher_id=$1 AND fingerprint=$2`,
           [teacherId, fp, q.subject, q.grade, q.phase, q.topic, q.learningOutcome, JSON.stringify(q.right), JSON.stringify(q.key), q.explanation, q.difficulty, q.points, q.world, q.image ?? null, q.stimulus ?? '', JSON.stringify(q.optionImages ?? [])],
         );
         updated += u.rowCount ?? 0;
@@ -375,7 +357,6 @@ export async function importQuestions(teacherId: string, filename: string, items
 export interface PoolFilter {
   subjects: string[];
   grade: number | null;
-  source: SessionQuestionSource;
   difficulties: Difficulty[];
   ids: string[] | null;
   world?: string | null;
@@ -384,10 +365,6 @@ export interface PoolFilter {
 export function poolWhere(teacherId: string, f: PoolFilter, params: unknown[]): string {
   params.push(teacherId);
   const where = [`teacher_id = $${params.length}`];
-  if (f.source === 'guru' || f.source === 'bawaan') {
-    params.push(f.source);
-    where.push(`source = $${params.length}`);
-  }
   if (f.world) {
     params.push(f.world);
     where.push(`(world = 'semua' OR world = $${params.length})`);
@@ -415,7 +392,7 @@ export function poolWhere(teacherId: string, f: PoolFilter, params: unknown[]): 
 export async function poolCount(teacherId: string, f: PoolFilter) {
   const params: unknown[] = [];
   const w = poolWhere(teacherId, f, params);
-  const r = await query<{ subject: string; source: string; difficulty: string; n: number }>(`SELECT subject, source, difficulty, count(*)::int AS n FROM questions WHERE ${w} GROUP BY 1, 2, 3`, params);
+  const r = await query<{ subject: string; difficulty: string; n: number }>(`SELECT subject, difficulty, count(*)::int AS n FROM questions WHERE ${w} GROUP BY 1, 2`, params);
   return { total: r.rows.reduce((a, x) => a + x.n, 0), rows: r.rows };
 }
 

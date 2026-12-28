@@ -27,15 +27,6 @@ export const SUBJECTS = [
   'Muatan Lokal',
 ] as const;
 
-/** Asal soal: dibuat/diimpor guru, atau soal bawaan EDUVERSE (contoh). */
-export type QuestionSource = 'guru' | 'bawaan';
-/** Sumber soal sebuah sesi. Bawaan sesi resmi: hanya soal guru (soal bawaan tidak tercampur tanpa izin). */
-export type SessionQuestionSource = 'guru' | 'bawaan' | 'gabungan';
-export const QUESTION_SOURCE_LABEL: Record<SessionQuestionSource, string> = {
-  guru: 'Hanya Soal Guru',
-  bawaan: 'Soal Bawaan EDUVERSE',
-  gabungan: 'Gabungan Keduanya',
-};
 /** Gambar soal: data URL png/jpeg/webp yang sudah diperkecil di Dashboard (maks ±300 KB). */
 export const QUESTION_IMAGE_MAX = 400_000;
 /** Gambar kecil pada pilihan jawaban (±110 KB). */
@@ -79,8 +70,6 @@ export interface QuestionRecord {
   stimulus?: string;
   /** Gambar tiap opsi, sejajar dengan `options` (null = tanpa gambar). */
   optionImages?: (string | null)[];
-  /** Asal soal (diisi server). */
-  source?: QuestionSource;
 }
 
 /** Yang dikirim ke siswa (tanpa kunci). Kolom kanan menjodohkan sudah diacak. */
@@ -189,6 +178,19 @@ export function checkAnswer(key: AnswerKey, answer: AnswerPayload, rightOrder?: 
       });
     }
   }
+}
+
+/**
+ * Bagian jawaban yang benar (0–1) untuk penilaian "sebagian", dihitung seperti di aplikasi CBT: Benar/Salah per pernyataan,
+ * dan pada PG kompleks pilihan yang salah mengurangi, supaya mencentang semuanya tidak menguntungkan. Bentuk lain: 0.
+ */
+export function bagianBenar(key: AnswerKey, answer: AnswerPayload): number {
+  if (key.type === 'pgk' && answer.type === 'pgk') {
+    const benar = answer.indices.filter((i) => key.indices.includes(i)).length;
+    return Math.max(0, (benar - (answer.indices.length - benar)) / key.indices.length);
+  }
+  if (key.type === 'kategori' && answer.type === 'kategori') return key.values.filter((v, i) => answer.values[i] === v).length / key.values.length;
+  return 0;
 }
 
 /** Validasi soal sebelum terbit (Revisi bagian 9). Mengembalikan daftar pesan galat. */

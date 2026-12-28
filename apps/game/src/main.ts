@@ -34,7 +34,7 @@ try {
   engine = new Engine(canvas);
 } catch (e) {
   console.error(e);
-  blocker('Perangkat belum didukung', 'Browser ini tidak mendukung WebGL. Buka EDUVERSE dengan Google Chrome versi terbaru.');
+  blocker('Perangkat belum didukung', 'Browser ini tidak mendukung WebGL. Buka Djawas EduPlay dengan Google Chrome versi terbaru.');
   throw e;
 }
 const input = new Input(canvas);
@@ -585,6 +585,8 @@ async function rejoin(attempt = 1): Promise<void> {
         await goScene('lobi');
       }
     }
+    terkunci(!!me.terkunci);
+    void laporKeluar();
     lockInput('koneksi', false);
     input.reset();
     reconnects++;
@@ -608,7 +610,7 @@ net.socket.on('disconnect', (reason) => {
   offlineTimer = window.setTimeout(() => {
     if (net.connected || !me || offlineBanner) return;
     lockInput('koneksi', true);
-    offlineBanner = blocker('Koneksi terputus', 'Menyambung ulang ke server EDUVERSE secara otomatis… Posisi, poin, dan tasmu aman.', { label: 'Muat Ulang', fn: () => location.reload() });
+    offlineBanner = blocker('Koneksi terputus', 'Menyambung ulang ke server secara otomatis… Posisi, poin, dan tasmu aman.', { label: 'Muat Ulang', fn: () => location.reload() });
   }, 2500);
 });
 net.socket.on('connect', () => {
@@ -621,7 +623,49 @@ let lastDisconnect = '';
 // Kembali dari latar belakang (layar HP mati / pindah aplikasi): sambungkan segera tanpa menunggu jeda backoff
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !net.connected && me) net.socket.connect();
+  pantauKeluar();
 });
+
+// ───────────────────────── kunci saat keluar dari halaman ─────────────────────────
+let pergiSejak = 0;
+/** Keluar yang belum diterima server (koneksi HP sering ikut putus saat aplikasinya ditinggal): dikirim setelah tersambung lagi. */
+let keluarTertunda = 0;
+let kunciLayar: { close: () => void } | null = null;
+function pantauKeluar() {
+  const main = !!me && session?.status === 'berjalan' && !!stage && isWorldId(stage.scene);
+  if (document.hidden) {
+    pergiSejak = main ? Date.now() : 0;
+    return;
+  }
+  if (!pergiSejak) return;
+  keluarTertunda = Math.max(keluarTertunda, Date.now() - pergiSejak, 1);
+  pergiSejak = 0;
+  void laporKeluar();
+}
+async function laporKeluar() {
+  if (!keluarTertunda || !net.connected) return;
+  const lama = keluarTertunda;
+  const r = await net.left(lama);
+  if (!r.ok) return;
+  if (keluarTertunda === lama) keluarTertunda = 0;
+  if (r.terkunci) terkunci(true);
+  else if (r.peringatan) blocker('Jangan keluar dari permainan', 'Kamu baru saja membuka tab atau aplikasi lain. Sekali lagi, permainanmu terkunci dan hanya guru yang bisa membukanya.', { label: 'Mengerti', fn: () => document.getElementById('blocker')?.remove() });
+}
+function terkunci(on: boolean) {
+  if (on === !!kunciLayar) return;
+  lockInput('kunci', on);
+  if (on) {
+    document.querySelectorAll('.soal').forEach((n) => n.closest('.screen')?.remove());
+    questionOpen = false;
+    lockInput('soal', false);
+    kunciLayar = blocker('Permainanmu terkunci', 'Kamu keluar dari halaman permainan. Angkat tanganmu dan minta gurumu menekan Buka kunci. Jawabanmu tetap aman.', undefined, 'terkunci');
+  } else {
+    kunciLayar?.close();
+    kunciLayar = null;
+    notify('Gurumu sudah membuka kuncinya. Jangan keluar lagi, ya!', 'sukses');
+  }
+}
+net.on<{ locked: boolean }>(EV.locked, (m) => terkunci(m.locked));
 window.addEventListener('online', () => {
   if (!net.connected && me) net.socket.connect();
 });
@@ -836,6 +880,10 @@ async function boot() {
   let typed = '';
   await masukSesi(params.get('kode') ?? '', async (code) => {
     const r = await net.join(code);
+    if (!r.ok && r.game === 'ekspedisi') {
+      window.location.href = `/ekspedisi/?kode=${code}`;
+      return 'Membuka Ekspedisi Pulau…';
+    }
     if (!r.ok) return r.error;
     typed = code;
     joined = r;
@@ -892,6 +940,7 @@ async function boot() {
   const last = me.lastScene;
   const running = session.status === 'berjalan' || session.status === 'jeda';
   if (running) {
+    if (me.terkunci) terkunci(true);
     if (last && last !== 'lobi' && last !== 'podium' && (await goScene(last))) return;
     if (await goScene(startWorld())) return;
   }

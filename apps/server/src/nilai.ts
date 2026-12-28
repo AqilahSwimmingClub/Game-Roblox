@@ -1,5 +1,5 @@
 /** Nilai 0–100, capaian, analisis soal, lembar jawaban, dan arsip nilai — perhitungan yang sama dengan aplikasi CBT. */
-import { QUESTION_TYPE_LABEL, checkAnswer, formatWaktu, plainText, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType } from '@eduverse/shared';
+import { QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType, type SessionSettings } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 import type { Teacher } from './auth.js';
 import { getSchool, type Limits } from './school.js';
@@ -29,7 +29,7 @@ interface SesiRow {
   status: string;
   subject: string;
   total_points: number | null;
-  settings: { questionMode?: string; questionCount?: number; durationMinutes?: number };
+  settings: Partial<SessionSettings>;
   question_ids: string[] | null;
   created_at: Date;
   started_at: Date | null;
@@ -177,7 +177,7 @@ export async function hasilUjian(sessionId: string) {
     soal.push({ id: a.snap.prompt, points: 0, ...a.snap });
   }
   const ikutIds = baris.filter((b) => b.ikut).map((b) => b.id);
-  const lembar: Record<string, { j: string; ket: 'benar' | 'kedua' | 'salah' | 'kosong'; poin: number }[]> = Object.fromEntries(ikutIds.map((id) => [id, []]));
+  const lembar: Record<string, { j: string; ket: 'benar' | 'kedua' | 'sebagian' | 'salah' | 'kosong'; poin: number }[]> = Object.fromEntries(ikutIds.map((id) => [id, []]));
   const analisis: AnalisisSoal[] = soal.map((q, i) => {
     let benar = 0;
     let n = 0;
@@ -186,7 +186,8 @@ export async function hasilUjian(sessionId: string) {
       const list = by.get(`${id}|${q.id}`) ?? answers.filter((a) => a.question_id === null && a.roster_id === id && a.snap?.prompt === q.id);
       const ok = list.find((a) => a.correct);
       const last = ok ?? list.at(-1);
-      lembar[id]!.push({ j: last ? tulisJawab(q, last.answer) || '(menjodohkan)' : '-', ket: ok ? (ok.attempt > 1 ? 'kedua' : 'benar') : last ? 'salah' : 'kosong', poin: list.reduce((a, x) => a + x.points, 0) });
+      const poin = list.reduce((a, x) => a + x.points, 0);
+      lembar[id]!.push({ j: last ? tulisJawab(q, last.answer) || '(menjodohkan)' : '-', ket: ok ? (ok.attempt > 1 ? 'kedua' : 'benar') : poin ? 'sebagian' : last ? 'salah' : 'kosong', poin });
       if (!last) continue;
       n++;
       if (ok) benar++;
@@ -209,7 +210,9 @@ export async function hasilUjian(sessionId: string) {
     };
   });
   return {
-    ujian: { id: s.id, judul: s.title, kelas: s.class_name, kode: s.code, status: s.status, mapel: s.subject, jumlahSoal: soal.length, dibuat: s.created_at, mulai: s.started_at, selesai: s.ended_at, misi: s.settings.questionMode === 'misi' },
+    ujian: { id: s.id, judul: s.title, kelas: s.class_name, kode: s.code, status: s.status, mapel: s.subject, jumlahSoal: soal.length, dibuat: s.created_at, mulai: s.started_at, selesai: s.ended_at, misi: s.settings.questionMode === 'misi', tampilNilai: s.settings.tampilNilai !== false, game: s.settings.game ?? 'eduverse', mode: s.settings.mode ?? 'individu' },
+    /** Poin soalnya berbeda-beda: nilai dihitung menurut bobot. */
+    bobot: new Set(soal.map((q) => q.points)).size > 1,
     batas: limits,
     baris,
     analisis,
@@ -243,7 +246,10 @@ export async function hitungUlang(sessionId: string) {
       const k = `${a.roster_id}|${a.question_id}`;
       const correct = !solved.has(k) && checkAnswer(q.answer_key, a.answer);
       if (correct) solved.add(k);
-      updates.push({ id: a.id, correct, points: correct ? (a.attempt > 1 ? Math.round(q.points / 2) : q.points) : 0, key: q.answer_key });
+      const kedua = a.attempt > 1 ? 0.5 : 1;
+      // penilaian sebagian hanya untuk percobaan yang menutup soalnya
+      const bagian = !solved.has(k) && s.settings.penilaian === 'sebagian' && (a.attempt > 1 || s.settings.secondChance === false) ? bagianBenar(q.answer_key, a.answer) : 0;
+      updates.push({ id: a.id, correct, points: Math.round(q.points * kedua * (correct ? 1 : bagian)), key: q.answer_key });
     }
     await c.query(
       `UPDATE answers a SET correct = x.correct, points = x.points, question_snapshot = a.question_snapshot || jsonb_build_object('key', x.key)
@@ -265,10 +271,10 @@ export async function hitungUlang(sessionId: string) {
   });
 }
 
-/** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. */
+/** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. Permainan kelompok tidak ikut (nilainya milik tim). */
 export async function arsip(t: Teacher) {
   const { limits } = await getSchool();
-  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' ORDER BY created_at", [t.admin, t.sub]);
+  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') = 'ekspedisi' AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
   const by = new Map(s.rows.map((x) => [x.id, x]));
   const r = await query<RosterRow & { session_id: string; sekarang: string | null }>(
     `SELECT r.*, c.nisn, c.class_name AS sekarang FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id

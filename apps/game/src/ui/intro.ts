@@ -11,8 +11,13 @@ const TIPS = [
   'Tahukah kamu? Menara Jam Kota memunculkan Soal Kejutan.',
 ];
 
-function logo() {
-  return h('div', { class: 'center' }, h('div', { class: 'logo' }, 'EDUVERSE'), h('div', { class: 'tagline' }, 'The Learning Adventure'));
+/** Logo Djawas EduPlay: nama kumpulan game ini, tampil di setiap halaman masuk. */
+const merek = (cls = '') => h('img', { class: `merek ${cls}`, src: '/merek/logo.webp', alt: 'Djawas EduPlay', width: 614, height: 895 });
+
+/** Semua game Djawas EduPlay; kodenya satu, jadi siswa tidak perlu memilih game dulu. */
+function pilihanGame() {
+  const kartu = (href: string, nama: string, isi: string, warna: string) => h('a', { class: 'kartu-game', href, style: `--warna:${warna}` }, h('b', null, nama), h('span', null, isi));
+  return h('nav', { class: 'daftar-game', 'aria-label': 'Game Djawas EduPlay' }, kartu('/demo.html', 'EDUVERSE', 'Jelajah kota, hutan, laut, dan angkasa', '#3BA7FF'), kartu('/ekspedisi/', 'Ekspedisi Pulau', 'Berburu artefak, sendiri atau bersama tim', '#0d8a7c'));
 }
 
 function floating() {
@@ -28,7 +33,7 @@ function floating() {
 export async function splash(work: (progress: (p: number) => void) => Promise<void>) {
   const blocks = h('div', { class: 'blocks' }, ...Array.from({ length: 10 }, () => h('span')));
   const tip = h('div', { class: 'tagline', style: 'font-weight:800;max-width:560px' }, TIPS[0]!);
-  const scr = ui.show(h('div', { class: 'screen langit' }, floating(), h('div', { class: 'col center', style: 'align-items:center;gap:18px' }, logo(), edo(90), blocks, tip)));
+  const scr = ui.show(h('div', { class: 'screen langit' }, floating(), h('div', { class: 'col center', style: 'align-items:center;gap:16px' }, merek('besar'), blocks, tip)));
   const colors = ['#2FBF71', '#FFC93C', '#FF8A3D', '#8B5CF6', '#3BA7FF'];
   let i = 0;
   const tipTimer = setInterval(() => (tip.textContent = TIPS[++i % TIPS.length]!), 2200);
@@ -103,10 +108,10 @@ export function welcome(): Promise<void> {
     const scr = ui.show(
       h(
         'div',
-        { class: 'screen', style: 'flex-direction:column;justify-content:space-between;background:linear-gradient(180deg,rgba(59,167,255,0.15),rgba(30,42,74,0.55))' },
+        { class: 'screen', style: 'flex-direction:column;justify-content:space-between;gap:12px;background:linear-gradient(180deg,rgba(59,167,255,0.15),rgba(30,42,74,0.55))' },
         h('div', { class: 'row', style: 'align-self:flex-end' }, soundBtn),
-        logo(),
-        h('div', { class: 'col', style: 'align-items:center' }, main, btn('Cara Bermain', 'putih', () => howTo(() => {}))),
+        merek('besar'),
+        h('div', { class: 'col', style: 'align-items:center' }, h('div', { class: 'row wrap', style: 'justify-content:center' }, main, btn('Cara Bermain', 'putih', () => howTo(() => {}))), pilihanGame()),
       ),
     );
   });
@@ -160,8 +165,8 @@ export function masukSesi(prefill: string, submit: (code: string) => Promise<str
         { class: 'screen langit' },
         h(
           'div',
-          { class: 'row', style: 'gap:18px;align-items:center;flex-wrap:wrap;justify-content:center' },
-          h('div', { class: 'col desk-only', style: 'align-items:center' }, edo(96), h('div', { class: 'bubble' }, 'Minta kode dari gurumu, ya!')),
+          { class: 'masuk-kelas' },
+          merek(),
           h('div', { class: 'panel card col pop', style: 'align-items:stretch' }, h('h2', { class: 'center', style: 'font-size:32px' }, 'Masuk ke Kelas'), h('p', { class: 'muted center', style: 'margin:0;font-weight:800' }, 'Ketik kode di kartumu atau kode dari gurumu'), boxes, err, go, btn('COBA DEMO KOTA 3D · TANPA KODE', 'biru', () => { window.location.href = '/demo.html'; }, { style: 'font-size:15px;margin-top:8px' }), h('p', { class: 'muted center', style: 'font-size:12px;margin:0' }, 'Mode demo mandiri: tanpa multiplayer dan nilai resmi.')),
         ),
       ),

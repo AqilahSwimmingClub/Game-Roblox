@@ -135,13 +135,14 @@ try {
   });
   await step('Siswa memilih karakter berbeda (Astronot & Superhero Putri) → ruang tunggu → SIAP', () => Promise.all([studentPick(a, 0), studentPick(b, 4)]));
   await step('Dashboard menampilkan karakter pilihan tiap siswa', async () => {
+    await teacher.getByText('Sebaran dan karakter siswa').click();
     await teacher.getByRole('cell', { name: 'Astronot', exact: true }).waitFor({ timeout: 15000 });
     await teacher.getByRole('cell', { name: 'Superhero Putri' }).waitFor({ timeout: 15000 });
     await shot(teacher, 'g3b-karakter');
   });
 
   await step('Guru menekan Mulai → kedua siswa masuk Dunia Kota', async () => {
-    await teacher.getByRole('button', { name: '▶ Mulai Permainan' }).click();
+    await teacher.getByRole('button', { name: 'Mulai permainan' }).click();
     await Promise.all([a, b].map((s) => s.page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 40000 })));
   });
 
@@ -189,6 +190,7 @@ try {
   console.log(`    skor siswa A: ${before} → ${after}`);
 
   await step('Umpan jawaban siswa A muncul di Dashboard', async () => {
+    await teacher.getByText('Umpan jawaban langsung').click();
     await teacher.locator('.feed div b', { hasText: 'Raka (7)' }).first().waitFor({ timeout: 10000 });
     await shot(teacher, 'g4-umpan-jawaban');
   });
@@ -351,7 +353,7 @@ try {
 
   await step('Guru mengakhiri permainan → hasil akhir tampil', async () => {
     teacher.once('dialog', (d) => d.accept());
-    await teacher.getByRole('button', { name: '■ Akhiri Permainan' }).click();
+    await teacher.getByRole('button', { name: 'Akhiri permainan' }).click();
     await teacher.getByRole('heading', { name: 'Hasil Akhir' }).waitFor({ timeout: 15000 });
     await Promise.all([a, b].map((s) => s.page.waitForFunction(() => window.__edu?.status === 'selesai', null, { timeout: 15000 })));
     await shot(teacher, 'g5-hasil');

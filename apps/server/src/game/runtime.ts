@@ -20,7 +20,6 @@ import {
   zoneIn,
   findZone,
   WATER_VEHICLES,
-  QUESTION_SOURCE_LABEL,
   checkAnswer,
   parseAnswer,
   computeScore,
@@ -73,11 +72,13 @@ import {
   type PodiumShowMsg,
   PODIUM_LEAD_MS,
   type SpawnMarker,
+  bagianBenar,
 } from '@eduverse/shared';
 import { query, tx } from '../db/pool.js';
 import { getQuestion, loadQuestionPage, missionQuestions } from '../questionsRepo.js';
 import { gameName, type ClassStudent } from '../classStudents.js';
-import { planMissions, type Mission } from './missions.js';
+import { nilaiDari } from '../nilai.js';
+import { acakMisi, planMissions, type Mission } from './missions.js';
 
 export const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
 
@@ -114,6 +115,8 @@ interface RosterRow {
   inventory?: unknown;
   play_ms?: number;
   finish_ms?: number | null;
+  locked?: boolean;
+  left_count?: number;
   student_id?: string | null;
   class_name?: string | null;
 }
@@ -152,6 +155,11 @@ export interface Student {
   finishMs: number | null;
   /** Mode Misi: percobaan yang sudah terpakai per soal (menutup lalu membuka lagi tidak menghapusnya). */
   tries: Map<string, number>;
+  /** Terkunci karena keluar dari halaman, dan berapa kali ia keluar. */
+  locked: boolean;
+  leftCount: number;
+  /** Sudah diperingatkan sekali; keluar berikutnya langsung terkunci. */
+  warned: boolean;
 }
 
 interface Pending {
@@ -221,6 +229,7 @@ function shuffled(n: number): number[] {
   return a;
 }
 
+const TERKUNCI = 'Permainanmu terkunci karena kamu keluar dari halaman. Minta gurumu membukanya.';
 const AVAILABLE_WORLDS = new Set(WORLDS.filter((w) => w.tersedia).map((w) => w.id));
 const POOL_PAGE = 200;
 /** Mode Misi: poin murni dari guru (kesempatan kedua setengahnya), tanpa bonus yang mengubah nilai. */
@@ -252,6 +261,9 @@ export class SessionRuntime {
   /** Mode Misi: id titik → misi. null = mode lain. */
   private missions: Map<string, Mission> | null = null;
   private missionBank = new Map<string, QuestionRecord>();
+  /** Soal yang dihapus guru di tengah permainan, dan susunan soal per siswa (Acak urutan soal). */
+  private hilang = new Set<string>();
+  private susunan = new Map<string, Map<string, string>>();
   private lastTickAt = Date.now();
   lastActivity = Date.now();
 
@@ -306,6 +318,9 @@ export class SessionRuntime {
       playMs: r.play_ms ?? 0,
       finishMs: r.finish_ms ?? null,
       tries: new Map(),
+      locked: !!r.locked,
+      leftCount: r.left_count ?? 0,
+      warned: false,
       ready: false,
     };
   }
@@ -336,7 +351,7 @@ export class SessionRuntime {
       showLeaderboard: this.settings.showLeaderboard,
       allowGifts: this.settings.allowGifts !== false,
       allowTrades: this.settings.allowTrades !== false,
-      progressTarget: this.missions ? (this.status === 'selesai' ? Math.max(this.missions.size, this.questionIds?.length ?? 0) : this.missions.size) : this.settings.questionMode === 'jumlah' ? this.settings.questionCount : null,
+      progressTarget: this.missions ? (this.status === 'selesai' ? Math.max(this.missions.size - this.hilang.size, this.questionIds?.length ?? 0) : this.missions.size - this.hilang.size) : this.settings.questionMode === 'jumlah' ? this.settings.questionCount : null,
       misi: !!this.missions,
     };
   }
@@ -575,8 +590,38 @@ export class SessionRuntime {
       if (p) p.student = null;
     }
     s.socketId = null;
-    await query('UPDATE session_roster SET claim_hash = NULL WHERE id = $1', [s.rosterId]);
+    s.locked = s.warned = false;
+    await query('UPDATE session_roster SET claim_hash = NULL, locked = false WHERE id = $1', [s.rosterId]);
     this.play.to(this.room).emit(EV.roster, this.rosterList());
+    this.pushTeacher();
+    return true;
+  }
+
+  /** Siswa meninggalkan halaman permainan. Bila guru memakai kunci: soalnya ditutup dan ia menunggu guru. */
+  async leave(socket: Socket, lama: number): Promise<{ terkunci: boolean; peringatan: boolean }> {
+    const p = this.players.get(socket.id);
+    const s = p?.student;
+    if (!p || !s || s.locked || this.status !== 'berjalan' || !isWorldId(p.scene)) return { terkunci: !!s?.locked, peringatan: false };
+    s.leftCount++;
+    // seperti CBT: keluar sebentar (≤ 5 detik) diperingatkan sekali, selebihnya terkunci
+    const kunci = !!this.settings.kunciKeluar && (lama > 5000 || s.warned);
+    if (this.settings.kunciKeluar) s.warned = true;
+    if (kunci) {
+      s.locked = true;
+      p.pending = null;
+      socket.emit(EV.locked, { locked: true });
+    }
+    await query('UPDATE session_roster SET locked = $2, left_count = $3 WHERE id = $1', [s.rosterId, s.locked, s.leftCount]);
+    this.pushTeacher();
+    return { terkunci: kunci, peringatan: !!this.settings.kunciKeluar && !kunci };
+  }
+
+  async unlock(absen: number) {
+    const s = this.students.get(absen);
+    if (!s) return false;
+    s.locked = s.warned = false;
+    await query('UPDATE session_roster SET locked = false WHERE id = $1', [s.rosterId]);
+    if (s.socketId) this.play.to(s.socketId).emit(EV.locked, { locked: false });
     this.pushTeacher();
     return true;
   }
@@ -594,13 +639,13 @@ export class SessionRuntime {
         p.socket.disconnect(true);
       }
     }
-    Object.assign(s, { claimHash: null, socketId: null, score: 0, correct: 0, answered: 0, lastCorrectAt: null, streak: 0, playMs: 0, finishMs: null, lastScene: 'lobi', lastPos: null, ready: false });
+    Object.assign(s, { claimHash: null, socketId: null, score: 0, correct: 0, answered: 0, lastCorrectAt: null, streak: 0, playMs: 0, finishMs: null, lastScene: 'lobi', lastPos: null, ready: false, locked: false, leftCount: 0, warned: false });
     s.seen.clear();
     s.done.clear();
     s.tries.clear();
     await tx(async (c) => {
       await c.query('DELETE FROM answers WHERE roster_id = $1', [s.rosterId]);
-      await c.query('UPDATE session_roster SET claim_hash = NULL, score = 0, correct = 0, answered = 0, last_correct_at = NULL, play_ms = 0, finish_ms = NULL WHERE id = $1', [s.rosterId]);
+      await c.query('UPDATE session_roster SET claim_hash = NULL, score = 0, correct = 0, answered = 0, last_correct_at = NULL, play_ms = 0, finish_ms = NULL, locked = false, left_count = 0 WHERE id = $1', [s.rosterId]);
     });
     this.lbDirty = true;
     this.pushTeacher();
@@ -696,7 +741,7 @@ export class SessionRuntime {
       void socket.join(this.worldRoom(scene));
       const w = this.ensureWorld(scene);
       setTimeout(() => this.emitVehicles(scene, p.instance), 0);
-      return { ok: true, spawn, points: this.pointList(w), done: this.doneList(p.student), sisa: this.sisaMisi(p.student), vehicles: this.vehicleList(scene, p.instance), jetpack: p.hasJetpack, dompet: this.walletOf(p.student), offers: this.pendingOffersFor(p.student) };
+      return { ok: true, spawn, points: this.pointList(w, p.student), done: this.doneList(p.student), sisa: this.sisaMisi(p.student), vehicles: this.vehicleList(scene, p.instance), jetpack: p.hasJetpack, dompet: this.walletOf(p.student), offers: this.pendingOffersFor(p.student) };
     }
     return { ok: true, spawn };
   }
@@ -1298,13 +1343,25 @@ export class SessionRuntime {
     const worlds = this.settings.worlds.filter((w) => AVAILABLE_WORLDS.has(w));
     const list = await missionQuestions(this.teacherId, this.poolFilter(), worlds);
     this.missions = new Map(planMissions(this.id, list, worlds).map((m) => [m.pointId, m]));
+    this.hilang.clear();
+    this.susunan.clear();
     this.worlds.clear();
+  }
+
+  /** Soal di sebuah titik misi untuk siswa ini. */
+  private soalDi(s: Student, m: Mission): string {
+    if (!this.settings.acakSoal || !this.missions) return m.questionId;
+    let peta = this.susunan.get(s.rosterId);
+    if (!peta) this.susunan.set(s.rosterId, (peta = acakMisi(`${this.id}:${s.rosterId}`, [...this.missions.values()])));
+    return peta.get(m.pointId) ?? m.questionId;
+  }
+  private titikSoal(s: Student, questionId: string) {
+    return [...(this.missions?.values() ?? [])].find((m) => this.soalDi(s, m) === questionId)?.pointId;
   }
 
   /** Setelah server dimulai ulang: misi yang sudah selesai & percobaan yang terpakai dipulihkan dari jawaban tersimpan. */
   async restoreMissions() {
     if (!this.missions) return;
-    const pointOf = new Map([...this.missions.values()].map((m) => [m.questionId, m.pointId]));
     const r = await query<{ roster_id: string; question_id: string; ok: boolean; tries: number }>(
       'SELECT roster_id, question_id, bool_or(correct) AS ok, max(attempt)::int AS tries FROM answers WHERE session_id = $1 AND question_id IS NOT NULL GROUP BY 1, 2',
       [this.id],
@@ -1312,37 +1369,40 @@ export class SessionRuntime {
     const byId = new Map([...this.students.values()].map((s) => [s.rosterId, s]));
     for (const a of r.rows) {
       const s = byId.get(a.roster_id);
-      const pt = pointOf.get(a.question_id);
+      const pt = s && this.titikSoal(s, a.question_id);
       if (!s || !pt) continue;
       s.tries.set(a.question_id, a.tries);
       if (a.ok || a.tries >= 2 || !this.settings.secondChance) s.done.set(pt, Date.now());
     }
   }
 
-  /** Soal milik titik misi. Soal yang dihapus guru di tengah permainan: titiknya ikut dihilangkan untuk semua siswa. */
-  private async missionQuestion(m: Mission): Promise<QuestionRecord | null> {
-    const have = this.missionBank.get(m.questionId);
+  /** Soal milik titik misi. Soal yang dihapus guru di tengah permainan: titiknya dihilangkan untuk semua siswa. */
+  private async missionQuestion(s: Student, m: Mission): Promise<QuestionRecord | null> {
+    const id = this.soalDi(s, m);
+    const have = this.missionBank.get(id);
     if (have) return have;
-    const q = await getQuestion(this.teacherId, m.questionId);
+    const q = await getQuestion(this.teacherId, id);
     if (q) this.missionBank.set(q.id, q);
-    else if (this.missions?.delete(m.pointId)) {
-      const wp = this.worlds.get(m.world);
-      wp?.active.delete(m.pointId);
-      if (wp) this.play.to(this.worldRoom(m.world)).emit(EV.points, { world: m.world, points: this.pointList(wp) });
+    else {
+      this.hilang.add(id);
+      for (const p of this.players.values()) {
+        const wp = p.student && isWorldId(p.scene) ? this.worlds.get(p.scene) : undefined;
+        if (wp) p.socket.emit(EV.points, { world: p.scene, points: this.pointList(wp, p.student!) });
+      }
       this.broadcastState();
     }
     return q;
   }
 
   private missionsLeft(s: Student) {
-    return this.missions ? [...this.missions.keys()].filter((id) => !s.done.has(id)).length : 1;
+    return this.missions ? [...this.missions.values()].filter((m) => !s.done.has(m.pointId) && !this.hilang.has(this.soalDi(s, m))).length : 1;
   }
 
   /** Misi yang belum selesai per dunia, supaya siswa tahu lubang dimensi mana yang harus dimasuki. */
   private sisaMisi(s: Student): MisiSisa | undefined {
     if (!this.missions) return undefined;
     const out: MisiSisa = {};
-    for (const m of this.missions.values()) if (!s.done.has(m.pointId)) out[m.world] = (out[m.world] ?? 0) + 1;
+    for (const m of this.missions.values()) if (!s.done.has(m.pointId) && !this.hilang.has(this.soalDi(s, m))) out[m.world] = (out[m.world] ?? 0) + 1;
     return out;
   }
 
@@ -1356,8 +1416,12 @@ export class SessionRuntime {
     return s.playMs > 0 || isWorldId(this.players.get(s.socketId)?.scene ?? 'lobi');
   }
 
-  private pointList(w: WorldPoints): ActivePoint[] {
-    return [...w.active.values()].map((s) => ({ id: s.id, x: s.x, y: s.y, z: s.z, zone: s.zone, object: s.object, hidden: s.hidden, surprise: s.surprise, done: false, ...(this.missions ? { misi: true } : {}) }));
+  private pointList(w: WorldPoints, s?: Student): ActivePoint[] {
+    const ada = (id: string) => {
+      const m = this.hilang.size && s ? this.missions?.get(id) : undefined;
+      return !m || !this.hilang.has(this.soalDi(s!, m));
+    };
+    return [...w.active.values()].filter((x) => ada(x.id)).map((s) => ({ id: s.id, x: s.x, y: s.y, z: s.z, zone: s.zone, object: s.object, hidden: s.hidden, surprise: s.surprise, done: false, ...(this.missions ? { misi: true } : {}) }));
   }
 
   private doneList(s: Student): string[] {
@@ -1417,6 +1481,7 @@ export class SessionRuntime {
     if (!p?.student) return { ok: false, error: 'Pilih identitas dahulu.' };
     if (this.status !== 'berjalan') return { ok: false, error: this.status === 'jeda' ? 'Permainan sedang dijeda guru.' : 'Permainan belum berjalan.' };
     if (!isWorldId(p.scene)) return { ok: false, error: 'Tidak ada soal di sini.' };
+    if (p.student.locked) return { ok: false, error: TERKUNCI };
     const now = Date.now();
     p.interactTimes = p.interactTimes.filter((t) => now - t < 60_000);
     if (p.interactTimes.length >= LIMITS.questionRequestsPerMinute) return { ok: false, error: 'Pelan-pelan ya! Coba lagi sebentar lagi.' };
@@ -1432,10 +1497,11 @@ export class SessionRuntime {
     const mission = this.missions?.get(pt.id);
     const world = p.scene;
     const student = p.student;
-    const q = mission ? await this.missionQuestion(mission) : await this.nextQuestion(world, wp, student, pt.always ? pt.subject : null);
+    const q = mission ? await this.missionQuestion(student, mission) : await this.nextQuestion(world, wp, student, pt.always ? pt.subject : null);
     if (!q) return { ok: false, error: mission ? 'Misi ini sudah ditutup gurumu. Ayo ke misi lain!' : 'Semua soal sudah kamu jawab. Hebat!' };
     // keadaan bisa berubah selama soal dimuat (ketukan ganda, pindah dunia, terputus)
     if (p.pending) return { ok: true, question: this.toPublic(p.pending) };
+    if (student.locked) return { ok: false, error: TERKUNCI };
     if (p.student !== student || p.scene !== world) return { ok: false, error: 'Mendekatlah ke objek.' };
     p.interactTimes.push(now);
     student.seen.add(q.id);
@@ -1447,7 +1513,7 @@ export class SessionRuntime {
       zone: pt.zone,
       attempt: mission ? Math.min(2, (student.tries.get(q.id) ?? 0) + 1) : 1,
       shownAt: now,
-      optionPerm: q.type === 'pg' || q.type === 'pgk' ? shuffled(q.options.length) : null,
+      optionPerm: this.settings.acakOpsi !== false && (q.type === 'pg' || q.type === 'pgk') ? shuffled(q.options.length) : null,
       rightOrder: q.type === 'jodoh' ? shuffled(q.right.length) : null,
       hidden: pt.hidden,
       surprise: pt.surprise,
@@ -1492,6 +1558,7 @@ export class SessionRuntime {
   async answer(socket: Socket, raw: unknown): Promise<{ ok: true; result: AnswerResultMsg } | { ok: false; error: string }> {
     const p = this.players.get(socket.id);
     if (!p?.student) return { ok: false, error: 'Pilih identitas dahulu.' };
+    if (p.student.locked) return { ok: false, error: TERKUNCI };
     const pd = p.pending;
     const msg = (raw ?? {}) as { token?: unknown; answer?: unknown };
     if (!pd || msg.token !== pd.token) return { ok: false, error: 'Soal ini sudah tidak berlaku.' };
@@ -1528,6 +1595,7 @@ export class SessionRuntime {
       s.wallet += SHOP.hadiahBenar; // hadiah uang virtual untuk jual beli (poin tetap terpisah)
     } else if (finalAttempt) {
       s.streak = 0;
+      if (this.missions && this.settings.penilaian === 'sebagian') s.score += points = Math.round(this.basePointsFor(q) * bagianBenar(q.key, mapped) * (pd.attempt > 1 ? MISSION_RULES.secondChanceMultiplier : 1));
     }
     if (this.missions) s.tries.set(q.id, pd.attempt);
     if (finalAttempt) {
@@ -1558,7 +1626,7 @@ export class SessionRuntime {
         pd.attempt === 2 && !finalAttempt ? 1 : pd.attempt,
         Math.min(elapsed, 2_000_000_000),
         // cuplikan soal saat dijawab: riwayat sesi tidak berubah walau soal di bank diedit/dihapus kemudian
-        JSON.stringify({ subject: q.subject, topic: q.topic, prompt: q.prompt, ...(q.stimulus ? { stimulus: q.stimulus } : {}), type: q.type, options: q.options, right: q.right, key: q.key, explanation: q.explanation, source: q.source ?? 'guru' }),
+        JSON.stringify({ subject: q.subject, topic: q.topic, prompt: q.prompt, ...(q.stimulus ? { stimulus: q.stimulus } : {}), type: q.type, options: q.options, right: q.right, key: q.key, explanation: q.explanation }),
       ],
     );
     if (finalAttempt) {
@@ -1577,6 +1645,7 @@ export class SessionRuntime {
       chosen: ans,
       correctAnswer: finalAttempt && !correct ? this.displayKey(pd) : undefined,
       breakdown,
+      ...(points && !correct ? { sebagian: points } : {}),
       explanation: finalAttempt ? q.explanation : undefined,
       streak: s.streak,
       totalScore: s.score,
@@ -1634,12 +1703,11 @@ export class SessionRuntime {
 
   // ───────────────────────────── kendali guru ─────────────────────────────
 
-  /** Saringan soal sesi ini: sumber (guru/bawaan/gabungan), mapel, kelas, kesulitan, soal terpilih. */
+  /** Saringan soal sesi ini: mapel, kelas, kesulitan, soal terpilih. */
   poolFilter() {
     return {
       subjects: this.settings.subjects,
       grade: this.settings.grade,
-      source: this.settings.questionSource ?? 'guru',
       difficulties: this.settings.difficulties ?? [],
       ids: this.questionIds,
     };
@@ -1654,7 +1722,7 @@ export class SessionRuntime {
     for (const w of this.missions ? [] : this.settings.worlds.filter((x) => AVAILABLE_WORLDS.has(x))) {
       const page = await loadQuestionPage(this.teacherId, this.id, { ...this.poolFilter(), world: w, limit: 1, offset: 0 });
       if (!page.length)
-        return `Bank soal untuk sesi ini kosong (sumber: ${QUESTION_SOURCE_LABEL[this.settings.questionSource ?? 'guru']}, Dunia ${w}). Tambahkan/impor soal Anda atau ubah sumber soal, mapel, kelas, atau tingkat kesulitan. Soal contoh tidak dipakai diam-diam.`;
+        return `Bank soal untuk sesi ini kosong (Dunia ${w}). Tambahkan/impor soal Anda atau ubah mapel, kelas, atau tingkat kesulitan.`;
     }
     if (this.missions) await query('UPDATE sessions SET total_points = (SELECT sum(points) FROM questions WHERE id = ANY($2::uuid[])) WHERE id = $1', [this.id, [...this.missions.values()].map((m) => m.questionId)]);
     if (this.status !== 'menunggu') return 'Sesi sudah dimulai.';
@@ -1776,8 +1844,18 @@ export class SessionRuntime {
         s.finishMs,
       ]);
     }
+    await this.kirimHasil();
+    this.broadcastState();
+    this.lbDirty = true;
+    this.pushTeacher();
+    return null;
+  }
+
+  /** Hasil pribadi ke setiap siswa yang masih membuka permainan (diulang saat guru menampilkan/menyembunyikan nilai). */
+  private async kirimHasil() {
     const ranked = this.ranking();
     const top3 = this.top3(ranked);
+    const total = this.settings.tampilNilai === false ? null : ((await query<{ total_points: number | null }>('SELECT total_points FROM sessions WHERE id = $1', [this.id])).rows[0]?.total_points ?? null);
     for (const p of this.players.values()) {
       if (!p.student) continue;
       const me = ranked.find((r) => r.absen === p.student!.absen);
@@ -1792,13 +1870,10 @@ export class SessionRuntime {
         top3,
         target: this.publicState().progressTarget,
         waktuMs: p.student.finishMs,
+        nilai: this.settings.tampilNilai === false ? null : nilaiDari({ total_points: total, settings: this.settings }, p.student),
       };
       p.socket.emit(EV.ended, msg);
     }
-    this.broadcastState();
-    this.lbDirty = true;
-    this.pushTeacher();
-    return null;
   }
 
   top3(ranked = this.ranking()): PodiumEntry[] {
@@ -1984,6 +2059,8 @@ export class SessionRuntime {
           dijawab: s.answered,
           waktuMs: s.finishMs,
           rank: rankOf.get(s.absen) ?? null,
+          terkunci: s.locked,
+          keluar: s.leftCount,
           avatar: s.avatar,
         };
       });
@@ -2011,11 +2088,13 @@ export class SessionRuntime {
     if (title) this.title = title;
     if (className) this.className = className;
     // pool & titik soal dibangun ulang hanya bila pengaturan soal/dunia berubah (bukan saat guru menyalakan/mematikan hadiah)
-    const soalKeys: (keyof SessionSettings)[] = ['worlds', 'subjects', 'grade', 'density', 'questionMode', 'questionCount', 'allowRepeat', 'questionSource', 'difficulties'];
+    const soalKeys: (keyof SessionSettings)[] = ['worlds', 'subjects', 'grade', 'density', 'questionMode', 'questionCount', 'allowRepeat', 'difficulties', 'acakSoal'];
     if (soalKeys.some((k) => JSON.stringify(prev[k]) !== JSON.stringify(this.settings[k]))) {
       this.worlds.clear();
       await this.prepareMissions();
     }
+    if (prev.kunciKeluar && !this.settings.kunciKeluar) for (const s of this.students.values()) if (s.locked) await this.unlock(s.absen);
+    if (prev.tampilNilai !== this.settings.tampilNilai && this.status === 'selesai') await this.kirimHasil();
     if (prev.allowGifts !== false && this.settings.allowGifts === false) {
       await this.cancelOffersOf('hadiah', 'Fitur memberi barang dinonaktifkan guru.');
       this.notifyAll('Guru menonaktifkan fitur memberi barang. Permintaan yang menunggu dibatalkan, barang kembali ke pemiliknya.', 'peringatan');

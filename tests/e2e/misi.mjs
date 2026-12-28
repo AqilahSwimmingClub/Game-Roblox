@@ -98,7 +98,7 @@ try {
     await page.getByRole('button', { name: 'SIAP!' }).click();
     await page.getByText('Ruang Tunggu').waitFor({ timeout: 30000 });
     await page.getByRole('button', { name: 'SIAP', exact: true }).click();
-    await teacher.getByRole('button', { name: '▶ Mulai Permainan' }).click();
+    await teacher.getByRole('button', { name: 'Mulai permainan' }).click();
     await page.waitForFunction(() => window.__edu?.scene === 'kota' && Object.values(window.__edu.sisa ?? {}).reduce((a, b) => a + b, 0) === 3, null, { timeout: 40000 });
     must((await page.evaluate(() => Object.values(window.__edu.sisa).filter((n) => n > 0).length)) === 3, 'tiga soal tidak tersebar di tiga dunia');
     must((await page.locator('.hud-misi').innerText()).includes('(0/3)'), 'pelacak misi bukan 0/3');

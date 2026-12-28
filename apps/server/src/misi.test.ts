@@ -1,10 +1,13 @@
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
-import { worldLayout, type WorldId } from '@eduverse/shared';
+import { bagianBenar, worldLayout, type WorldId } from '@eduverse/shared';
 import { importSources } from './importFiles.js';
 import { simpleTemplate } from './importer.js';
 import { toCsv } from './tableText.js';
-import { planMissions } from './game/missions.js';
+import { acakMisi, planMissions } from './game/missions.js';
+import { bacaPilihan, percobaan } from './ekspedisi.js';
+import { pdfHasil } from './pdfHasil.js';
 
 const D = { subject: 'IPAS', grade: 5, topic: 'Uji', difficulty: 'sedang' as const };
 const file = (name: string, s: string | Buffer) => ({ name, buffer: Buffer.from(s) });
@@ -103,5 +106,64 @@ describe('rencana misi', () => {
     expect(m).toHaveLength(12);
     expect(m.filter((x) => x.questionId.startsWith('laut')).every((x) => x.world === 'laut')).toBe(true);
     expect(m.filter((x) => x.world === 'kota')).toHaveLength(6);
+  });
+});
+
+describe('acak urutan soal per siswa', () => {
+  const soal = Array.from({ length: 12 }, (_, i) => ({ id: `q${i}`, world: i < 3 ? 'laut' : 'semua' }));
+  const misi = planMissions('sesi', soal, ['kota', 'laut']);
+  it('setiap siswa mendapat semua soal tepat sekali, tetap di dunia yang sama, dan susunannya tidak berubah saat dihitung ulang', () => {
+    const a = acakMisi('sesi:a', misi);
+    const b = acakMisi('sesi:b', misi);
+    expect([...a.values()].sort()).toEqual(soal.map((q) => q.id).sort());
+    expect(acakMisi('sesi:a', misi)).toEqual(a);
+    expect([...a]).not.toEqual([...b]);
+    const dunia = new Map(misi.map((m) => [m.questionId, m.world]));
+    for (const m of misi) expect(dunia.get(a.get(m.pointId)!)).toBe(m.world);
+  });
+});
+
+describe('penilaian sebagian (rumus aplikasi CBT)', () => {
+  it('PG kompleks: pilihan salah mengurangi; Benar/Salah: per pernyataan', () => {
+    const k = { type: 'pgk' as const, indices: [0, 2] };
+    expect(bagianBenar(k, { type: 'pgk', indices: [0] })).toBe(0.5);
+    expect(bagianBenar(k, { type: 'pgk', indices: [0, 1] })).toBe(0);
+    expect(bagianBenar(k, { type: 'pgk', indices: [0, 1, 2, 3] })).toBe(0);
+    expect(bagianBenar({ type: 'kategori', values: [0, 1, 0, 1] }, { type: 'kategori', values: [0, 1, 1, 1] })).toBe(0.75);
+    expect(bagianBenar({ type: 'pg', index: 1 }, { type: 'pg', index: 0 })).toBe(0);
+  });
+});
+
+describe('jawaban dari Ekspedisi Pulau', () => {
+  const q = { type: 'pg', options: ['a', 'b', 'c'], answer_key: { type: 'pg' as const, index: 1 } };
+  it('pilihan game dibaca menurut bentuk soalnya', () => {
+    expect(bacaPilihan('pg', 3, 'B')).toEqual({ type: 'pg', index: 1 });
+    expect(bacaPilihan('pg', 3, 'D')).toBeNull();
+    expect(bacaPilihan('bs', 0, 'A')).toEqual({ type: 'bs', value: true });
+    expect(bacaPilihan('pgk', 4, 'A,C')).toEqual({ type: 'pgk', indices: [0, 2] });
+    expect(bacaPilihan('kategori', 3, 'B,S,B')).toEqual({ type: 'kategori', values: [0, 1, 0] });
+    expect(bacaPilihan('kategori', 3, 'B,S')).toBeNull();
+  });
+  it('percobaan berhenti di jawaban benar pertama atau saat jatah habis, juga bila datang dari beberapa anggota tim', () => {
+    const benar = (l: ReturnType<typeof percobaan>) => l.map((x) => x.benar);
+    expect(benar(percobaan(q, [{ p1: 'A', t1: 5, p2: 'B', t2: 9 }], 2))).toEqual([false, true]);
+    expect(benar(percobaan(q, [{ p1: 'A', t1: 5, p2: 'B', t2: 9 }], 1))).toEqual([false]);
+    expect(benar(percobaan(q, [{ p1: 'A', t1: 5 }, { p1: 'B', t1: 3 }], 2))).toEqual([true]);
+    expect(benar(percobaan(q, [{ p1: 'A', t1: 1 }, { p1: 'C', t1: 2 }, { p1: 'B', t1: 3 }], 2))).toEqual([false, true]);
+  });
+});
+
+describe('PDF hasil ujian', () => {
+  const baris = Array.from({ length: 33 }, (_, i) => ({ nama: `Siswa (${i + 1}) Ñ`, kelas: '5A', benar: 8, total: 10, nilai: i ? 80 : null, capaian: i ? 'Baik' : '' }));
+  it('satu kelas 33 siswa muat selembar dengan logo dan nama aplikasi; ukuran kertas mengikuti pilihan', () => {
+    const logo = new Uint8Array(fs.readFileSync(new URL('./aset/kop.png', import.meta.url)));
+    const isi = (kertas: 'A4' | 'F4', l: Uint8Array | null) => Buffer.from(pdfHasil({ sekolah: 'SD Uji', judul: 'Hasil IPAS', ket: ['IPAS. Kelas 5A.'], kelas: '5A', capaian: true, guru: 'Bu Guru', tanggal: '1 Januari 2027', kertas, baris }, l)).toString('latin1');
+    const a = isi('A4', logo);
+    expect(a.startsWith('%PDF-1.4')).toBe(true);
+    expect(a).toContain('/Count 1 ');
+    expect(a).toContain('/Logo Do');
+    expect(a).toContain('(Djawas EduPlay)');
+    expect(a).toContain('[0 0 595.28 841.89]');
+    expect(isi('F4', null)).toContain('[0 0 609.45 935.43]');
   });
 });

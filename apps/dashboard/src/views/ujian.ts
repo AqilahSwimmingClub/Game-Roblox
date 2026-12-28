@@ -1,6 +1,6 @@
-/** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan. Alamat siswa, daftar ujian, dan dialog Buat ujian. */
+/** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan (EDUVERSE atau Ekspedisi Pulau). Alamat siswa, daftar ujian, dan dialog Buat ujian. */
 import QRCode from 'qrcode';
-import { MISI_MAX, WORLDS, type WorldId } from '@eduverse/shared';
+import { GAME_NAMA, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
 import { h, api, btn, formDialog, field, input, toast } from '../lib.js';
 import { me } from '../sesi.js';
 import { listSiswa } from './peserta.js';
@@ -19,8 +19,12 @@ interface UjianItem {
   peserta: number;
   students: number;
   pemilik: string | null;
+  game: GameId;
+  mode: string | null;
 }
 export const STATUS: Record<string, string> = { menunggu: 'Belum dimulai', hitung: 'Hitung mundur', berjalan: 'Sedang dimainkan', jeda: 'Dijeda', selesai: 'Selesai' };
+/** Halaman Pantau: EDUVERSE di dashboard ini, Ekspedisi Pulau di halamannya sendiri (tablet guru menjadi pengatur permainannya). */
+export const linkPantau = (id: string, game?: string) => (game === 'ekspedisi' ? `/ekspedisi/guru.html?ujian=${id}` : `#/sesi/${id}`);
 export const namaKelas = (k: string) => (/^(kelas|semua)\b/i.test(k) ? k : `Kelas ${k}`);
 
 /** Buka lagi permainan yang sudah diakhiri, dengan waktu tambahan. */
@@ -43,6 +47,7 @@ export async function ujianView(): Promise<HTMLElement> {
             const aksi = async (path: string) => {
               await api(`/sessions/${u.id}/${path}`, { method: 'POST', json: {} });
             };
+            const pulau = u.game === 'ekspedisi';
             const ket = [u.subject, u.soal ? `${u.soal} soal` : '', `${u.duration} menit`].filter(Boolean).join(', ');
             return h(
               'div',
@@ -50,16 +55,18 @@ export async function ujianView(): Promise<HTMLElement> {
               h(
                 'div',
                 null,
-                h('h2', null, h('a', { href: `#/sesi/${u.id}` }, u.title)),
+                h('h2', null, h('a', { href: linkPantau(u.id, u.game) }, u.title)),
                 h('p', { class: 'samar' }, `${ket}. ${namaKelas(u.class_name)}. ${u.kode_kelas ? `${u.students} dari ${u.peserta} siswa sudah masuk.` : `Kode kelas ${u.code}, ${u.students} siswa masuk.`}${u.pemilik ? ` Milik ${u.pemilik}.` : ''}`),
-                h('p', null, h('span', { class: `status ${u.status}` }, STATUS[u.status] ?? u.status)),
+                h('p', null, h('span', { class: 'game-tag' }, `${GAME_NAMA[u.game]}${pulau ? (u.mode === 'kelompok' ? ', kelompok' : ', individu') : ''}`), h('span', { class: `status ${u.status}` }, STATUS[u.status] ?? u.status)),
               ),
               h(
                 'div',
                 { class: 'aksi' },
-                h('a', { class: 'btn', href: `#/sesi/${u.id}` }, 'Pantau'),
+                h('a', { class: pulau && u.status !== 'selesai' ? 'btn utama' : 'btn', href: linkPantau(u.id, u.game) }, 'Pantau'),
                 h('a', { class: 'btn', href: `#/sesi/${u.id}/hasil` }, 'Hasil'),
-                u.status === 'menunggu'
+                pulau
+                  ? null
+                  : u.status === 'menunggu'
                   ? btn('Mulai permainan', 'utama', async () => {
                       await aksi('start');
                       location.hash = `#/sesi/${u.id}`;
@@ -113,10 +120,13 @@ async function buatUjian(awal?: PaketKey) {
     location.hash = '#/soal';
     return;
   }
-  const sama = (p: PaketKey) => awal && p.subject === awal.subject && p.grade === awal.grade && p.topic === awal.topic && p.source === awal.source && p.owner === awal.owner;
+  const sama = (p: PaketKey) => awal && p.subject === awal.subject && p.grade === awal.grade && p.topic === awal.topic && p.owner === awal.owner;
   const opsi = (p: Paket) => h('option', { value: String(paket.indexOf(p)), selected: !!sama(p) }, `${paketName(p)} (${p.n} soal)${p.ownerName ? ` — ${p.ownerName}` : ''}`);
-  const contoh = paket.filter((p) => p.source === 'bawaan');
-  const pilih = h('select', { class: 'in', 'data-field': 'paket' }, ...paket.filter((p) => p.source === 'guru').map(opsi), contoh.length ? h('optgroup', { label: 'Soal contoh EDUVERSE' }, ...contoh.map(opsi)) : null);
+  const pilih = h('select', { class: 'in', 'data-field': 'paket' }, ...paket.map(opsi));
+  const game = h('select', { class: 'in', 'data-field': 'game' }, h('option', { value: 'eduverse' }, 'EDUVERSE (jelajah dunia, main sendiri-sendiri)'), h('option', { value: 'ekspedisi' }, 'Ekspedisi Pulau (individu atau kelompok)'));
+  const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu, untuk ulangan'), h('option', { value: 'kelompok' }, 'Kelompok, untuk refleksi bersama'));
+  const tim = h('select', { class: 'in', 'data-field': 'tim' }, ...[2, 3, 4].map((n) => h('option', { value: String(n), selected: n === 4 }, `${n} tim`)));
+  const penilaian = h('select', { class: 'in', 'data-field': 'penilaian' }, h('option', { value: 'penuh' }, 'Harus benar semua untuk mendapat nilai'), h('option', { value: 'sebagian' }, 'Nilai sebagian sesuai jumlah yang benar'));
   const judul = input('judul', { maxlength: 100 });
   const waktu = input('waktu', { type: 'number', min: '3', max: '120', inputmode: 'numeric' });
   const jumlah = input('jumlah', { type: 'number', min: '1', max: String(MISI_MAX), inputmode: 'numeric' });
@@ -129,6 +139,10 @@ async function buatUjian(awal?: PaketKey) {
   const kodeKelas = cek('kode-kelas', 'Siswa masuk dengan satu kode kelas, tanpa kode di kartu', !kelas.length);
   const nama = input('kelas', { maxlength: 40, placeholder: 'mis. 5B', value: me().classes.length === 1 ? me().classes[0] : '' });
   const setujui = cek('setujui', 'Guru menyetujui identitas siswa sebelum bermain', true);
+  const acakSoal = cek('acakSoal', 'Acak urutan soal', true);
+  const acakOpsi = cek('acakOpsi', 'Acak urutan pilihan jawaban', true);
+  const tampilNilai = cek('tampilNilai', 'Tampilkan nilai kepada siswa setelah selesai', true);
+  const kunci = cek('kunci', 'Kunci ujian bila siswa keluar dari halaman', true);
   const kesempatan = cek('kesempatan', 'Kesempatan kedua bila jawaban belum tepat (nilainya setengah)', true);
   const papan = cek('papan', 'Tampilkan papan skor kepada siswa selama bermain', true);
   const dunia = WORLDS.filter((w) => w.tersedia).map((w) => ({ id: w.id, ...cek(`dunia-${w.id}`, w.nama, true) }));
@@ -145,15 +159,26 @@ async function buatUjian(awal?: PaketKey) {
     field('Nama kelas', nama),
     setujui.el,
   );
+  const pulau = () => game.value === 'ekspedisi';
+  const isiMode = h('div', { class: 'kisi' }, field('Cara bermain', mode), field('Jumlah tim', tim));
+  const khusus = h('div', null, acakSoal.el, acakOpsi.el, tampilNilai.el, kunci.el, h('p', { class: 'samar' }, 'Siswa yang membuka tab atau aplikasi lain terkunci sampai Anda menekan Buka kunci di Pantau.'));
+  const ketMode = h('p', { class: 'samar' });
   const atur = () => {
+    isiMode.hidden = !pulau();
+    ketMode.hidden = !pulau();
+    ketMode.textContent = mode.value === 'kelompok' ? 'Jawaban setiap anggota menjadi nilai timnya. Nilai kelompok tampil di Hasil, tetapi tidak masuk Arsip Nilai.' : 'Setiap siswa mengerjakan semua soal sendiri. Soal isian dan menjodohkan dilewati.';
+    tim.parentElement!.hidden = mode.value !== 'kelompok';
+    khusus.hidden = papan.el.hidden = isiDunia.hidden = isiBarang.hidden = setujui.el.hidden = pulau();
     isiKelas.hidden = kodeKelas.i.checked;
     isiKode.hidden = !kodeKelas.i.checked;
   };
   kodeKelas.i.addEventListener('change', atur);
+  const isiDunia = h('fieldset', null, h('legend', null, 'Dunia yang terhubung lubang dimensi'), h('div', { class: 'cek-kisi' }, ...dunia.map((x) => x.el)));
+  const isiBarang = h('fieldset', null, h('legend', null, 'Barang virtual'), hadiah.el, tukar.el);
   const p = () => paket[Number(pilih.value)]!;
   const hitung = () => {
     const n = Math.min(Number(jumlah.value) || p().n, p().n, MISI_MAX);
-    info.textContent = `${n} soal = ${n} titik misi untuk setiap siswa.${n < p().n ? ` Diambil acak dari ${p().n} soal.` : ''}`;
+    info.textContent = `${n} soal = ${n} titik misi untuk setiap ${pulau() && mode.value === 'kelompok' ? 'tim' : 'siswa'}.${n < p().n ? ` Diambil acak dari ${p().n} soal.` : ''}`;
   };
   const ganti = () => {
     judul.value = paketName(p()).slice(0, 100);
@@ -162,6 +187,11 @@ async function buatUjian(awal?: PaketKey) {
     jumlah.placeholder = `Semua (${p().n} soal)`;
     hitung();
   };
+  for (const x of [game, mode])
+    x.addEventListener('change', () => {
+      atur();
+      hitung();
+    });
   pilih.addEventListener('change', ganti);
   jumlah.addEventListener('input', hitung);
   ganti();
@@ -171,11 +201,14 @@ async function buatUjian(awal?: PaketKey) {
     'Buat ujian',
     [
       field('Paket soal', pilih),
-      field('Nama ujian', judul),
-      field('Waktu (menit)', waktu),
+      field('Game', game),
+      isiMode,
+      ketMode,
+      h('div', { class: 'kisi' }, field('Nama ujian', judul), field('Waktu (menit)', waktu)),
       isiKelas,
       isiKode,
-      h('fieldset', null, h('legend', null, 'Aturan'), kesempatan.el, papan.el),
+      h('fieldset', null, h('legend', null, 'Aturan'), khusus, kesempatan.el, papan.el),
+      field('Penilaian soal PG kompleks dan Benar/Salah', penilaian),
       h(
         'details',
         null,
@@ -183,9 +216,9 @@ async function buatUjian(awal?: PaketKey) {
         h(
           'div',
           { class: 'col', style: 'margin-top:.8rem' },
-          h('fieldset', null, h('legend', null, 'Dunia yang terhubung lubang dimensi'), h('div', { class: 'cek-kisi' }, ...dunia.map((x) => x.el))),
+          isiDunia,
           field('Jumlah soal', jumlah, 'Kosongkan bila semua soal dipakai.'),
-          h('fieldset', null, h('legend', null, 'Barang virtual'), hadiah.el, tukar.el),
+          isiBarang,
           kelas.length ? kodeKelas.el : null,
         ),
       ),
@@ -199,7 +232,7 @@ async function buatUjian(awal?: PaketKey) {
       const pk = p();
       const ids = await paketIds(pk);
       const n = Math.min(Number(jumlah.value) || ids.length, MISI_MAX);
-      const r = await api<{ id: string }>(`/sessions${pk.owner ? `?pemilik=${pk.owner}` : ''}`, {
+      const r = await api<{ id: string; dilewati?: number }>(`/sessions${pk.owner ? `?pemilik=${pk.owner}` : ''}`, {
         method: 'POST',
         json: {
           title: judul.value.trim() || paketName(pk).slice(0, 100),
@@ -207,18 +240,21 @@ async function buatUjian(awal?: PaketKey) {
           questionIds: n < ids.length ? acak(ids).slice(0, n) : ids,
           settings: {
             questionMode: 'misi',
-            questionSource: pk.source,
+            game: game.value,
+            ...(pulau() ? { mode: mode.value, tim: Number(tim.value) } : { acakSoal: acakSoal.i.checked, acakOpsi: acakOpsi.i.checked, tampilNilai: tampilNilai.i.checked, kunciKeluar: kunci.i.checked }),
+            penilaian: penilaian.value,
             durationMinutes: Math.round(Number(waktu.value)) || pk.duration,
             worlds,
             secondChance: kesempatan.i.checked,
             showLeaderboard: papan.i.checked,
-            requireApproval: kodeKelas.i.checked && setujui.i.checked,
+            requireApproval: !pulau() && kodeKelas.i.checked && setujui.i.checked,
             allowGifts: hadiah.i.checked,
             allowTrades: tukar.i.checked,
           },
         },
       });
-      location.hash = `#/sesi/${r.id}`;
+      if (r.dilewati) alert(`${r.dilewati} soal isian atau menjodohkan dilewati, karena Ekspedisi Pulau memakai pilihan.`);
+      location.href = linkPantau(r.id, game.value);
     },
     '40rem',
   );

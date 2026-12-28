@@ -1,5 +1,5 @@
 /** Guru (khusus admin): akun guru dan kelas yang dipegangnya. */
-import { h, api, btn, toast, tabel, formDialog, field, input } from '../lib.js';
+import { h, api, btn, toast, tabel, formDialog, field, input, sandi as kolomSandi } from '../lib.js';
 
 interface Guru {
   id: string;
@@ -12,13 +12,13 @@ function dialogGuru(g: Guru | null, muat: () => Promise<void>) {
   const nama = input('nama', { maxlength: 80, value: g?.name ?? '' });
   const kelas = input('kelas', { maxlength: 300, value: g?.classes.join(', ') ?? '', placeholder: '5A, 5B' });
   const username = input('username', { maxlength: 120, value: g?.username ?? '', autocapitalize: 'none' });
-  const sandi = input('password', { type: 'text', maxlength: 100, autocomplete: 'new-password' });
+  const { el: kotakSandi, i: sandi } = kolomSandi('password', { maxlength: 100, autocomplete: 'new-password' });
   formDialog(
     g ? 'Ubah akun guru' : 'Tambah guru',
     [
       field('Nama', nama),
       field('Kelas yang dipegang', kelas, 'Pisahkan dengan koma bila lebih dari satu.'),
-      h('div', { class: 'kisi' }, field('Username', username), field(g ? 'Password baru' : 'Password', sandi, g ? 'Kosongkan bila tidak diganti.' : 'Minimal 8 karakter.')),
+      h('div', { class: 'kisi' }, field('Username', username), field(g ? 'Password baru' : 'Password', kotakSandi, g ? 'Kosongkan bila tidak diganti.' : 'Minimal 8 karakter.')),
     ],
     'Simpan',
     async () => {

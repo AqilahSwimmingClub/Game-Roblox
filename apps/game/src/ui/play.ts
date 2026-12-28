@@ -191,7 +191,7 @@ export function showQuestion(q: PublicQuestion, submit: (a: AnswerPayload) => Pr
       let kunci = '';
       if (r.correctAnswer?.type === 'isian') kunci = ` Jawaban yang benar: ${r.correctAnswer.text}.`;
       if (r.correctAnswer?.type === 'jodoh') kunci = ' Pasangan yang benar: ' + q.options.map((l, i) => `${l} → ${q.right[(r.correctAnswer as { pairs: number[] }).pairs[i]!] ?? '?'}`).join('; ') + '.';
-      footer.append(h('div', { class: 'stempel salah pop' }, 'Hampir!'), h('div', { class: 'center', style: 'font-weight:800' }, `Tidak apa-apa, misi ini selesai tanpa poin. Jawaban yang benar ditandai hijau.${kunci}`));
+      footer.append(h('div', { class: 'stempel salah pop' }, r.sebagian ? `Benar sebagian, +${r.sebagian}` : 'Hampir!'), h('div', { class: 'center', style: 'font-weight:800' }, `Tidak apa-apa, misi ini selesai ${r.sebagian ? 'dengan sebagian poin' : 'tanpa poin'}. Jawaban yang benar ditandai hijau.${kunci}`));
     }
     if (r.explanation) footer.append(h('div', { class: 'panel tipis', style: 'padding:10px 14px;font-weight:700' }, rich(r.explanation)));
     footer.append(btn('LANJUT JELAJAH', 'biru besar', close));
@@ -223,7 +223,10 @@ function confetti(layer: HTMLElement) {
 
 /** Layar 12 — Hasil Akhir. */
 export function showFinal(r: FinalResultMsg, onPodium: () => void) {
-  const layer = h('div', { class: 'screen gelap', style: 'z-index:26' });
+  // dikirim ulang saat guru menampilkan atau menyembunyikan nilai: langsung ganti isinya
+  const lama = document.getElementById('hasil-akhir');
+  lama?.remove();
+  const layer = h('div', { id: 'hasil-akhir', class: 'screen gelap', style: 'z-index:26' });
   const big = h('div', { class: 'countdown', style: 'font-size:min(14vw,90px)' }, 'Waktu Habis!');
   layer.appendChild(big);
   ui.add(layer);
@@ -236,18 +239,20 @@ export function showFinal(r: FinalResultMsg, onPodium: () => void) {
         h(
           'div',
           { class: 'tiles' },
+          typeof r.nilai === 'number' ? h('div', { class: 'tile', style: 'background:#E3D7FF' }, h('div', { class: 'v' }, String(r.nilai).replace('.', ',')), h('div', { class: 'k' }, 'Nilai')) : null,
           h('div', { class: 'tile', style: 'background:#FFC93C' }, h('div', { class: 'v' }, String(r.poin)), h('div', { class: 'k' }, 'Total poin')),
           h('div', { class: 'tile', style: 'background:#BFEBD1' }, h('div', { class: 'v' }, `${r.benar}/${r.dijawab}`), h('div', { class: 'k' }, 'Benar / dijawab')),
           h('div', { class: 'tile', style: 'background:#CFE6FF' }, h('div', { class: 'v' }, r.rank ? `#${r.rank}` : '—'), h('div', { class: 'k' }, `dari ${r.total} siswa`)),
         ),
         h('p', { class: 'center', style: 'font-weight:900;margin:0' }, `Misi selesai: ${r.dijawab}${r.target ? ` dari ${r.target}` : ''}${r.waktuMs ? ` · Waktu: ${formatWaktu(r.waktuMs)}` : ''}`),
         h('div', { class: 'row wrap', style: 'justify-content:center' }, ...(r.lencana.length ? r.lencana : ['Berani Mencoba']).map((l) => h('span', { class: 'lencana' }, `Lencana: ${l}`))),
+        r.nilai === null ? h('p', { class: 'center', style: 'font-weight:900;margin:0' }, 'Nilaimu akan diberitahukan gurumu.') : null,
         h('p', { class: 'center muted', style: 'font-weight:800;margin:0' }, r.saran),
         h('p', { class: 'center', style: 'font-weight:900;margin:0' }, 'Tunggu gurumu membuka Podium Juara…'),
         btn('Tutup', 'putih', () => (layer.remove(), onPodium())),
       ),
     );
-  }, 1800);
+  }, lama ? 0 : 1800);
   return { close: () => layer.remove() };
 }
 
@@ -323,9 +328,9 @@ export function showMap(px: number, pz: number, points: { x: number; z: number; 
   ui.add(layer);
 }
 
-export function blocker(title: string, text: string, action?: { label: string; fn: () => void }) {
-  document.getElementById('blocker')?.remove();
-  const el = h('div', { id: 'blocker', class: 'screen gelap', style: 'z-index:40' }, h('div', { class: 'panel card col center pop', style: 'align-items:center' }, h('h2', null, title), h('p', { style: 'font-weight:800' }, text), action ? btn(action.label, 'hijau', action.fn) : null));
+export function blocker(title: string, text: string, action?: { label: string; fn: () => void }, id = 'blocker') {
+  document.getElementById(id)?.remove();
+  const el = h('div', { id, class: 'screen gelap', style: 'z-index:40' }, h('div', { class: 'panel card col center pop', style: 'align-items:center' }, h('h2', null, title), h('p', { style: 'font-weight:800' }, text), action ? btn(action.label, 'hijau', action.fn) : null));
   ui.add(el);
   return { close: () => el.remove() };
 }

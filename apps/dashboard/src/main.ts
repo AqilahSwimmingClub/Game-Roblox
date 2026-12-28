@@ -1,4 +1,4 @@
-/** Dashboard Guru EDUVERSE — menu & fungsi seperti aplikasi CBT. Router hash: #/, #/sesi/:id(/hasil|/papan), #/soal(/paket/…), #/peserta, #/arsip, #/guru, #/pengaturan. */
+/** Dashboard Guru Djawas EduPlay — menu & fungsi seperti aplikasi CBT. Router hash: #/, #/sesi/:id(/hasil|/papan), #/soal(/paket/…), #/peserta, #/arsip, #/guru, #/pengaturan. */
 import './style.css';
 import { h, api, btn, runLeave, ApiError, setToken } from './lib.js';
 import { me, lupakan, muatSaya, sudahMasuk } from './sesi.js';
@@ -32,7 +32,7 @@ function buildBar() {
     h(
       'div',
       null,
-      h('div', { class: 'merek' }, h('img', { src: `${import.meta.env.BASE_URL}icon.svg`, alt: '' }), h('div', null, h('strong', null, 'EDUVERSE'), teacherEl)),
+      h('div', { class: 'merek' }, h('img', { src: `${import.meta.env.BASE_URL}merek/ikon-192.png`, alt: '' }), h('div', null, h('strong', null, 'Djawas EduPlay'), teacherEl)),
       btn('Keluar', 'kecil', async () => {
         await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
         setToken('');

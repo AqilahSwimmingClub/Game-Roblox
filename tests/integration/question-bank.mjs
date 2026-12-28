@@ -55,21 +55,12 @@ try {
   const login = await http('/auth/login', { method: 'POST', body: { email, password: 'bank-pass-123' } });
   token = login.body.token;
 
-  await check('Bank kosong + sumber bawaan "Hanya Soal Guru" → sesi ditolak dengan pesan jelas (tidak diam-diam memakai soal contoh)', async () => {
+  await check('Bank kosong → sesi ditolak dengan pesan jelas; tidak ada lagi soal bawaan yang bisa dimuat', async () => {
     const r = await http('/sessions', { method: 'POST', body: { title: 'Kosong', className: '5A', settings: {} } });
-    expect(r.status === 400 && /Bank soal untuk pilihan ini kosong/.test(r.body.error) && /Hanya Soal Guru/.test(r.body.error), JSON.stringify(r));
+    expect(r.status === 400 && /Bank soal untuk pilihan ini kosong/.test(r.body.error), JSON.stringify(r));
+    expect((await http('/questions/sample', { method: 'POST' })).status === 404, 'soal contoh masih bisa dimuat');
+    expect((await http('/questions/stats')).body.total === 0, 'bank tidak kosong');
     return r.body.error;
-  });
-  await check('Muat soal bawaan → tercatat terpisah sebagai "bawaan"; sesi "Hanya Soal Guru" tetap ditolak', async () => {
-    const s = await http('/questions/sample', { method: 'POST' });
-    expect(s.body.inserted > 0, JSON.stringify(s.body));
-    const st = await http('/questions/stats');
-    expect(st.body.bySource.bawaan === s.body.inserted && st.body.bySource.guru === 0, JSON.stringify(st.body.bySource));
-    const r = await http('/sessions', { method: 'POST', body: { title: 'Guru', className: '5A', settings: { questionSource: 'guru' } } });
-    expect(r.status === 400, `status ${r.status}`);
-    const ok = await http('/questions/pool-count', { method: 'POST', body: { settings: { questionSource: 'bawaan' } } });
-    expect(ok.body.total === s.body.inserted, JSON.stringify(ok.body));
-    return `bawaan ${st.body.bySource.bawaan}, guru 0`;
   });
 
   const ids = {};
@@ -149,19 +140,18 @@ try {
     return `tipe: ${p.body.rows.map((r) => r.question.type).join(', ')}`;
   });
 
-  await check('Saringan sesi: sumber, mapel, kesulitan, soal terpilih, acak N', async () => {
-    const all = (await http('/questions/pool-count', { method: 'POST', body: { settings: { questionSource: 'guru' } } })).body.total;
-    const gab = (await http('/questions/pool-count', { method: 'POST', body: { settings: { questionSource: 'gabungan' } } })).body.total;
-    const sulit = (await http('/questions/pool-count', { method: 'POST', body: { settings: { questionSource: 'guru', difficulties: ['sulit'] } } })).body.total;
-    const ipas = (await http('/questions/pool-count', { method: 'POST', body: { settings: { questionSource: 'guru', subjects: ['IPAS'] } } })).body.total;
-    expect(all === 35 && gab > all && sulit === 10 && ipas === 4, JSON.stringify({ all, gab, sulit, ipas }));
-    const rnd = await http('/sessions', { method: 'POST', body: { title: 'Acak', className: '5A', settings: { questionSource: 'guru', randomCount: 5 } } });
+  await check('Saringan sesi: mapel, kesulitan, soal terpilih, acak N', async () => {
+    const all = (await http('/questions/pool-count', { method: 'POST', body: { settings: {} } })).body.total;
+    const sulit = (await http('/questions/pool-count', { method: 'POST', body: { settings: { difficulties: ['sulit'] } } })).body.total;
+    const ipas = (await http('/questions/pool-count', { method: 'POST', body: { settings: { subjects: ['IPAS'] } } })).body.total;
+    expect(all === 35 && sulit === 10 && ipas === 4, JSON.stringify({ all, sulit, ipas }));
+    const rnd = await http('/sessions', { method: 'POST', body: { title: 'Acak', className: '5A', settings: { randomCount: 5 } } });
     expect(rnd.status === 200 && rnd.body.questionCount === 5, JSON.stringify(rnd.body));
-    return `guru ${all}, gabungan ${gab}, sulit ${sulit}, IPAS ${ipas}, acak 5 → ${rnd.body.questionCount}`;
+    return `semua ${all}, sulit ${sulit}, IPAS ${ipas}, acak 5 → ${rnd.body.questionCount}`;
   });
 
-  await check('Sesi "Hanya Soal Guru" dengan soal terpilih: siswa mendapat soal guru (bergambar) di dunia game, kunci tidak bocor, dinilai server', async () => {
-    const sess = await http('/sessions', { method: 'POST', body: { title: 'Soal Guru', className: '5A', settings: { questionSource: 'guru', requireApproval: false, secondChance: false }, questionIds: [ids.img] } });
+  await check('Sesi dengan soal terpilih: siswa mendapat soal guru (bergambar) di dunia game, kunci tidak bocor, dinilai server', async () => {
+    const sess = await http('/sessions', { method: 'POST', body: { title: 'Soal Guru', className: '5A', settings: { requireApproval: false, secondChance: false }, questionIds: [ids.img] } });
     expect(sess.status === 200 && sess.body.questionCount === 1, JSON.stringify(sess.body));
     ids.session = sess.body.id;
     await http(`/sessions/${sess.body.id}/start`, { method: 'POST' });
@@ -207,14 +197,6 @@ try {
     const r2 = JSON.stringify((await http(`/sessions/${ids.session}/results`)).body);
     expect(r2.includes('Raka punya 3/4 kue'), 'riwayat hilang setelah soal dihapus');
     return 'cuplikan soal pada jawaban dipakai';
-  });
-
-  await check('Hapus semua soal bawaan → soal guru tidak tersentuh', async () => {
-    const before = (await http('/questions/stats')).body.bySource;
-    const d = await http('/questions/delete-bawaan', { method: 'POST' });
-    const after = (await http('/questions/stats')).body.bySource;
-    expect(d.body.deleted === before.bawaan && after.bawaan === 0 && after.guru === before.guru, JSON.stringify({ before, after }));
-    return `${d.body.deleted} soal bawaan dihapus · soal guru tetap ${after.guru}`;
   });
 
   await check('Bank soal dilindungi login: tanpa token → 401', async () => {

@@ -8,6 +8,16 @@ Satu soal = satu titik misi. Kodenya ada di `apps/ekspedisi/`.
 | Siswa | `/ekspedisi/` |
 | Guru | `/ekspedisi/guru.html` |
 
+
+## Dipakai dari Dashboard
+
+Di Dashboard Guru tekan **Buat ujian**, lalu pilih game **Ekspedisi Pulau** (individu atau kelompok). Tombol **Pantau** membuka `/ekspedisi/guru.html?ujian=…` dan menyiapkan ruangnya.
+
+- Soal, siswa, dan nilainya satu dengan Dashboard. Siswa memakai kode pribadi di kartunya, atau kode ruang.
+- Tablet yang pertama membuka Pantau menjadi pengatur permainan; halaman itu harus tetap terbuka sampai selesai.
+- Pilihan jawaban dikirim ke server setiap 15 detik dan saat permainan berakhir. Server menilainya sendiri dari kunci Bank Soal. Bonus beruntun hanya memengaruhi peringkat, bukan nilai.
+- `guru.html?mandiri` menjalankan cara lama (paket soal di tablet, tanpa Dashboard) untuk uji.
+
 ## Mencoba tanpa pengaturan apa pun (Mode Demo)
 
 Di komputer: `npm install`, lalu `npm run ekspedisi`, buka http://localhost:5175/ekspedisi/.

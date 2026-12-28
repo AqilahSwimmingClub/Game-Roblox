@@ -5,6 +5,7 @@ import { warnaPeserta } from '../data/bot.js';
 import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
 import { el, h, ikon, konfeti } from '../ui.js';
 import { bukaKuis } from './kuis.js';
+import { SERVER_URL } from '../../../dashboard/src/server.ts';
 import { aturBisu, bisu, siapkanSuara, suara, suasana } from './suara.js';
 
 const app = el('app');
@@ -87,11 +88,17 @@ function lobi(pesan = '') {
   let tim = null;
   let meta = null;
   const demo = params.has('demo') || !firebaseTerisi();
+  const isian = h('div', { class: 'dua' }, h('label', null, 'Nama', nama), h('label', null, 'Absen', absen));
+  const sapa = h('p', { class: 'sapa', hidden: true });
+  let ruang = ''; // kode ruang Firebase; berbeda dari yang diketik bila siswa memakai kode pribadi
+  let milikku = null; // nama & absen dari kode pribadi
+  let urutan = 0;
   const form = h(
     'form',
     { class: 'lobi kaca', novalidate: true },
-    h('label', null, 'Kode ruang', kode),
-    h('div', { class: 'dua' }, h('label', null, 'Nama', nama), h('label', null, 'Absen', absen)),
+    h('label', null, 'Kode dari guru atau kartumu', kode),
+    isian,
+    sapa,
     pilihTim,
     galat,
     masuk,
@@ -99,7 +106,7 @@ function lobi(pesan = '') {
   const layar = h(
     'div',
     { class: 'layar-lobi' },
-    h('div', { class: 'judul-game' }, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Daki gunung api, naik perahu, menyelam ke kapal karam. Jawab soalnya, temukan artefaknya!'), h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), h('a', { class: 'tbl polos', href: `${import.meta.env.BASE_URL}guru.html${location.search.includes('demo') ? '?demo' : ''}` }, 'Masuk sebagai Guru'))),
+    h('div', { class: 'judul-game' }, h('img', { class: 'merek-lobi', src: `${import.meta.env.BASE_URL}merek/logo.webp`, alt: 'Djawas EduPlay', width: 614, height: 895 }), h('div', null, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Daki gunung api, naik perahu, menyelam ke kapal karam. Jawab soalnya, temukan artefaknya!'), h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), h('a', { class: 'tbl polos', href: params.has('demo') ? `${import.meta.env.BASE_URL}guru.html?demo` : '/guru/' }, 'Masuk sebagai Guru')))),
     form,
   );
   if (demo) form.prepend(h('p', { class: 'ket-demo' }, 'Mode Demo: kode ruang hanya berlaku di perangkat ini.'));
@@ -107,18 +114,34 @@ function lobi(pesan = '') {
 
   const lihatRuang = async () => {
     kode.value = bersihKode(kode.value);
+    const ini = ++urutan;
     meta = null;
+    ruang = kode.value;
+    milikku = null;
+    isian.hidden = false;
+    sapa.hidden = true;
     pilihTim.hidden = true;
     if (kode.value.length !== 6) return;
     try {
-      const toko = await tokoSiswa();
-      meta = await new Sesi(toko, kode.value).meta();
+      const r = demo ? null : await tanyaServer(kode.value);
+      if (ini !== urutan) return;
+      if (r?.game === 'eduverse') return void (location.href = `/?kode=${kode.value}`);
+      if (r?.kode) ruang = r.kode;
+      if (r?.absen) {
+        milikku = { nama: bersihNama(r.nama), absen: r.absen };
+        sapa.textContent = `Halo, ${r.nama}! Nomor absen ${r.absen}.`;
+        sapa.hidden = false;
+        isian.hidden = true;
+      }
+      const m = r?.error && r.status === 403 ? null : await new Sesi(await tokoSiswa(), ruang).meta();
+      if (ini !== urutan) return;
+      meta = m;
       if (meta?.mode === 'kelompok') {
         tim = meta.tim.includes(tim) ? tim : null;
         pilihTim.replaceChildren(...meta.tim.map((id) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === tim), style: `--tim:${TIM[id].warna}`, onclick: (e) => ((tim = id), pilihTim.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget)))) }, TIM[id].nama)));
         pilihTim.hidden = false;
       }
-      galat.textContent = meta ? '' : 'Kode ruang tidak ditemukan. Cek lagi kode di layar guru.';
+      galat.textContent = meta ? '' : (r?.error ?? (r?.game ? 'Gurumu belum membuka ruangnya. Tunggu sebentar, lalu tekan MASUK lagi.' : 'Kode ruang tidak ditemukan. Cek lagi kode di layar guru.'));
     } catch (e) {
       galat.textContent = pesanGalat(e);
     }
@@ -129,20 +152,20 @@ function lobi(pesan = '') {
     e.preventDefault();
     siapkanSuara();
     galat.textContent = '';
-    const n = bersihNama(nama.value);
-    const a = Number(absen.value);
-    if (bersihKode(kode.value).length !== 6) return (galat.textContent = 'Kode ruang terdiri dari 6 huruf/angka.');
+    if (bersihKode(kode.value).length !== 6) return (galat.textContent = 'Kode terdiri dari 6 huruf/angka.');
+    if (!meta) await lihatRuang();
+    const n = milikku?.nama ?? bersihNama(nama.value);
+    const a = milikku?.absen ?? Number(absen.value);
+    if (!meta) return;
     if (!n) return (galat.textContent = 'Tulis namamu dulu.');
     if (!Number.isInteger(a) || a < 1 || a > 99) return (galat.textContent = 'Nomor absen diisi angka 1 sampai 99.');
     masuk.disabled = true;
     masuk.textContent = 'MASUK…';
     try {
-      if (!meta) await lihatRuang();
-      if (!meta) return;
       if (meta.mode === 'kelompok' && !tim) return (galat.textContent = 'Pilih timmu dulu.');
-      ingat.tulis('siswa', { nama: n, absen: a });
+      if (!milikku) ingat.tulis('siswa', { nama: n, absen: a });
       layarPenuh();
-      await masukRuang(await tokoSiswa(), kode.value, { nama: n, absen: a, tim: meta.mode === 'kelompok' ? tim : null });
+      await masukRuang(await tokoSiswa(), ruang, { nama: n, absen: a, tim: meta.mode === 'kelompok' ? tim : null });
     } catch (x) {
       console.error(x);
       galat.textContent = pesanGalat(x);
@@ -151,6 +174,16 @@ function lobi(pesan = '') {
       masuk.textContent = 'MASUK';
     }
   });
+}
+/** Tanya server kode ini milik siapa dan untuk game yang mana. null = server tidak terjangkau; ruangnya tetap dicari di Firebase. */
+async function tanyaServer(kode) {
+  try {
+    const r = await fetch(`${SERVER_URL}/api/public/masuk/${kode}`, { signal: AbortSignal.timeout(8000) });
+    const d = await r.json();
+    return { ...d, status: r.status };
+  } catch {
+    return null;
+  }
 }
 let toko; // janji, supaya permintaan bersamaan tetap memakai satu sambungan
 const tokoSiswa = () =>

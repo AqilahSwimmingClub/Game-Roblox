@@ -1,4 +1,4 @@
-/* Dashboard Guru EDUVERSE — tampilan disamakan dengan aplikasi CBT (Djawas Digital Test): kepala biru tua, menu timbul, panel putih. */
+/* Dashboard Guru Djawas EduPlay — tampilan disamakan dengan aplikasi CBT (Djawas Digital Test): kepala biru tua, menu timbul, panel putih. */
 :root {
   --biru: #172b4a;
   --biru-muda: #1568bd;
@@ -133,10 +133,9 @@ th, td { padding: .55rem .6rem; border-bottom: 1px solid var(--garis); vertical-
 
 /* ---------- masuk: logo di sisi putih, formulir di sisi biru tua ---------- */
 .masuk { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--biru); }
-.masuk-logo { min-height: 10rem; padding: 1.2rem; display: grid; place-content: center; justify-items: center; gap: .5rem; text-align: center; background: #fff; border-bottom: 5px solid var(--kuning); }
-.masuk-logo img { width: clamp(76px, 20vmin, 190px); height: auto; border-radius: 22%; }
-.masuk-logo b { font: 800 clamp(1.9rem, 6.5vmin, 3.4rem)/1 var(--judul); color: var(--biru); letter-spacing: .03em; }
-.masuk-logo span { color: var(--abu); font-weight: 600; }
+.masuk-logo { min-height: 13rem; padding: 1.2rem; display: grid; place-content: center; justify-items: center; gap: .5rem; text-align: center; background: #fff; border-bottom: 5px solid var(--kuning); }
+.masuk-logo { position: relative; }
+.masuk-logo img { position: absolute; inset: .6rem; width: calc(100% - 1.2rem); height: calc(100% - 1.2rem); object-fit: contain; }
 .masuk-isi { padding: 1.5rem 1rem 2.5rem; display: grid; align-content: start; justify-items: center; color: #fff; }
 .masuk .kotak { width: min(26rem, 100%); display: grid; gap: 1.1rem; padding: 1.6rem 1.5rem 1.75rem; border-radius: 22px; background: linear-gradient(#26436d, #1d3558); box-shadow: inset 0 1.5px 0 #5f82b3, 0 7px 0 #0d1b30, 0 22px 34px rgb(4 12 26 / .55); }
 .masuk .kepala { text-align: center; }
@@ -149,11 +148,14 @@ th, td { padding: .55rem .6rem; border-bottom: 1px solid var(--garis); vertical-
 .masuk a { color: #ffd488; font-weight: 600; text-align: center; }
 .masuk .err { padding: .7rem .9rem; border-radius: 12px; background: #fff; }
 .sandi { position: relative; display: block; }
-.sandi .in { padding-right: 5.4rem; }
-.sandi button { position: absolute; right: .4rem; top: 7px; height: 40px; padding: 0 .8rem; border: 0; border-radius: 10px; background: #d9e5f3; color: var(--biru); font-weight: 600; cursor: pointer; }
+.sandi .in { padding-right: 3.6rem; }
+.sandi .in::-ms-reveal { display: none; }
+.sandi button { position: absolute; right: .2rem; top: 0; bottom: 0; width: 48px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: var(--biru); cursor: pointer; }
+.sandi button[aria-pressed='true'] .coret { display: none; }
 @media (min-width: 540px) and (orientation: landscape) {
   .masuk { grid-template: 1fr / 1fr 1fr; }
   .masuk-logo { position: sticky; top: 0; height: 100dvh; border-bottom: 0; border-right: 6px solid var(--kuning); }
+  .masuk-logo img { inset: 6%; width: 88%; height: 88%; }
   .masuk-isi { align-content: center; padding: 1.5rem 2rem 2rem; }
 }
 
@@ -320,3 +322,13 @@ th small { font-weight: 400; }
   table.data td .aksi { justify-content: flex-start; margin-top: .3rem; }
   .judul > .aksi > .btn { flex: 1 1 auto; }
 }
+
+/* ---------- pantau ---------- */
+.cap.kunci { background: #f8d9d6; color: #8c1d14; }
+.cap.awas { background: #ffedb8; color: #5c4300; }
+.cap.mengerjakan { background: #d8efe1; color: #0d5430; }
+.cap.selesai { background: #d9eafb; color: #0f4a86; }
+.aturan-kunci { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding-top: .8rem; border-top: 1px solid var(--garis); }
+.aturan-kunci p { margin: 0; flex: 1 1 16rem; }
+.pantau input[type='checkbox'] { width: 1.35rem; height: 1.35rem; accent-color: var(--biru-muda); }
+.game-tag { display: inline-block; margin-right: .5rem; padding: .1rem .6rem; border-radius: 6px; background: #ece4fb; color: #4b2b8a; font-weight: 600; font-size: .85rem; }

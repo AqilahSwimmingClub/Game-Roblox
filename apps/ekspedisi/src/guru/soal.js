@@ -15,13 +15,13 @@ export function unduh(nama, isi, jenis = 'text/plain') {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-async function unduhExcel(nama, soal) {
+export async function unduhExcel(nama, soal) {
   const X = await import('../../../dashboard/src/vendor/xlsx.js');
   const b = X.utils.book_new();
   X.utils.book_append_sheet(b, X.utils.aoa_to_sheet(keTabel(soal)), 'Soal');
   X.writeFile(b, nama);
 }
-const namaBerkas = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'paket-soal';
+export const namaBerkas = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'paket-soal';
 
 // ================= daftar paket =================
 export async function halamanSoal(akar, { mainkan }) {
@@ -178,8 +178,8 @@ function unggah(akar, kembali) {
   akar.replaceChildren(h('div', { class: 'judul' }, h('h1', null, 'Tambah paket soal'), h('div', { class: 'aksi' }, btn('Kembali', '', kembali))), h('section', { class: 'card col' }, field('Nama paket', nama), tabs, wadah, galat, h('div', { class: 'row' }, cek)));
 }
 
-/** Soal Bank Soal EDUVERSE → soal game. */
-function dariBank(q, i) {
+/** Soal Bank Soal Dashboard → soal game. */
+export function dariBank(q, i) {
   const k = q.key;
   const kunci = k.type === 'pg' ? HURUF[k.index] : k.type === 'pgk' ? [...k.indices].sort().map((x) => HURUF[x]).join(',') : k.type === 'kategori' ? k.values.map((v) => (v ? 'S' : 'B')).join(',') : k.type === 'bs' ? (k.value ? 'A' : 'B') : null;
   if (!kunci) return null;

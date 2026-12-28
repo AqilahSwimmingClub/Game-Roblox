@@ -87,7 +87,7 @@ Migrasi database berjalan otomatis saat server mulai.
 | 1 | `https://<render>/api/health` | `{"ok":true}` |
 | 2 | `https://eduverse-web-preview.vercel.app/eduverse-config.js` | berisi alamat Render |
 | 3 | `https://eduverse-web-preview.vercel.app/guru/` | halaman Masuk Dashboard Guru |
-| 4 | Daftar guru pertama → *Bank Soal → Muat Soal Contoh* | 44 soal |
+| 4 | Daftar guru pertama → *Bank Soal → Buat paket soal* | paketnya tampil |
 | 5 | *Ujian → Buat ujian* (Peserta masih kosong) | kode 6 karakter, tautan, QR |
 | 6 | HP buka tautan → absen + nama | Dashboard: "1 menunggu persetujuan" |
 | 7 | Setujui → HP pilih karakter → ruang tunggu → SIAP | kolom Karakter terisi |

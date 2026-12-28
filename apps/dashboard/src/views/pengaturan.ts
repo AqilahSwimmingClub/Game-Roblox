@@ -1,13 +1,13 @@
 /** Pengaturan: nama sekolah & batas capaian (admin), ganti password, dan keterangan cadangan data. */
-import { h, api, btn, field, input, setToken, toast } from '../lib.js';
+import { h, api, btn, field, input, sandi, setToken, toast } from '../lib.js';
 import { me, muatSaya } from '../sesi.js';
 
 export function pengaturanView(segarkan: () => void): HTMLElement {
   const s = me();
   const sekolah = input('sekolah', { maxlength: 100, value: s.sekolah, placeholder: 'SD Negeri …' });
   const batas = (['istimewa', 'baik', 'memadai'] as const).map((k) => ({ k, el: input(k, { type: 'number', min: '1', max: '100', inputmode: 'numeric', value: String(s.batas[k]) }) }));
-  const lama = input('lama', { type: 'password', autocomplete: 'current-password' });
-  const baru = input('baru', { type: 'password', autocomplete: 'new-password' });
+  const { el: kolomLama, i: lama } = sandi('lama', { autocomplete: 'current-password' });
+  const { el: kolomBaru, i: baru } = sandi('baru', { autocomplete: 'new-password' });
   return h(
     'main',
     null,
@@ -32,7 +32,7 @@ export function pengaturanView(segarkan: () => void): HTMLElement {
       'section',
       { class: 'card col' },
       h('h2', null, `Ganti password ${s.admin ? 'admin' : 'Anda'}`),
-      h('div', { class: 'kisi' }, field('Password lama', lama), field('Password baru', baru, 'Minimal 8 karakter.')),
+      h('div', { class: 'kisi' }, field('Password lama', kolomLama), field('Password baru', kolomBaru, 'Minimal 8 karakter.')),
       h('div', null, btn('Ganti password', '', async () => {
         const r = await api<{ token: string }>('/auth/password', { method: 'POST', json: { lama: lama.value, baru: baru.value } });
         setToken(r.token);

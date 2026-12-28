@@ -73,7 +73,7 @@ BASE_URL=http://localhost:3000 TEACHER_EMAIL=… TEACHER_PASSWORD=… OUT=hasil.
   kecepatan dan tidak memakai teleport tidak sah. Setiap koreksi posisi dari server dicatat.
 - **Sesi uji memakai durasi lebih panjang** (45 menit) agar simulasi 40 menit tidak terpotong
   timer. Durasi sesi kelas sungguhan tetap 30 menit dan tidak diubah.
-- **Soal.** Sesi uji memakai `questionSource: 'bawaan'` (soal contoh milik akun guru uji).
+- **Soal.** Sesi uji memakai soal uji milik akun guru uji (`tests/fixtures/soal-uji.json`).
   Bank Soal guru lain tidak dibaca, diubah, maupun dihapus.
 - **Cleanup.** Hanya sesi uji ini yang diakhiri dan dihapus, dijalankan di blok `finally`
   sehingga tetap berjalan ketika uji gagal di tengah jalan.

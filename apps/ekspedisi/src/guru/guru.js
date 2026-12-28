@@ -12,16 +12,22 @@ import { gambarPeta } from '../dunia/peta.js';
 import { el, h, konfeti } from '../ui.js';
 import { siapkanSuara, suara } from '../main/suara.js';
 import { daftarPaket } from './simpanan.js';
-import { halamanSoal, unduh } from './soal.js';
+import { halamanSoal, namaBerkas, unduh, unduhExcel } from './soal.js';
+import { DASHBOARD, Penyimpan, ambilUjian, hapusUjian, hasil } from './dashboard.js';
 
 const params = new URLSearchParams(location.search);
-const demo = params.has('demo') || !firebaseTerisi();
+/** Ujian yang dibuat di Dashboard. Tanpa ini: Mode Demo, atau `?mandiri` (paket soal di tablet, tanpa Dashboard). */
+const idUjian = params.get('ujian');
+const demo = !idUjian && (params.has('demo') || !firebaseTerisi());
+const mandiri = !idUjian && !demo && params.has('mandiri');
 const KUNCI = demo ? 'ekspedisi.guru.demo' : 'ekspedisi.guru.kode';
 let akar = h('main');
 let toko;
 let sesi;
 let wasit;
 let kelas;
+let penyimpan;
+let ujian;
 let lepasHalaman = () => {};
 let membuka;
 const tokoGuru = async () =>
@@ -30,9 +36,10 @@ const tokoGuru = async () =>
     throw e;
   })));
 
-const menu = h('nav', { class: 'menu', 'aria-label': 'Menu' }, ...[['main', 'Permainan'], ['soal', 'Paket soal'], ['cara', 'Cara main']].map(([id, t]) => h('a', { href: `#${id}`, 'data-ke': id }, t)));
+const MENU = demo || mandiri ? [['#main', 'Permainan'], ['#soal', 'Paket soal'], ['#cara', 'Cara main']] : [['#main', 'Pantau'], ['#cara', 'Cara main'], [`${DASHBOARD}#/`, 'Ujian'], [`${DASHBOARD}#/soal`, 'Bank Soal'], [`${DASHBOARD}#/peserta`, 'Peserta'], [`${DASHBOARD}#/arsip`, 'Arsip Nilai']];
+const menu = h('nav', { class: 'menu', 'aria-label': 'Menu' }, ...MENU.map(([href, t]) => h('a', { href, 'data-ke': href.startsWith('#') ? href.slice(1) : '' }, t)));
 el('app').append(
-  h('header', { class: 'atas' }, h('div', null, h('div', { class: 'merek' }, h('img', { src: `${import.meta.env.BASE_URL}ikon.svg`, alt: '' }), h('div', null, h('strong', null, 'Ekspedisi Pulau'), h('small', null, demo ? 'Guru · Mode Demo' : 'Guru'))), h('a', { class: 'btn', href: '/guru/' }, 'EDUVERSE'), menu)),
+  h('header', { class: 'atas' }, h('div', null, h('div', { class: 'merek' }, h('img', { src: `${import.meta.env.BASE_URL}merek/ikon-192.png`, alt: 'Djawas EduPlay' }), h('div', null, h('strong', null, 'Ekspedisi Pulau'), h('small', null, demo ? 'Djawas EduPlay · Mode Demo' : 'Djawas EduPlay'))), h('a', { class: 'btn', href: DASHBOARD }, 'Dashboard Guru'), menu)),
   akar,
 );
 function pesan(e) {
@@ -52,8 +59,10 @@ async function halaman() {
   const id = location.hash.slice(1) || 'main';
   menu.querySelectorAll('a').forEach((a) => (a.dataset.ke === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   try {
-    if (id === 'soal') return await halamanSoal(akar, { mainkan: (p) => ((terpilih = p), (location.hash = 'main')) });
     if (id === 'cara') return caraMain();
+    if (idUjian) return await halamanUjian();
+    if (!demo && !mandiri) return await halamanPindah();
+    if (id === 'soal') return await halamanSoal(akar, { mainkan: (p) => ((terpilih = p), (location.hash = 'main')) });
     await halamanMain();
   } catch (e) {
     console.error(e);
@@ -61,6 +70,48 @@ async function halaman() {
   }
 }
 let terpilih = null;
+
+// ================= ujian dari Dashboard =================
+const RUANG = 'ekspedisi.guru.ruang'; // kode ruang yang pernah dibuka tablet ini: ruang lama yang hasilnya sudah tersimpan dibersihkan
+const ruangLama = () => JSON.parse(localStorage.getItem(RUANG) ?? '{}');
+const catatRuang = (kode, tersimpan) => localStorage.setItem(RUANG, JSON.stringify({ ...ruangLama(), [kode]: tersimpan }));
+async function bersihkanRuang(kecuali) {
+  const semua = ruangLama();
+  for (const [kode, tersimpan] of Object.entries(semua)) {
+    if (kode === kecuali || !tersimpan) continue;
+    await new Sesi(toko, kode).hapus().catch(() => {});
+    delete semua[kode];
+  }
+  localStorage.setItem(RUANG, JSON.stringify(semua));
+}
+const kabari = (judul, isi, ...tombol) => akar.replaceChildren(h('section', { class: 'card col' }, h('h1', null, judul), h('p', null, isi), h('div', { class: 'aksi' }, ...tombol)));
+async function halamanUjian() {
+  if (sesi) return ruang();
+  const wadah = akar;
+  wadah.replaceChildren(h('p', { class: 'muted' }, 'Menyiapkan ruang…'));
+  ujian = await ambilUjian(idUjian);
+  await tokoGuru();
+  const s = new Sesi(toko, ujian.kode);
+  const m = await s.meta();
+  if (!wadah.isConnected) return;
+  const keHasil = h('a', { class: 'btn utama', href: hasil(idUjian) }, 'Hasil dan nilai');
+  if (!m && ujian.status === 'selesai') return kabari(ujian.judul, 'Permainan ini sudah selesai dan nilainya sudah tersimpan.', keHasil);
+  if (m && m.guru !== toko.uid) return kabari('Dibuka di perangkat lain', 'Ruang permainan ini dibuat dari tablet atau browser lain. Lanjutkan di perangkat itu, karena perangkat yang membuatnya menjadi pengatur permainan. Kalau perangkatnya tidak ada, buat ujian baru dari paket yang sama.', h('a', { class: 'btn utama', href: `${DASHBOARD}#/` }, 'Kembali ke Ujian'), keHasil);
+  await bersihkanRuang(ujian.kode);
+  if (!m) await Sesi.buat(toko, { kode: ujian.kode, judul: ujian.judul, mode: ujian.mode, tim: Object.keys(TIM).slice(0, ujian.tim), durasi: ujian.durasi, ulang: ujian.ulang, soal: ujian.soal });
+  catatRuang(ujian.kode, false);
+  if (!wadah.isConnected) return;
+  sesi = s;
+  await ruang();
+}
+/** Halaman lama tanpa ujian: sekarang semuanya diatur dari Dashboard. Paket yang dulu disimpan di tablet tetap bisa diambil. */
+async function halamanPindah() {
+  const paket = await daftarPaket().catch(() => []);
+  akar.replaceChildren(
+    h('section', { class: 'card col' }, h('h1', null, 'Ekspedisi Pulau sekarang diatur dari Dashboard'), h('p', null, 'Bank Soal, Peserta, dan nilainya menjadi satu dengan game Djawas EduPlay lainnya. Di menu Ujian tekan Buat ujian, lalu pilih game Ekspedisi Pulau.'), h('div', { class: 'aksi' }, h('a', { class: 'btn utama', href: `${DASHBOARD}#/` }, 'Buka Dashboard'), h('a', { class: 'btn', href: '?demo' }, 'Coba Mode Demo'))),
+    ...(paket.length ? [h('section', { class: 'card col' }, h('h2', null, 'Paket lama di tablet ini'), h('p', null, 'Unduh, lalu unggah lagi di Bank Soal.'), ...paket.map((p) => h('div', { class: 'baris' }, h('div', null, h('b', null, p.nama), h('div', { class: 'muted' }, `${p.soal.length} soal`)), btn('Unduh Excel', '', () => unduhExcel(`${namaBerkas(p.nama)}.xlsx`, p.soal)))))] : []),
+  );
+}
 
 // ================= sesi baru =================
 async function halamanMain() {
@@ -128,16 +179,17 @@ async function ruang() {
   const [soal, awal] = await Promise.all([toko.baca(`${s.akar}/soal`), s.meta()]);
   if (!wadah.isConnected) return; // guru sudah pindah halaman
   if (!awal || !soal) {
-    localStorage.removeItem(KUNCI);
+    if (!idUjian) localStorage.removeItem(KUNCI);
     sesi = null;
-    return halamanMain();
+    return halaman();
   }
   let meta = awal;
   let hadir = {};
   let pos = {};
   let papan = awal.mode === 'kelompok' ? 'kelompok' : 'individu';
   const misi = letakMisi(soal);
-  const alamat = `${location.origin}${import.meta.env.BASE_URL}?${demo ? 'demo&' : ''}kode=${s.kode}`;
+  const alamat = `${location.origin}${import.meta.env.BASE_URL}${ujian?.kodePribadi ? '' : `?${demo ? 'demo&' : ''}kode=${s.kode}`}`;
+  const simpanan = h('span', { class: 'chip', id: 'simpanan', role: 'status', hidden: true });
   const qr = h('canvas', { class: 'qr', 'aria-label': 'Kode QR untuk masuk' });
   void QRCode.toCanvas(qr, alamat, { width: 176, margin: 1, color: { dark: '#172b4a' } });
   const jam = h('div', { class: 'jam', id: 'jam' }, '--:--');
@@ -149,7 +201,7 @@ async function ruang() {
   saklar.hidden = awal.mode !== 'kelompok';
   const peta = h('canvas', { class: 'peta-guru', width: 720, height: 720, 'aria-label': 'Peta pulau dan posisi siswa' });
   const analisis = h('div');
-  const undang = h('section', { class: 'card undang' }, qr, h('div', { class: 'col' }, h('span', null, 'Kode ruang'), h('strong', { class: 'kode-besar', id: 'kode' }, s.kode), demo ? h('p', { class: 'muted' }, 'Mode Demo: buka halaman siswa di tab lain tablet ini.') : h('p', null, 'Siswa memindai QR ini, atau membuka ', h('b', null, `${location.host}/ekspedisi`), ' lalu mengetik kodenya.'), h('div', { class: 'aksi' }, h('a', { class: 'btn', href: alamat, target: '_blank', rel: 'noopener' }, 'Buka halaman siswa'), demo ? btn('Tambah 32 siswa simulasi', 'kuning', simulasi) : null)));
+  const undang = h('section', { class: 'card undang' }, qr, h('div', { class: 'col' }, ...(ujian?.kodePribadi ? [h('span', null, 'Cara masuk'), h('strong', { style: 'font-size:1.5rem' }, 'Kode pribadi di kartu siswa')] : [h('span', null, 'Kode ruang'), h('strong', { class: 'kode-besar', id: 'kode' }, s.kode)]), demo ? h('p', { class: 'muted' }, 'Mode Demo: buka halaman siswa di tab lain tablet ini.') : h('p', null, 'Siswa memindai QR ini, atau membuka ', h('b', null, `${location.host}/ekspedisi`), ujian?.kodePribadi ? ' lalu mengetik kode di kartunya.' : ' lalu mengetik kodenya.'), h('div', { class: 'aksi' }, h('a', { class: 'btn', href: alamat, target: '_blank', rel: 'noopener' }, 'Buka halaman siswa'), demo ? btn('Tambah 32 siswa simulasi', 'kuning', simulasi) : null)));
 
   async function simulasi() {
     kelas ??= new KelasSimulasi(s);
@@ -176,11 +228,13 @@ async function ruang() {
             if (!wasit.baris.length) return toast('Belum ada siswa yang masuk', true);
             await s.mulai(meta);
             suara.mulai();
-          })), btn('Batalkan', '', () => yakin('Batalkan sesi ini?', 'Semua siswa keluar dari ruang.', 'Batalkan', tutupRuang))]
+          })), idUjian ? btn('Hapus ujian', '', () => yakin('Hapus ujian ini?', 'Ruangnya ditutup dan ujian ini dihapus dari Dashboard. Paket soalnya tetap ada.', 'Hapus', hapusSemua)) : btn('Batalkan', '', () => yakin('Batalkan sesi ini?', 'Semua siswa keluar dari ruang.', 'Batalkan', tutupRuang))]
         : st === 'berjalan'
           ? [btn('Jeda', 'kuning besar', aman(() => s.jeda(meta))), akhiri]
           : st === 'jeda'
             ? [btn('Lanjutkan', 'utama besar', aman(() => s.lanjut(meta))), akhiri]
+            : idUjian
+            ? [btn('Lihat podium', 'kuning besar', () => podium()), h('a', { class: 'btn utama besar', href: hasil(idUjian) }, 'Hasil dan nilai')]
             : [btn('Lihat podium', 'kuning besar', () => podium()), btn('Unduh nilai (CSV)', '', unduhNilai), btn('Sesi baru', 'utama', tutupRuang)]),
     );
   };
@@ -192,6 +246,13 @@ async function ruang() {
     localStorage.removeItem(KUNCI);
     [sesi, wasit, kelas] = [null, null, null];
     await halaman();
+  }
+  async function hapusSemua() {
+    penyimpan?.henti();
+    await hapusUjian(idUjian);
+    await s.hapus().catch(() => {});
+    catatRuang(s.kode, true);
+    location.href = `${DASHBOARD}#/`;
   }
   function unduhNilai() {
     const tim = meta.mode === 'kelompok' ? Object.fromEntries(urutkanTim(wasit.baris, meta.tim).map((t) => [t.tim, t])) : null;
@@ -237,13 +298,24 @@ async function ruang() {
     gambarPeta(peta, { z: 58, radius: 218, titik: [...misi.map((m) => ({ x: m.x, z: m.z, warna: '#ffb700', r: 11, bentuk: 'bintang' })), ...Object.entries(pos).filter(([u]) => hadir[u] && wasit?.peserta[u]).map(([u, p]) => ({ x: +p.split(',')[0], z: +p.split(',')[1], warna: warnaPeserta(wasit.peserta[u], u), r: 9 }))] });
   };
   wadah.replaceChildren(
-    h('div', { class: 'judul' }, h('div', null, h('h1', null, meta.judul), h('p', null, status, ` ${meta.jumlah} soal · ${meta.mode === 'kelompok' ? 'Kelompok' : 'Individu'}`)), h('div', { class: 'row' }, jam, aksi)),
+    h('div', { class: 'judul' }, h('div', null, h('h1', null, meta.judul), h('p', null, status, ' ', simpanan, ` ${meta.jumlah} soal · ${meta.mode === 'kelompok' ? 'Kelompok' : 'Individu'}`)), h('div', { class: 'row' }, jam, aksi)),
     undang,
     h('div', { class: 'grid dua-kolom' }, h('section', { class: 'card col' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Peringkat langsung'), saklar), jumlah, daftar), h('div', { class: 'col' }, h('section', { class: 'card col' }, h('h2', null, 'Peta pulau'), peta), h('section', { class: 'card col' }, h('h2', null, 'Soal yang paling banyak salah'), analisis))),
   );
 
   wasit ??= new Wasit(s, soal);
   wasit.berubah = gambar;
+  const kabarSimpan = (k, galat) => {
+    simpanan.hidden = false;
+    simpanan.className = `chip ${{ simpan: 'abu', tersimpan: 'hijau', gagal: 'oranye' }[k]}`;
+    simpanan.textContent = { simpan: 'Menyimpan nilai…', tersimpan: 'Nilai tersimpan', gagal: 'Nilai belum tersimpan, dicoba lagi' }[k];
+    simpanan.title = galat ?? '';
+    if (k === 'tersimpan' && wasit?.meta?.status === 'selesai') catatRuang(s.kode, true);
+  };
+  if (idUjian) {
+    penyimpan ??= new Penyimpan(idUjian, soal, wasit, kabarSimpan);
+    penyimpan.kabar = kabarSimpan;
+  }
   let pertama = true;
   const stop = [
     s.pantau('meta', (m) => {
@@ -254,6 +326,7 @@ async function ruang() {
       undang.classList.toggle('ringkas', m.status !== 'lobi');
       undang.hidden = m.status === 'selesai';
       if (pertama || m.status !== lama) tombol();
+      if (pertama || m.status !== lama) void penyimpan?.tuntaskan();
       if (!pertama && m.status === 'selesai' && lama !== 'selesai') void podium();
       pertama = false;
       gambar();
@@ -328,13 +401,27 @@ async function ruang() {
   }
 }
 
+const LANGKAH = [
+  'Isi soal di Bank Soal dan daftar siswa di Peserta, lewat Dashboard.',
+  'Di menu Ujian tekan Buat ujian, pilih game Ekspedisi Pulau, lalu individu atau kelompok.',
+  'Siswa memindai QR atau membuka alamatnya, lalu mengetik kode.',
+  'Tekan Mulai permainan. Jeda dan Akhiri sesi ada di kanan atas.',
+  'Jangan tutup halaman ini selama bermain: tablet guru yang menghitung peringkat dan menghentikan waktu. Nilainya otomatis masuk ke Hasil di Dashboard.',
+];
+const LANGKAH_TABLET = [
+  'Buka Paket soal, lalu unggah berkas soalmu (Excel, CSV, JSON, atau Word).',
+  'Di Permainan, pilih paket, mode, dan waktunya, lalu tekan Buat sesi.',
+  'Siswa memindai QR atau mengetik kode ruang, lalu mengisi nama dan nomor absen.',
+  'Tekan Mulai permainan. Jeda dan Akhiri sesi ada di kanan atas.',
+  'Jangan tutup halaman ini selama bermain: tablet guru yang menghitung peringkat dan menghentikan waktu.',
+];
 function caraMain() {
   akar.replaceChildren(
     h(
       'section',
       { class: 'card col' },
       h('h1', null, 'Cara main'),
-      h('ol', { class: 'langkah' }, ...['Buka Paket soal, lalu unggah berkas soalmu (Excel, CSV, JSON, atau Word).', 'Di Permainan, pilih paket, mode, dan waktunya, lalu tekan Buat sesi.', 'Siswa memindai QR atau mengetik kode ruang, lalu mengisi nama dan nomor absen.', 'Tekan Mulai permainan. Jeda dan Akhiri sesi ada di kanan atas.', 'Jangan tutup halaman ini selama bermain: tablet guru yang menghitung peringkat dan menghentikan waktu.'].map((t) => h('li', null, t))),
+      h('ol', { class: 'langkah' }, ...(demo || mandiri ? LANGKAH_TABLET : LANGKAH).map((t) => h('li', null, t))),
       h('h2', null, 'Penilaian'),
       h('p', null, 'Benar di percobaan pertama mendapat poin penuh, percobaan kedua separuh. Tiga jawaban benar beruntun memberi bonus separuh poin soal itu dan lari cepat 12 detik. Skor sama diurutkan dari yang lebih dulu menyelesaikan misi terakhirnya.'),
       h('h2', null, 'Individu atau kelompok'),

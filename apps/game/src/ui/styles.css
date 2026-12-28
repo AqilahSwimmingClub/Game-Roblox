@@ -74,6 +74,18 @@ input, select, textarea { font: inherit; }
 .card { width: min(560px, 100%); padding: 26px; }
 .card.lebar { width: min(820px, 100%); }
 .logo { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: clamp(44px, 9vw, 84px); color: #fff; text-shadow: 0 5px 0 var(--navy), 0 10px 22px rgba(30, 42, 74, 0.35); letter-spacing: 0.04em; line-height: 1; }
+.merek { display: block; width: auto; height: min(300px, 46vh); padding: 12px 18px; border-radius: 26px; background: #fff; box-shadow: 0 8px 0 rgba(30, 42, 74, 0.18), 0 18px 34px rgba(30, 42, 74, 0.28); }
+.merek.besar { height: min(340px, 44vh); }
+.masuk-kelas { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; }
+.masuk-kelas .merek { flex: none; }
+.masuk-kelas .panel { min-width: 0; max-width: 100%; }
+@media (orientation: portrait) { .masuk-kelas { flex-direction: column; } }
+@media (max-height: 460px) { .merek.besar { height: 34vh; } .kartu-game { padding: 6px 12px; } .kartu-game span { display: none; } .masuk-kelas .merek { height: 62vh; } }
+@media (orientation: portrait) { .merek { height: min(210px, 25vh); } .merek.besar { height: min(360px, 42vh); } }
+.daftar-game { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
+.kartu-game { display: grid; gap: 2px; width: min(250px, 43vw); padding: 10px 14px; border-radius: 16px; background: #fff; border-left: 8px solid var(--warna); color: var(--navy); text-decoration: none; box-shadow: 0 4px 0 rgba(30, 42, 74, 0.25); }
+.kartu-game b { font-family: 'Fredoka', sans-serif; font-size: 18px; }
+.kartu-game span { font-weight: 700; font-size: 13px; line-height: 1.25; }
 .tagline { font-weight: 900; font-size: clamp(16px, 3vw, 24px); color: var(--navy); margin-top: 8px; }
 .floating-blocks span { position: absolute; width: 26px; height: 26px; border-radius: 6px; opacity: 0.35; animation: float 6s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-24px) rotate(25deg); } }

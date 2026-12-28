@@ -108,7 +108,7 @@ try {
     await page.locator('.char-card').first().click();
     await page.getByRole('button', { name: 'SIAP!' }).click();
     await page.getByText('Ruang Tunggu').waitFor({ timeout: 30000 });
-    await teacher.locator('tr', { hasText: 'Dewi Lestari' }).getByText('Online').waitFor({ timeout: 10000 });
+    await teacher.locator('tr', { hasText: 'Dewi Lestari' }).getByText('Sudah masuk').waitFor({ timeout: 10000 });
   });
   await step('Muat ulang halaman → langsung kembali tanpa pertanyaan apa pun', async () => {
     await page.goto(`${WEB}/?kode=${kode}&debug=1`);
@@ -117,12 +117,12 @@ try {
   });
   await step('Putus lalu tersambung lagi saat bermain → tetap Dewi di Dunia Kota', async () => {
     await page.getByRole('button', { name: 'SIAP', exact: true }).click();
-    await teacher.getByRole('button', { name: '▶ Mulai Permainan' }).click();
+    await teacher.getByRole('button', { name: 'Mulai permainan' }).click();
     await page.waitForFunction(() => window.__edu?.scene === 'kota', null, { timeout: 40000 });
     await page.context().setOffline(true);
     await teacher.locator('tr', { hasText: 'Dewi Lestari' }).getByText('Terputus').waitFor({ timeout: 60000 });
     await page.context().setOffline(false);
-    await teacher.locator('tr', { hasText: 'Dewi Lestari' }).getByText('Online').waitFor({ timeout: 30000 });
+    await teacher.locator('tr', { hasText: 'Dewi Lestari' }).getByText('Mengerjakan').waitFor({ timeout: 30000 });
     must((await page.evaluate(() => window.__edu.scene)) === 'kota', 'keluar dari kota');
   });
   must(!errors.length, `galat halaman: ${errors.join(' | ')}`);

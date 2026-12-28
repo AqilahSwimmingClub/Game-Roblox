@@ -69,6 +69,7 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
           if (!found) return done({ ok: false, error: `Halo ${pemilik.nama}! Gurumu belum membuka permainan. Tunggu sebentar, lalu tekan MASUK lagi.` });
         }
         if (!found) return done({ ok: false, error: 'Kode tidak ditemukan. Periksa lagi kodenya.' });
+        if (found.settings.game === 'ekspedisi') return done({ ok: false, game: 'ekspedisi', error: 'Kode ini untuk Ekspedisi Pulau.' });
         // Kelas dengan kode pribadi: kode sesi hanya untuk sambung ulang perangkat yang sudah masuk
         if (!pemilik && found.settings.kodeKelas && !found.knowsToken(claimToken)) return done({ ok: false, error: 'Kelas ini memakai kode pribadi. Ketik kode yang ada di kartumu.' });
         rt = found;
@@ -94,7 +95,7 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
           preset: [...rt.students.values()].some((x) => x.preset),
           requireApproval: rt.settings.requireApproval,
           podium: rt.podiumPayload(),
-          me: s ? { absen: s.absen, nama: s.nama, avatar: s.avatar, approved: s.approved, poin: s.score, benar: s.correct, dijawab: s.answered, lastScene: s.lastScene, dompet: { saldo: s.wallet, tas: { ...s.bag } } } : null,
+          me: s ? { absen: s.absen, nama: s.nama, avatar: s.avatar, approved: s.approved, terkunci: s.locked, poin: s.score, benar: s.correct, dijawab: s.answered, lastScene: s.lastScene, dompet: { saldo: s.wallet, tas: { ...s.bag } } } : null,
         });
       } catch (e) {
         console.error('[join]', e);
@@ -167,6 +168,11 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
     });
 
     socket.on(EV.closeQuestion, () => rt?.closeQuestion(socket));
+    socket.on(EV.left, async (raw: unknown, ack: unknown) => {
+      const lama = Number((raw as { lama?: unknown } | null)?.lama) || 0;
+      const r = await rt?.leave(socket, lama).catch((e) => void console.error('[keluar]', e));
+      ackOf(ack)({ ok: true, ...r });
+    });
     socket.on(EV.emote, (id: unknown) => rt?.emote(socket, id));
     socket.on(EV.useLift, (raw: unknown, ack: unknown) => {
       if (!rt) return ackOf(ack)({ ok: false });

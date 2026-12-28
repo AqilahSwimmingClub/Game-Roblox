@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Djawas EduPlay",
+  "short_name": "Djawas EduPlay",
+  "description": "Kumpulan game belajar Djawas EduPlay: EDUVERSE dan Ekspedisi Pulau.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3BA7FF",
+  "icons": [
+    {
+      "src": "/merek/ikon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/merek/ikon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

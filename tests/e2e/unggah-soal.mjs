@@ -199,7 +199,7 @@ try {
   must(!errors.length, `galat Dashboard: ${errors.join(' | ')}`);
 
   const items = (await http('/questions')).body.items;
-  const sess = (await http('/sessions', 'POST', { title: 'Unggah', className: '5A', settings: { questionSource: 'guru', requireApproval: false, secondChance: true }, questionIds: items.map((q) => q.id) })).body;
+  const sess = (await http('/sessions', 'POST', { title: 'Unggah', className: '5A', settings: { requireApproval: false, secondChance: true }, questionIds: items.map((q) => q.id) })).body;
   await http(`/sessions/${sess.id}/start`, 'POST');
 
   const sb = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

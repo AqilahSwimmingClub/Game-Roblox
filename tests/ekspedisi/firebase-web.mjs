@@ -29,7 +29,7 @@ const buka = async (nama, lebar, tinggi) => {
   return p;
 };
 const g = await buka('guru', 1100, 760);
-await g.goto(`${BASE}guru.html#soal`);
+await g.goto(`${BASE}guru.html?mandiri#soal`);
 await g.getByRole('button', { name: 'Pakai 10 soal contoh' }).click();
 await g.getByRole('button', { name: 'Mainkan' }).click();
 await g.selectOption('[data-field=ulang]', '0');

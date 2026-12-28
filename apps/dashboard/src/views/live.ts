@@ -1,15 +1,15 @@
 /**
- * Sesi langsung: kode kelas besar + tautan + QR, kontrol permainan, daftar siswa (setujui/tolak/reset/keluarkan),
- * sebaran pemain per area (peta panas Kota), papan skor real-time, umpan jawaban, ekspor & hasil.
+ * Pantau seperti di aplikasi CBT: kode masuk, kunci saat keluar, lalu pantauan siswa (centang → tindakan).
+ * Khusus game: papan skor, sebaran siswa per dunia, umpan jawaban, serta hadiah dan tukar barang di lipatan bawah.
  * Data real-time datang dari namespace Socket.IO /teacher (cookie guru), bukan simulasi.
  */
 import { pilihLagu, tampilkanPodium } from '../lagu.js';
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
 import { formatWaktu, plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
-import { h, api, btn, toast, onLeave, fmtDate, modal, getToken } from '../lib.js';
+import { h, api, btn, toast, onLeave, fmtDate, modal, formDialog, field, input, getToken } from '../lib.js';
 import { SERVER_URL } from '../server.js';
-import { bukaLagi, namaKelas } from './ujian.js';
+import { bukaLagi, linkPantau, namaKelas } from './ujian.js';
 
 export interface LiveStudent {
   absen: number;
@@ -32,6 +32,9 @@ export interface LiveStudent {
   dijawab: number;
   waktuMs?: number | null;
   rank: number | null;
+  /** Terkunci karena keluar dari halaman; `keluar` = berapa kali pindah aplikasi. */
+  terkunci?: boolean;
+  keluar?: number;
   avatar: AvatarConfig | null;
 }
 export interface LiveData {
@@ -60,7 +63,7 @@ interface SessionDetail {
   code: string;
   title: string;
   className: string;
-  settings: { kodeKelas?: string | null };
+  settings: { kodeKelas?: string | null; kunciKeluar?: boolean; game?: string; durationMinutes?: number };
   link: string;
   live: LiveData;
 }
@@ -83,6 +86,7 @@ const SCENE: Record<string, string> = { lobi: 'Lobi', kota: 'Dunia Kota', hutan:
 
 export async function liveView(id: string): Promise<HTMLElement> {
   const d = await api<SessionDetail>(`/sessions/${id}`);
+  if (d.settings.game === 'ekspedisi') location.replace(linkPantau(id, 'ekspedisi'));
   // Tautan siswa harus menuju host game yang sedang diuji, bukan PUBLIC_URL backend
   // yang bisa tertinggal di domain produksi lama.
   const studentUrl = new URL('/', window.location.origin);
@@ -115,6 +119,7 @@ export async function liveView(id: string): Promise<HTMLElement> {
   };
 
   const studentsBody = h('tbody');
+  const gameBody = h('tbody');
   const lbEl = h('div', { class: 'col', style: 'gap:6px' });
   const feedEl = h('div', { class: 'feed' });
   const heat = h('canvas', { class: 'heat', width: 600, height: 600 }) as HTMLCanvasElement;
@@ -132,39 +137,58 @@ export async function liveView(id: string): Promise<HTMLElement> {
     );
   const resultsEl = h('div', { class: 'col' });
 
+  const tambahWaktu = () => {
+    const menit = input('menit', { type: 'number', min: '1', max: '60', value: '5', inputmode: 'numeric' });
+    formDialog('Tambah waktu', [h('p', null, 'Waktu permainan berlaku untuk semua siswa di ujian ini.'), field('Tambahan (menit)', menit)], 'Simpan', async () => act('extend', { minutes: Number(menit.value) || 5 })());
+  };
   function renderControls() {
     const st = live.state.status;
+    const jalan = st === 'berjalan' || st === 'jeda';
     controls.replaceChildren(...nn(
-      st === 'menunggu' ? btn('▶ Mulai Permainan', 'hijau besar', act('start')) : null,
-      st === 'berjalan' ? btn('⏸ Jeda', 'kuning besar', act('pause')) : null,
-      st === 'jeda' ? btn('▶ Lanjutkan', 'hijau besar', act('resume')) : null,
-      st === 'berjalan' || st === 'jeda' ? btn('+5 menit', 'putih besar', act('extend', { minutes: 5 })) : null,
-      st !== 'selesai' && st !== 'menunggu' ? btn('■ Akhiri Permainan', 'merah besar', confirmAct('Akhiri permainan sekarang? Skor akhir akan dikunci.', act('end'))) : null,
-      st === 'selesai' ? btn(live.podiumShown ? '🏆 Tampilkan Podium Lagi' : '🏆 Tampilkan Podium 3D', 'ungu besar', async () => apply(await tampilkanPodium<LiveData>(id, Math.min(3, live.students.filter((s) => s.claimed).length)))) : null,
-      st === 'selesai' ? btn('🎵 Lagu Juara', 'putih besar', pilihLagu) : null,
-      h('a', { class: 'btn kuning besar', href: `#/sesi/${id}/papan` }, '🏅 Papan Peringkat'),
-      st === 'selesai' ? btn('Buka lagi', 'putih besar', () => bukaLagi(id, async () => apply((await api<SessionDetail>(`/sessions/${id}`)).live))) : null,
-      st === 'menunggu' || st === 'selesai' ? btn('Hapus ujian', 'merah besar', confirmAct('Hapus ujian ini? Semua jawaban dan nilai siswanya dihapus permanen, termasuk dari Arsip Nilai. Unduh Excel dulu bila masih diperlukan. Paket soal tetap ada.', async () => {
+      h('a', { class: 'btn', href: `#/sesi/${id}/hasil` }, 'Hasil'),
+      h('a', { class: 'btn', href: `#/sesi/${id}/papan` }, 'Papan Peringkat'),
+      st === 'menunggu' || st === 'selesai' ? btn('Hapus ujian', 'merah', confirmAct('Hapus ujian ini? Semua jawaban dan nilai siswanya dihapus permanen, termasuk dari Arsip Nilai. Unduh Excel dulu bila masih diperlukan. Paket soal tetap ada.', async () => {
         await api(`/sessions/${id}`, { method: 'DELETE' });
         location.hash = '#/';
       })) : null,
+      jalan ? btn('Tambah waktu', '', tambahWaktu) : null,
+      st === 'berjalan' ? btn('Jeda', '', act('pause')) : null,
+      st === 'jeda' ? btn('Lanjutkan', 'utama', act('resume')) : null,
+      jalan || st === 'hitung' ? btn('Akhiri permainan', 'merah', confirmAct('Akhiri permainan sekarang? Jawaban yang sudah masuk tetap dinilai.', act('end'))) : null,
+      st === 'menunggu' ? btn('Mulai permainan', 'utama', act('start')) : null,
+      st === 'selesai' ? btn('Buka lagi', '', () => bukaLagi(id, async () => apply((await api<SessionDetail>(`/sessions/${id}`)).live))) : null,
+      st === 'selesai' ? btn('Lagu Juara', '', pilihLagu) : null,
+      st === 'selesai' ? btn(live.podiumShown ? 'Tampilkan Podium Lagi' : 'Tampilkan Podium 3D', 'utama', async () => apply(await tampilkanPodium<LiveData>(id, Math.min(3, live.students.filter((s) => s.claimed).length)))) : null,
     ));
   }
 
+  // ---------- kunci saat keluar ----------
+  let kunci = !!d.settings.kunciKeluar;
+  const kunciEl = h('div', { class: 'aturan-kunci' });
+  const renderKunci = () =>
+    kunciEl.replaceChildren(
+      h('p', null, h('strong', null, `Kunci saat keluar: ${kunci ? 'aktif' : 'mati'}.`), kunci ? ' Siswa yang membuka tab atau aplikasi lain terkunci sampai Anda membukanya.' : ' Siswa yang keluar bisa langsung melanjutkan permainannya.'),
+      btn(kunci ? 'Matikan' : 'Aktifkan', 'kecil', async () => {
+        await api(`/sessions/${id}`, { method: 'PATCH', json: { settings: { kunciKeluar: !kunci } } });
+        kunci = !kunci;
+        toast(`Kunci saat keluar ${kunci ? 'diaktifkan' : 'dimatikan'}.`);
+        renderKunci();
+      }),
+    );
+  renderKunci();
+
+  const belumEl = h('p', { class: 'samar', style: 'margin:0' }, 'Siswa belum dapat mulai. Tekan Mulai permainan bila semua sudah siap.');
   function renderHeader() {
+    belumEl.hidden = live.state.status !== 'menunggu';
     statusEl.className = `status ${live.state.status}`;
     statusEl.textContent = STATUS[live.state.status] ?? live.state.status;
-    const ready = live.students.filter((s) => s.ready && s.online).length;
-    const claimed = live.students.filter((s) => s.claimed).length;
     const waitingList = live.students.filter((s) => s.claimed && !s.approved);
     const waiting = waitingList.length;
     countsEl.replaceChildren(...nn(
       h('span', { class: 'chip hijau' }, `${live.online} siswa online`),
-      h('span', { class: 'chip biru' }, `${claimed} identitas terdaftar`),
-      h('span', { class: 'chip ungu' }, `${ready} siap`),
       waiting ? h('span', { class: 'chip oranye' }, `${waiting} menunggu persetujuan`) : null,
       waiting
-        ? btn(`Setujui Semua (${waiting})`, 'hijau kecil', async () => {
+        ? btn(`Setujui Semua (${waiting})`, 'utama kecil', async () => {
             for (const s of waitingList) await api(`/sessions/${id}/roster/${s.absen}/approve`, { method: 'POST' });
             toast(`${waiting} siswa disetujui`);
           })
@@ -182,54 +206,103 @@ export async function liveView(id: string): Promise<HTMLElement> {
     else {
       const s = Math.max(0, Math.ceil(ms / 1000));
       timerEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      studentsBody.querySelectorAll('.sisa').forEach((e) => (e.textContent = timerEl.textContent));
     }
   }
 
+  // ---------- pantauan siswa ----------
+  const terpilih = new Set<number>();
+  const semua = h('input', { type: 'checkbox', 'aria-label': 'Pilih semua siswa' });
+  semua.addEventListener('change', () => {
+    terpilih.clear();
+    if (semua.checked) for (const s of live.students) terpilih.add(s.absen);
+    renderStudents();
+  });
+  const ringkas = h('p');
+  const tuntas = (s: LiveStudent) => (live.state.progressTarget ? s.dijawab >= live.state.progressTarget : false);
+  function keadaan(s: LiveStudent): [string, string] {
+    if (s.terkunci) return ['kunci', 'Terkunci'];
+    if (!s.claimed) return ['', 'Belum masuk'];
+    if (!s.approved) return ['awas', 'Perlu disetujui'];
+    if (live.state.status === 'selesai' || tuntas(s)) return ['selesai', 'Selesai'];
+    if (!s.online) return ['awas', 'Terputus'];
+    return live.state.status === 'menunggu' ? ['', 'Sudah masuk'] : ['mengerjakan', 'Mengerjakan'];
+  }
+  const aksiSiswa = async (absen: number[], a: string) => {
+    for (const n of absen) await api(`/sessions/${id}/roster/${n}/${a}`, { method: 'POST' });
+  };
+  const massal = (a: string, label: string, cocok: (s: LiveStudent) => boolean, tanya?: (n: string) => string, cls = '') =>
+    btn(label, `kecil ${cls}`, async () => {
+      if (!terpilih.size) return toast('Centang siswa terlebih dahulu.', true);
+      const kena = live.students.filter((s) => terpilih.has(s.absen) && cocok(s));
+      if (!kena.length) return toast('Tidak ada siswa yang sesuai untuk tindakan ini.', true);
+      if (tanya && !confirm(tanya(kena.length === 1 ? kena[0]!.nama : `${kena.length} siswa`))) return;
+      await aksiSiswa(kena.map((s) => s.absen), a);
+      terpilih.clear();
+      semua.checked = false;
+      toast(`Berhasil untuk ${kena.length} siswa.`);
+      renderStudents();
+    });
+  const tombolMassal = h(
+    'div',
+    { class: 'aksi' },
+    massal('unlock', 'Buka kunci', (s) => !!s.terkunci),
+    massal('approve', 'Setujui', (s) => s.claimed && !s.approved),
+    massal('reset', 'Reset login', (s) => s.claimed),
+    massal('restart', 'Ulang dari awal', (s) => s.dijawab > 0, (n) => `Hapus permanen semua jawaban dan nilai ${n} di ujian ini, lalu mulai dari awal?`, 'merah'),
+    massal('kick', 'Keluarkan', () => true, (n) => `Keluarkan ${n} dari ujian ini?`, 'merah'),
+  );
+
   function renderStudents() {
-    const rowAct = (absen: number, a: string, label: string, cls: string, q?: string) =>
-      btn(label, `kecil ${cls}`, async () => {
-        if (q && !confirm(q)) return;
-        await api(`/sessions/${id}/roster/${absen}/${a}`, { method: 'POST' });
-        toast(`${label}: absen ${absen}`);
-      });
-    const banyakKelas = new Set(live.students.map((s) => s.kelas).filter(Boolean)).size > 1;
+    const n = (t: string) => live.students.filter((s) => keadaan(s)[1] === t).length;
+    const nk = n('Terkunci');
+    ringkas.textContent = `${n('Mengerjakan')} mengerjakan, ${n('Selesai')} selesai, ${n('Belum masuk') + n('Sudah masuk') + n('Perlu disetujui')} belum mulai${nk ? `, ${nk} terkunci` : ''}`;
+    const target = live.state.progressTarget;
+    const sisa = timerEl.textContent ?? '';
+    const fokus = (document.activeElement as HTMLElement | null)?.dataset?.pilih;
     studentsBody.replaceChildren(
       ...(live.students.length
-        ? live.students.map((s) =>
-            h(
+        ? live.students.map((s) => {
+            const [cls, teks] = keadaan(s);
+            const cek = h('input', { type: 'checkbox', checked: terpilih.has(s.absen), 'data-pilih': String(s.absen), 'aria-label': `Pilih ${s.nama}` });
+            cek.addEventListener('change', () => (cek.checked ? terpilih.add(s.absen) : terpilih.delete(s.absen)));
+            const satu = (a: string, label: string, cls2: string) => btn(label, `kecil ${cls2}`, () => aksiSiswa([s.absen], a), { 'aria-label': `${label} ${s.nama}` });
+            const td = (label: string, ...isi: (Node | string | null)[]) => h('td', { 'data-label': label }, ...isi);
+            return h(
               'tr',
-              null,
-              h('td', null, String(s.absen)),
-              h('td', { style: 'font-weight:700' }, s.nama, banyakKelas ? h('div', { class: 'muted', style: 'font-weight:400;font-size:.85rem' }, s.kelas ?? '') : null),
-              h(
-                'td',
-                null,
-                h('span', { class: 'dot', style: `background:${s.online ? '#2FBF71' : '#C3CCDB'};margin-right:6px` }),
-                !s.claimed ? 'Belum masuk' : !s.approved ? h('span', { class: 'chip oranye' }, 'Perlu disetujui') : s.online ? 'Online' : 'Terputus',
+              { 'data-siswa': String(s.absen) },
+              td('', cek),
+              td('Nama', h('strong', null, s.nama), h('span', { class: 'samar' }, ` (${s.absen})`)),
+              td('Kelas', s.kelas ?? d.className),
+              td(
+                'Status',
+                h('span', { class: `cap ${cls}` }, teks),
+                s.terkunci ? satu('unlock', 'Buka kunci', 'utama') : null,
+                s.claimed && !s.approved ? satu('approve', 'Setujui', 'utama') : null,
+                s.claimed && !s.approved ? satu('reject', 'Tolak', '') : null,
               ),
-              h('td', null, s.online ? `${SCENE[s.scene ?? ''] ?? '—'}${s.zoneName ? ' · ' + s.zoneName : ''}${s.mode && s.mode !== 'Berjalan' ? ' · ' + s.mode : ''}` : '—'),
-              h('td', { style: 'font-family:var(--judul);font-weight:700;font-size:18px' }, String(s.poin)),
-              h('td', { title: 'Uang virtual untuk jual beli di Kota Hidup (tidak memengaruhi poin)' }, s.saldo === undefined ? '—' : `Rp${s.saldo.toLocaleString('id-ID')} · ${s.barang ?? 0} barang`),
-              h('td', null, charBadge(s.avatar)),
-              h('td', null, `${s.benar} benar / ${s.dijawab - s.benar} salah`),
-              h('td', null, live.state.progressTarget ? `${s.dijawab}/${live.state.progressTarget}` : String(s.dijawab)),
-              h('td', null, s.rank ? `#${s.rank}` : '—'),
-              h(
-                'td',
-                null,
-                h(
-                  'div',
-                  { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
-                  s.claimed && !s.approved ? rowAct(s.absen, 'approve', 'Setujui', 'hijau') : null,
-                  s.claimed && !s.approved ? rowAct(s.absen, 'reject', 'Tolak', 'putih') : null,
-                  s.claimed ? rowAct(s.absen, 'reset', 'Reset login', 'putih', `Lepas identitas ${s.nama} agar bisa masuk ulang dari perangkat lain? Nilainya tetap.`) : null,
-                  s.dijawab ? rowAct(s.absen, 'restart', 'Ulang dari awal', 'putih', `Hapus semua jawaban dan nilai ${s.nama} di ujian ini, lalu mulai dari awal?`) : null,
-                  rowAct(s.absen, 'kick', 'Keluarkan', 'merah', `Keluarkan ${s.nama} dari sesi?`),
-                ),
-              ),
-            ),
-          )
-        : [h('tr', null, h('td', { colspan: 10, class: 'muted' }, 'Belum ada siswa. Bagikan kode kelas atau tautan di atas.'))]),
+              td('Terjawab', target ? h('span', { class: 'persen' }, h('progress', { max: target, value: Math.min(s.dijawab, target) }), `${s.dijawab}/${target}`) : String(s.dijawab)),
+              td('Sisa waktu', keadaan(s)[1] === 'Mengerjakan' ? h('span', { class: 'sisa' }, sisa) : ''),
+              td('Pindah aplikasi', s.keluar ? h('span', { class: 'cap awas' }, `${s.keluar} kali`) : ''),
+            );
+          })
+        : [h('tr', null, h('td', { colspan: 7, class: 'muted' }, 'Belum ada siswa. Bagikan kode atau alamat di atas.'))]),
+    );
+    if (fokus) studentsBody.querySelector<HTMLElement>(`[data-pilih="${fokus}"]`)?.focus();
+    gameBody.replaceChildren(
+      ...live.students
+        .filter((s) => s.claimed)
+        .map((s) =>
+          h(
+            'tr',
+            null,
+            h('td', { style: 'font-weight:700' }, s.nama),
+            h('td', null, s.online ? `${SCENE[s.scene ?? ''] ?? '—'}${s.zoneName ? ' · ' + s.zoneName : ''}${s.mode && s.mode !== 'Berjalan' ? ' · ' + s.mode : ''}` : '—'),
+            h('td', null, charBadge(s.avatar)),
+            h('td', null, `${s.poin} poin, ${s.benar} benar`),
+            h('td', { title: 'Uang virtual tidak memengaruhi nilai' }, s.saldo === undefined ? '—' : `Rp${s.saldo.toLocaleString('id-ID')} · ${s.barang ?? 0} barang`),
+          ),
+        ),
     );
   }
 
@@ -509,39 +582,40 @@ export async function liveView(id: string): Promise<HTMLElement> {
     }
   };
 
+  const lipat = (judul: string, ...isi: (Node | null)[]) => h('details', { class: 'card' }, h('summary', null, judul), h('div', { class: 'col', style: 'margin-top:.8rem' }, ...isi));
   return h(
     'main',
-    null,
-    h('div', { class: 'judul' }, h('div', null, h('h1', null, d.title), h('p', null, `${namaKelas(d.className)}. ${worlds}.`)), h('div', { class: 'aksi' }, h('a', { class: 'btn', href: '#/' }, 'Semua ujian'), h('a', { class: 'btn', href: `#/sesi/${id}/hasil` }, 'Hasil dan nilai'))),
+    { class: 'pantau' },
+    h('div', { class: 'judul' }, h('div', null, h('h1', null, d.title), h('p', null, [live.state.progressTarget ? `${live.state.progressTarget} soal` : '', d.settings.durationMinutes ? `${d.settings.durationMinutes} menit` : ''].filter(Boolean).join(', '), `. ${namaKelas(d.className)}. ${worlds}.`)), controls),
     h(
-      'div',
-      { class: 'card row', style: 'align-items:stretch' },
+      'section',
+      { class: 'card col' },
+      h('div', { class: 'row' }, statusEl, connEl, countsEl),
       h(
         'div',
-        { class: 'col grow', style: 'min-width:260px' },
-        h('div', { class: 'row' }, statusEl, connEl, countsEl),
-        h('div', { class: 'row', style: 'align-items:flex-end;gap:24px' }, kodePribadi
-          ? h('div', { 'data-kode-pribadi': '' }, h('div', { class: 'muted', style: 'font-weight:800' }, 'CARA MASUK'), h('div', { style: 'font:700 1.4rem var(--judul)' }, 'Kode pribadi di kartu siswa'), h('a', { href: '#/peserta' }, 'Lihat kode siswa'))
-          : h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'KODE KELAS'), h('div', { class: 'kode' }, d.code)), h('div', null, h('div', { class: 'muted', style: 'font-weight:800' }, 'SISA WAKTU'), timerEl)),
-        h(
-          'div',
-          { class: 'row' },
-          linkInput,
-          btn('Salin Tautan', 'putih', copyStudentLink),
-        ),
+        { class: 'row', style: 'align-items:center;gap:1.5rem 2.2rem' },
+        kodePribadi
+          ? h('div', { 'data-kode-pribadi': '' }, h('div', { class: 'samar' }, 'Cara masuk'), h('div', { style: 'font:700 1.4rem var(--judul)' }, 'Kode pribadi di kartu siswa'), h('a', { href: '#/peserta' }, 'Lihat kode siswa'))
+          : h('div', null, h('div', { class: 'samar' }, 'Kode kelas'), h('div', { class: 'kode' }, d.code)),
+        h('div', null, h('div', { class: 'samar' }, 'Sisa waktu'), timerEl),
+        h('div', { class: 'col grow', style: 'min-width:15rem;gap:.5rem' }, linkInput, h('div', { class: 'aksi' }, btn('Salin tautan', 'kecil', copyStudentLink), btn('Perbesar QR', 'kecil', showQr))),
+        qr,
       ),
-      h('button', { type: 'button', class: 'btn putih', style: 'height:auto;padding:10px;flex-direction:column', onclick: showQr, title: 'Perbesar QR' }, qr, 'Perbesar QR'),
+      belumEl,
+      kunciEl,
     ),
-    h('div', { class: 'card' }, controls),
     resultsEl,
     h(
-      'div',
-      { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(340px,1fr))' },
-      h('div', { class: 'card col' }, h('h2', null, 'Papan Skor Langsung'), lbEl),
-      h('div', { class: 'card col' }, heatTitle, heatTabs, h('div', { class: 'row', style: 'align-items:flex-start;flex-wrap:nowrap' }, h('div', { style: 'flex:1.3;min-width:0' }, heat), h('div', { style: 'flex:1;min-width:0;font-size:14px' }, zoneList))),
+      'section',
+      { class: 'card col' },
+      h('div', { class: 'judul' }, h('h2', null, 'Pantauan siswa'), ringkas),
+      tombolMassal,
+      h('p', { class: 'samar', style: 'margin:0' }, 'Centang siswa terlebih dahulu. Reset login dipakai bila siswa berganti HP atau tablet, sekaligus membuka kuncinya.'),
+      h('div', { class: 'tablewrap' }, h('table', { class: 'data' }, h('thead', null, h('tr', null, h('th', null, semua), ...['Nama', 'Kelas', 'Status', 'Terjawab', 'Sisa waktu', 'Pindah aplikasi'].map((t) => h('th', null, t)))), studentsBody)),
     ),
-    h('div', { class: 'card col' }, h('h2', null, 'Siswa'), h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, ...['Absen', 'Nama', 'Status', 'Lokasi', 'Poin', 'Uang · Tas', 'Karakter', 'Jawaban', 'Progres', 'Peringkat', 'Aksi'].map((t) => h('th', null, t)))), studentsBody))),
-    h('div', { class: 'card col' }, h('h2', null, 'Umpan Jawaban Langsung'), feedEl),
-    h('div', { class: 'card col' }, h('h2', null, 'Interaksi Siswa — Hadiah & Tukar Barang'), h('div', { class: 'row wrap', style: 'gap:18px' }, giftSw.el, tradeSw.el), h('h3', { style: 'margin:6px 0 0' }, 'Riwayat'), histEl),
+    lipat('Papan skor langsung', lbEl),
+    lipat('Sebaran dan karakter siswa', heatTitle, heatTabs, h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { style: 'flex:1 1 18rem;min-width:0;max-width:34rem' }, heat), h('div', { style: 'flex:1 1 14rem;min-width:0;font-size:14px' }, zoneList)), h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, ...['Nama', 'Lokasi', 'Karakter', 'Poin', 'Uang dan tas'].map((t) => h('th', null, t)))), gameBody))),
+    lipat('Umpan jawaban langsung', feedEl),
+    lipat('Hadiah dan tukar barang', h('div', { class: 'row wrap', style: 'gap:18px' }, giftSw.el, tradeSw.el), h('h3', { style: 'margin:6px 0 0' }, 'Riwayat'), histEl),
   );
 }

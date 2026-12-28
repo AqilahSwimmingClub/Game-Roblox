@@ -1,0 +1,166 @@
+/**
+ * Ekspedisi Pulau dari Dashboard: Buat ujian → ruang → siswa masuk dengan kode pribadi / kode ruang → nilai masuk ke Hasil & Arsip.
+ * Butuh server di BASE_URL (guru uji dari setup-teacher.mjs) dan emulator Firebase (lihat firebase.mjs).
+ */
+import { createRequire } from 'node:module';
+let pw;
+try {
+  pw = createRequire('/opt/node22/lib/node_modules/')('playwright');
+} catch {
+  pw = await import('playwright');
+}
+const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
+const KONFIG = `window.EKSPEDISI_FIREBASE=${JSON.stringify({ apiKey: 'demo', projectId: 'demo-ekspedisi', databaseURL: 'http://127.0.0.1:9000?ns=demo-ekspedisi-default-rtdb', emulator: { host: '127.0.0.1', auth: 9099, database: 9000 } })}`;
+let gagal = 0;
+const cek = (n, ok, info = '') => {
+  if (!ok) gagal++;
+  console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : ` → ${JSON.stringify(info)}`}`);
+};
+let token = '';
+const api = async (jalur, { method = 'GET', body } = {}) => {
+  const r = await fetch(`${BASE}/api${jalur}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(`${jalur}: ${d.error}`);
+  return d;
+};
+token = (await api('/auth/login', { method: 'POST', body: { email: process.env.TEACHER_EMAIL ?? 'guru@sekolah.id', password: process.env.TEACHER_PASSWORD ?? 'rahasia123' } })).token;
+const cap = Date.now().toString(36).slice(-4).toUpperCase();
+const KELAS = `6${cap}`;
+const PAKET = `Ekspedisi ${cap}`;
+const dasar = { subject: 'IPAS', grade: 6, topic: PAKET, difficulty: 'sedang', points: 10, explanation: '', stimulus: '', right: [] };
+await api('/questions/import/commit', {
+  method: 'POST',
+  body: {
+    filename: 'uji',
+    duplicateMode: 'tambah',
+    questions: [
+      { ...dasar, type: 'pg', prompt: `${cap} Ibu kota Jawa Barat?`, options: ['Bogor', 'Bandung', 'Cirebon'], key: { type: 'pg', index: 1 } },
+      { ...dasar, type: 'pgk', prompt: `${cap} Mana yang genap?`, options: ['2', '3', '4', '5'], key: { type: 'pgk', indices: [0, 2] } },
+      { ...dasar, type: 'kategori', prompt: `${cap} Benar atau salah?`, options: ['Es itu dingin', 'Api itu dingin'], right: ['Benar', 'Salah'], key: { type: 'kategori', values: [0, 1] } },
+      { ...dasar, type: 'bs', prompt: `${cap} Bumi itu bulat.`, options: [], key: { type: 'bs', value: true } },
+      { ...dasar, type: 'isian', prompt: `${cap} 2 + 2 = …`, options: [], key: { type: 'isian', accepted: ['4'] } },
+    ],
+  },
+});
+await api('/siswa', { method: 'POST', body: { className: KELAS, siswa: [{ absen: 1, nama: 'Ayu Pertiwi' }, { absen: 2, nama: 'Bima Sakti' }, { absen: 3, nama: 'Cici Lestari' }] } });
+const siswa = (await api('/siswa')).items.filter((s) => s.className === KELAS).sort((a, b) => a.absen - b.absen);
+
+const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const galat = [];
+const konteks = async (lebar, tinggi) => {
+  const c = await b.newContext({ viewport: { width: lebar, height: tinggi }, hasTouch: true, bypassCSP: true });
+  c.setDefaultTimeout(20_000);
+  await c.route('**/firebase-config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: KONFIG }));
+  return c;
+};
+const halaman = async (c, nama) => {
+  const p = await c.newPage();
+  p.on('pageerror', (e) => galat.push(`${nama}: ${e.message}`));
+  return p;
+};
+const cg = await konteks(1100, 800);
+await cg.addInitScript((t) => location.pathname.startsWith('/guru') && localStorage.setItem('eduverse.guru.token', t), token);
+const g = await halaman(cg, 'guru');
+const foto = (p, n) => (process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) : null);
+
+const buatUjian = async (mode) => {
+  await g.goto(`${BASE}/guru/#/`);
+  await g.getByRole('button', { name: 'Buat ujian' }).click();
+  const d = g.locator('.modal');
+  const opsi = await d.locator('[data-field=paket] option', { hasText: PAKET }).getAttribute('value');
+  await d.locator('[data-field=paket]').selectOption(opsi);
+  await d.locator('[data-field=game]').selectOption('ekspedisi');
+  await d.locator('[data-field=mode]').selectOption(mode);
+  if (mode === 'kelompok') {
+    await d.locator('[data-field=tim]').selectOption('2');
+    await d.getByText('Pengaturan permainan lainnya').click();
+    await d.getByText('Siswa masuk dengan satu kode kelas').click();
+    await d.locator('[data-field=kelas]').fill(KELAS);
+  } else await d.locator(`[data-field="kelas-${KELAS}"]`).check();
+  await foto(g, `buat-${mode}`);
+  g.once('dialog', (x) => (cek('guru diberi tahu soal isian dilewati', /^1 soal/.test(x.message()), x.message()), x.accept()));
+  await d.getByRole('button', { name: 'Buat ujian' }).click();
+  await g.waitForURL(/ekspedisi\/guru\.html\?ujian=/);
+  await g.getByRole('button', { name: 'Mulai permainan' }).waitFor();
+  return new URL(g.url()).searchParams.get('ujian');
+};
+const jawab = (p, isi) =>
+  p.evaluate(async (l) => {
+    const m = window.__ekspedisi.main;
+    const hasil = [];
+    for (const [q, pilih] of l) hasil.push((await m.sesi.jawab(q, pilih, m.meta.ulang)).benar);
+    return hasil;
+  }, isi);
+const siap = (p) => p.waitForFunction(() => window.__ekspedisi?.main?.meta?.status === 'berjalan');
+const akhiri = async () => {
+  await g.getByRole('button', { name: 'Akhiri sesi' }).click();
+  await g.getByRole('button', { name: 'Akhiri', exact: true }).click();
+  await g.getByRole('button', { name: 'Tutup' }).click();
+  await g.waitForFunction(() => document.querySelector('#simpanan').textContent === 'Nilai tersimpan');
+};
+
+// ---------- individu, kode pribadi ----------
+const id1 = await buatUjian('individu');
+cek('kelas dengan kode pribadi: kode ruang tidak ditampilkan', (await g.locator('#kode').count()) === 0 && (await g.getByText('Kode pribadi di kartu siswa').count()) === 1);
+await foto(g, 'ruang-individu');
+const [ca, cb] = await Promise.all([konteks(740, 360), konteks(740, 360)]);
+const [a, c] = [await halaman(ca, 'Ayu'), await halaman(cb, 'Bima')];
+// Ayu dari halaman depan Djawas EduPlay, Bima langsung dari halaman Ekspedisi
+await a.goto(`${BASE}/?kode=${siswa[0].code}`);
+await a.getByRole('button', { name: 'MAIN', exact: true }).dispatchEvent('click', undefined, { timeout: 40_000 }); // tombolnya berdenyut
+await a.waitForURL(/\/ekspedisi\/\?kode=/, { timeout: 30_000 });
+cek('kode dari halaman depan membuka game yang benar', true);
+for (const [p, s] of [[a, siswa[0]], [c, siswa[1]]]) {
+  await p.goto(`${BASE}/ekspedisi/?kode=${s.code}&uji&grafis=rendah`);
+  await p.waitForFunction((n) => document.querySelector('.sapa')?.textContent.includes(n), s.nama);
+}
+cek('kode pribadi: nama dikenali, isian nama disembunyikan', !(await a.locator('#nama').isVisible()));
+await foto(a, 'lobi-kode-pribadi');
+await Promise.all([a, c].map((p) => p.getByRole('button', { name: 'MASUK', exact: true }).click()));
+await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('2 siswa'));
+await g.getByRole('button', { name: 'Mulai permainan' }).click();
+await Promise.all([a, c].map(siap));
+cek('jawaban Ayu', JSON.stringify(await jawab(a, [['q1', 'B'], ['q2', 'A,C'], ['q3', 'B,S'], ['q4', 'A']])) === '[true,true,true,true]');
+await jawab(c, [['q1', 'A'], ['q1', 'B'], ['q2', 'A'], ['q2', 'A,B']]);
+await akhiri();
+await foto(g, 'ruang-selesai');
+const h1 = await api(`/sessions/${id1}/hasil`);
+const nilai = (h, n) => h.baris.find((x) => x.nama === n);
+cek('Ayu 100; Bima 12,5 (benar di kesempatan kedua, 1 dari 4 soal)', nilai(h1, 'Ayu Pertiwi').nilai === 100 && nilai(h1, 'Bima Sakti').nilai === 12.5, h1.baris);
+cek('Cici tidak ikut', !nilai(h1, 'Cici Lestari').ikut);
+await g.getByRole('link', { name: 'Hasil dan nilai' }).click();
+await g.locator('[data-nilai="Ayu Pertiwi"]').waitFor();
+await foto(g, 'hasil');
+cek('Hasil di Dashboard memuat nilainya', /100/.test(await g.locator('[data-nilai="Ayu Pertiwi"]').innerText()));
+const kirim = await fetch(`${BASE}/api/sessions/${id1}/ekspedisi`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ status: 'selesai', mulai: 1, siswa: [] }) });
+cek('kiriman kosong tidak menghapus hasil yang sudah tersimpan', kirim.status === 409);
+
+// ---------- kelompok, kode ruang ----------
+const id2 = await buatUjian('kelompok');
+const kode = (await g.textContent('#kode')).trim();
+await foto(g, 'ruang-kelompok');
+const tim = { Ayu: 'Tim Merah', Bima: 'Tim Merah' };
+for (const [p, n, no] of [[a, 'Ayu', 1], [c, 'Bima', 2]]) {
+  await p.goto(`${BASE}/ekspedisi/?kode=${kode}&uji&grafis=rendah`);
+  await p.getByRole('radio', { name: tim[n] }).click();
+  await p.fill('#nama', n);
+  await p.fill('#absen', String(no));
+  await p.getByRole('button', { name: 'MASUK', exact: true }).click();
+}
+await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('2 siswa'));
+await g.getByRole('button', { name: 'Mulai permainan' }).click();
+await Promise.all([a, c].map(siap));
+await jawab(a, [['q1', 'B']]);
+await jawab(c, [['q4', 'A']]);
+await akhiri();
+const h2 = await api(`/sessions/${id2}/hasil`);
+cek('kelompok: semua anggota mendapat nilai tim (2 dari 4 soal)', nilai(h2, 'Ayu').nilai === 50 && nilai(h2, 'Bima').nilai === 50, h2.baris);
+const arsip = JSON.stringify(await api('/arsip'));
+cek('Arsip Nilai memuat ujian individu, bukan permainan kelompok', arsip.includes(id1) && !arsip.includes(id2), arsip.slice(0, 300));
+
+for (const id of [id1, id2]) await api(`/sessions/${id}`, { method: 'DELETE' });
+await api('/siswa/hapus', { method: 'POST', body: { ids: siswa.map((s) => s.id) } });
+cek('tanpa galat JavaScript', !galat.length, galat);
+await b.close();
+console.log(gagal ? `${gagal} GAGAL` : 'SEMUA LULUS');
+process.exit(gagal ? 1 : 0);

@@ -107,6 +107,8 @@ jobs:
         env:
           SHOTS: e2e-shots
           OUT: living-city-ci.json
+      - name: Aturan ujian (acak soal, nilai sebagian, sembunyikan nilai, kunci saat keluar halaman)
+        run: node tests/integration/aturan-ujian.mjs
       - name: Hadiah & tukar barang (TERIMA/TOLAK, kedaluwarsa, ganda, putus, kontrol guru)
         run: node tests/integration/offers.mjs
         env:

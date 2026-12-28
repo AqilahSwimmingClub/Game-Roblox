@@ -25,8 +25,6 @@ export interface SessionSettings {
   /** Kunci semua kelas peserta: siswa baru di kelas ini bisa ikut walau ujiannya sudah dibuat. */
   kelas: string[];
   showLeaderboard: boolean;
-  /** Sumber soal: 'guru' (bawaan sesi resmi), 'bawaan', atau 'gabungan'. */
-  questionSource: 'guru' | 'bawaan' | 'gabungan';
   /** Tingkat kesulitan yang dipakai (kosong = semua). */
   difficulties: ('mudah' | 'sedang' | 'sulit')[];
   /** Pilih N soal acak dari bank saat sesi dibuat (null = semua soal yang cocok). */
@@ -35,7 +33,25 @@ export interface SessionSettings {
   allowGifts: boolean;
   /** Siswa boleh bertukar barang dua arah (persetujuan kedua siswa). Bisa diubah guru saat sesi berjalan. */
   allowTrades: boolean;
+  /** Mode Misi: soal di titik yang sama berbeda untuk setiap siswa. */
+  acakSoal: boolean;
+  /** Urutan pilihan jawaban diacak untuk setiap siswa. */
+  acakOpsi: boolean;
+  /** Nilai 0–100 ditampilkan kepada siswa setelah permainan diakhiri. */
+  tampilNilai: boolean;
+  /** Siswa yang membuka aplikasi/tab lain terkunci sampai guru membukanya. */
+  kunciKeluar: boolean;
+  /** PG kompleks & Benar/Salah per pernyataan: harus benar semua, atau dinilai sebagian. */
+  penilaian: 'penuh' | 'sebagian';
+  /** Game yang dimainkan. Ekspedisi berjalan di /ekspedisi/, jawabannya dikirim ke sini. */
+  game: GameId;
+  /** Ekspedisi: individu atau kelompok (jumlah tim 2–4). */
+  mode: 'individu' | 'kelompok';
+  tim: number;
 }
+
+export type GameId = 'eduverse' | 'ekspedisi';
+export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau' };
 
 /** Batas soal per sesi dalam mode Misi (lebih dari ini tidak akan selesai dalam satu pelajaran). */
 export const MISI_MAX = 100;
@@ -56,11 +72,18 @@ export const DEFAULT_SETTINGS: SessionSettings = {
   kelas: [],
   requireApproval: true, // guru menyetujui setiap siswa yang masuk (alur kelas resmi)
   showLeaderboard: true,
-  questionSource: 'guru',
   difficulties: [],
   randomCount: null,
   allowGifts: true,
   allowTrades: true,
+  acakSoal: false,
+  acakOpsi: true,
+  tampilNilai: true,
+  kunciKeluar: false,
+  penilaian: 'penuh',
+  game: 'eduverse',
+  mode: 'individu',
+  tim: 4,
 };
 
 /** Batas server (anti curang & stabilitas). */
@@ -189,6 +212,8 @@ export interface AnswerResultMsg {
   chosen: AnswerPayload;
   correctAnswer?: AnswerPayload; // dikirim hanya setelah percobaan terakhir salah
   breakdown?: ScoreBreakdown;
+  /** Penilaian sebagian: poin yang didapat walau jawabannya belum tepat semua. */
+  sebagian?: number;
   explanation?: string;
   streak: number;
   totalScore: number;
@@ -207,6 +232,8 @@ export interface FinalResultMsg {
   /** Jumlah misi sesi (mode Misi) & waktu bermain siswa ini. */
   target?: number | null;
   waktuMs?: number | null;
+  /** Nilai 0–100; null = guru belum menampilkannya. */
+  nilai?: number | null;
 }
 
 /** Jeda antara guru menekan tombol dan acara podium dimulai (agar semua HP sempat memuat panggung). */
@@ -286,6 +313,8 @@ export const EV = {
   gift: 'item:gift', // {dari, itemId, qty, x, y, z} — barang dari teman sudah MASUK ke tasmu (setelah kamu TERIMA)
   offers: 'offer:list', // ItemOffer[] — permintaan yang masih menunggu & yang baru berubah status (untukmu) // VehicleStateMsg[] (penuh) saat masuk dunia & setiap perubahan
   ended: 'game:ended',
+  left: 'game:left', // klien → server: siswa meninggalkan halaman (membuka aplikasi/tab lain) → ack {ok}
+  locked: 'game:locked', // server → klien: {locked}
   podium: 'podium:show',
   kicked: 'kicked',
   waiting: 'waiting:list',

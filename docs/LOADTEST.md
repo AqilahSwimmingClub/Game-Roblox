@@ -32,7 +32,7 @@ Waktu respons HTTP `/api/health` selama 500 pemain: p50 2 ms, p95 25 ms, maks 45
 
 ```bash
 npm run build && npm start              # terminal 1
-node tests/setup-teacher.mjs            # akun guru uji + soal contoh
+node tests/setup-teacher.mjs            # akun guru uji + soal uji
 SERVER_PID=$(pgrep -f "node dist/index.js") OUT=docs/loadtest-results.json \
   node tests/load/bots.mjs --players 50,100,200,500 --duration 60
 ```

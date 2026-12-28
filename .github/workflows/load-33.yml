@@ -123,7 +123,7 @@ jobs:
       - name: Bangun paket bersama (dipakai bot untuk layout dunia yang sama dengan server)
         run: npm run build -w @eduverse/shared
 
-      - name: Soal contoh untuk GURU UJI bila banknya kosong (tidak menyentuh Bank Soal guru lain)
+      - name: Soal uji untuk GURU UJI bila banknya kosong (tidak menyentuh Bank Soal guru lain)
         run: |
           node -e '
             const BASE = process.env.BASE_URL.replace(/\/$/, "");
@@ -139,10 +139,11 @@ jobs:
             if (!login.ok) { console.error("::error::Login guru uji gagal (" + login.status + "). Periksa nilai secret LOADTEST_TEACHER_EMAIL/LOADTEST_TEACHER_PASSWORD."); process.exit(1); }
             globalThis.__t = login.data.token;
             const st = (await call("/questions/stats")).data ?? {};
-            console.log("Bank soal guru uji: total " + (st.total ?? 0) + " (bawaan " + (st.bySource?.bawaan ?? 0) + ", guru " + (st.bySource?.guru ?? 0) + ")");
-            if (!(st.bySource?.bawaan > 0)) {
-              const r = await call("/questions/sample", {});
-              console.log("Soal contoh (sumber bawaan) dimuat untuk guru uji: " + (r.ok ? "berhasil" : "GAGAL " + r.status));
+            console.log("Bank soal guru uji: total " + (st.total ?? 0));
+            if (!(st.total > 0)) {
+              const questions = JSON.parse(require("fs").readFileSync("tests/fixtures/soal-uji.json", "utf8"));
+              const r = await call("/questions/import/commit", { filename: "Soal guru uji", questions, duplicateMode: "tambah" });
+              console.log("Soal uji dimuat untuk guru uji: " + (r.ok ? "berhasil" : "GAGAL " + r.status));
               if (!r.ok) process.exit(1);
             }
           '

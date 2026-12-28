@@ -684,7 +684,6 @@ async function runKelas() {
   const CLASS = String(arg('class', 'EDUVERSE-LOADTEST-33'));
   const SESSION_MINUTES = Number(arg('session-minutes', '45'));
   const NAME_PREFIX = String(arg('name-prefix', 'Siswa Uji'));
-  const QSOURCE = String(arg('question-source', 'bawaan'));
   const SPREAD = { kota: 9, hutan: 8, laut: 8, angkasa: 8 };
   const minutes = DURATION / 60000;
 
@@ -758,11 +757,10 @@ async function runKelas() {
         pointMode: 'daurulang',
         allowRepeat: true,
         secondChance: true,
-        questionSource: QSOURCE,
         questionMode: 'tanpa-batas',
       },
     });
-    logEvent(0, 'sesi', `dibuat · kode kelas ${sess.code} · ${sess.questionCount} soal (${QSOURCE})`);
+    logEvent(0, 'sesi', `dibuat · kode kelas ${sess.code} · ${sess.questionCount} soal`);
 
     // ── 2. Dashboard Guru menyambung dan memantau ──
     dash = new Dashboard(bearer);
@@ -1230,7 +1228,7 @@ async function runKelas() {
       base: BASE,
       at: nowIso(),
       backend: health0?.build ?? null,
-      sesi: { id: sess.id, code: sess.code, className: CLASS, durasiSesiMenit: SESSION_MINUTES, soal: sess.questionCount, sumberSoal: QSOURCE },
+      sesi: { id: sess.id, code: sess.code, className: CLASS, durasiSesiMenit: SESSION_MINUTES, soal: sess.questionCount },
       konfigurasi: { siswa: TOTAL, durasiSimulasiMenit: minutes, sebaran: SPREAD, namaAwal: `${NAME_PREFIX} 01`, namaAkhir: `${NAME_PREFIX} ${String(TOTAL).padStart(2, '0')}` },
       durasiAktifMenit: +(durasiAktifMs / 60000).toFixed(2),
       bergabungMs: joinAllMs,

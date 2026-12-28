@@ -1,5 +1,5 @@
 /** Masuk / daftar guru (kata sandi di-hash bcrypt di server; sesi = cookie httpOnly 12 jam). */
-import { h, api, btn, setToken } from '../lib.js';
+import { h, api, btn, sandi, setToken } from '../lib.js';
 
 export function loginView(onDone: () => void): HTMLElement {
   let mode: 'masuk' | 'daftar' = 'masuk';
@@ -7,7 +7,7 @@ export function loginView(onDone: () => void): HTMLElement {
   const email = h('input', { class: 'in', type: 'text', inputmode: 'email', autocapitalize: 'none', autocomplete: 'username', placeholder: 'nama@sekolah.sch.id' }) as HTMLInputElement;
   // Ingat email saja pada perangkat ini. Kata sandi tetap dikelola Password Manager browser.
   try { email.value = localStorage.getItem('eduverse.guru.lastEmail') ?? ''; } catch { /* penyimpanan tidak tersedia */ }
-  const pw = h('input', { class: 'in', type: 'password', autocomplete: 'current-password', placeholder: 'Minimal 8 karakter' }) as HTMLInputElement;
+  const { el: kolomSandi, i: pw } = sandi('password', { autocomplete: 'current-password', placeholder: 'Minimal 8 karakter' });
   const name = h('input', { class: 'in', autocomplete: 'name', placeholder: 'mis. Bu Sari' }) as HTMLInputElement;
   const code = h('input', { class: 'in', placeholder: 'Dari admin sekolah (kosongkan untuk guru pertama)' }) as HTMLInputElement;
   const extra = h('div', { class: 'col' }, h('label', { class: 'f' }, 'Nama guru', name), h('label', { class: 'f' }, 'Kode pendaftaran guru', code));
@@ -41,17 +41,10 @@ export function loginView(onDone: () => void): HTMLElement {
   });
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && submit.click());
   render();
-  const eye = h('button', { type: 'button', 'aria-pressed': 'false' }, 'Lihat');
-  eye.addEventListener('click', () => {
-    const on = pw.type === 'password';
-    pw.type = on ? 'text' : 'password';
-    eye.textContent = on ? 'Tutup' : 'Lihat';
-    eye.setAttribute('aria-pressed', String(on));
-  });
   return h(
     'div',
     { class: 'masuk' },
-    h('div', { class: 'masuk-logo' }, h('img', { src: `${import.meta.env.BASE_URL}icon.svg`, alt: '' }), h('b', null, 'EDUVERSE'), h('span', null, 'The Learning Adventure')),
+    h('div', { class: 'masuk-logo' }, h('img', { src: `${import.meta.env.BASE_URL}merek/logo.webp`, alt: 'Djawas EduPlay', width: 614, height: 895 })),
     h(
       'div',
       { class: 'masuk-isi' },
@@ -60,7 +53,7 @@ export function loginView(onDone: () => void): HTMLElement {
         { class: 'kotak' },
         h('div', { class: 'kepala' }, title, h('p', null, 'Kelola soal, sesi permainan, dan hasil belajar kelas Anda.')),
         h('label', { class: 'f' }, 'Username atau email', email),
-        h('label', { class: 'f' }, 'Kata sandi', h('span', { class: 'sandi' }, pw, eye)),
+        h('label', { class: 'f' }, 'Kata sandi', kolomSandi),
         extra,
         err,
         submit,

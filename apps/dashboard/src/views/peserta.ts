@@ -68,7 +68,7 @@ async function unduhTemplate() {
   const X = await pustaka();
   const wb = X.utils.book_new();
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Nama', 'Kelas', 'NISN', 'Absen'], ['Contoh Siswa', '5B', '0123456789', 1]]), 'Siswa');
-  X.writeFile(wb, 'Template Siswa EDUVERSE.xlsx');
+  X.writeFile(wb, 'Template Siswa Djawas EduPlay.xlsx');
 }
 
 function dialogImpor(muat: () => Promise<void>) {
@@ -150,7 +150,7 @@ async function cetakKartu(judul: string, list: Siswa[]) {
     list.map(async (s) => {
       const qr = h('canvas');
       await QRCode.toCanvas(qr, `${window.location.origin}/?kode=${s.code}`, { width: 220, margin: 1, color: { dark: '#1E2A4A', light: '#FFFFFF' } });
-      return h('div', { class: 'kartu-siswa' }, h('div', null, h('small', null, `${me().sekolah || 'EDUVERSE'} · Kelas ${s.className.replace(/^kelas\s+/i, '')}`), h('strong', null, s.nama), h('span', null, `Absen ${s.absen}`), h('b', { class: 'kode-kartu' }, s.code), h('small', null, window.location.host)), qr);
+      return h('div', { class: 'kartu-siswa' }, h('div', null, h('small', null, `${me().sekolah || 'Djawas EduPlay'} · Kelas ${s.className.replace(/^kelas\s+/i, '')}`), h('strong', null, s.nama), h('span', null, `Absen ${s.absen}`), h('b', { class: 'kode-kartu' }, s.code), h('small', null, window.location.host)), qr);
     }),
   );
   const m = modal(

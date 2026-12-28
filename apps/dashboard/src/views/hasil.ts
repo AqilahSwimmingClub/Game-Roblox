@@ -1,7 +1,7 @@
 /** Hasil ujian seperti di aplikasi CBT: nilai 0–100 & capaian, analisis soal, lembar jawaban, Excel, dan PDF untuk orang tua. */
 import { h, api, btn, modal, toast, tabel, formDialog, field, input, download, angka, apiUrl, getToken } from '../lib.js';
 import { me } from '../sesi.js';
-import { namaKelas } from './ujian.js';
+import { linkPantau, namaKelas } from './ujian.js';
 
 interface Nilai {
   id: string;
@@ -26,12 +26,12 @@ interface Analisis {
   pilih: string;
 }
 interface Hasil {
-  ujian: { id: string; judul: string; kelas: string; status: string; mapel: string; misi: boolean };
+  ujian: { id: string; judul: string; kelas: string; status: string; mapel: string; misi: boolean; tampilNilai: boolean; game: string; mode: string };
   baris: Nilai[];
   analisis: Analisis[];
-  lembar: Record<string, { j: string; ket: 'benar' | 'kedua' | 'salah' | 'kosong'; poin: number }[]>;
+  lembar: Record<string, { j: string; ket: 'benar' | 'kedua' | 'sebagian' | 'salah' | 'kosong'; poin: number }[]>;
 }
-const KET = { benar: 'Benar', kedua: 'Benar (kesempatan kedua)', salah: 'Salah', kosong: 'Belum dikerjakan' };
+const KET = { benar: 'Benar', kedua: 'Benar (kesempatan kedua)', sebagian: 'Benar sebagian', salah: 'Salah', kosong: 'Belum dikerjakan' };
 const potong = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
 function lembarJawab(d: Hasil, b: Nilai) {
@@ -120,8 +120,15 @@ export async function hasilView(id: string): Promise<HTMLElement> {
         h(
           'div',
           { class: 'aksi' },
-          h('a', { class: 'btn', href: `#/sesi/${id}` }, 'Pantau'),
-          h('a', { class: 'btn', href: `#/sesi/${id}/papan` }, 'Papan Peringkat'),
+          h('a', { class: 'btn', href: linkPantau(id, u.game) }, 'Pantau'),
+          u.game === 'ekspedisi' ? null : h('a', { class: 'btn', href: `#/sesi/${id}/papan` }, 'Papan Peringkat'),
+          u.game === 'ekspedisi'
+            ? null
+            : btn(u.tampilNilai ? 'Sembunyikan nilai dari siswa' : 'Tampilkan nilai ke siswa', '', async () => {
+                await api(`/sessions/${id}`, { method: 'PATCH', json: { settings: { tampilNilai: !u.tampilNilai } } });
+                toast(u.tampilNilai ? 'Nilai disembunyikan dari siswa.' : 'Siswa sekarang dapat melihat nilainya.');
+                await muat();
+              }),
           u.misi
             ? btn('Perbarui kunci dan bobot', '', async () => {
                 if (!confirm('Perbarui kunci dan bobot dari Bank Soal?\n\nGunakan ini setelah membetulkan kunci atau mengatur bobot di Bank Soal. Nilai semua siswa dihitung ulang.')) return;
@@ -135,6 +142,7 @@ export async function hasilView(id: string): Promise<HTMLElement> {
         ),
       ),
       ...(u.status === 'selesai' ? [] : [h('p', { class: 'catatan' }, 'Permainan belum diakhiri, jadi nilai di bawah masih bisa berubah.')]),
+      ...(u.mode === 'kelompok' && u.game === 'ekspedisi' ? [h('p', { class: 'catatan' }, 'Permainan kelompok: semua anggota mendapat nilai timnya, jadi tidak dimasukkan ke Arsip Nilai.')] : []),
       h(
         'section',
         { class: 'card col' },
