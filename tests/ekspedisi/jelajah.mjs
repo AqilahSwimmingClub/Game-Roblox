@@ -42,7 +42,19 @@ const tahan = async (sel, f) => {
 
 await s.goto(`${BASE}?demo&uji&grafis=rendah`);
 await s.click('#coba');
+await s.locator('[data-karakter="16"]').click();
+await s.getByRole('button', { name: 'MAIN', exact: true }).click();
 await siap();
+// ---------- ganti karakter di tengah permainan ----------
+await s.getByRole('button', { name: 'Menu', exact: true }).click();
+await s.getByRole('button', { name: 'Ganti karakter' }).click();
+await s.getByRole('button', { name: 'Batal' }).click();
+cek('batal: karakter tetap', await s.evaluate(() => __ekspedisi.main.saya.karakter === 16 && !document.querySelector('.pilih-karakter')));
+await s.getByRole('button', { name: 'Menu', exact: true }).click();
+await s.getByRole('button', { name: 'Ganti karakter' }).click();
+await s.locator('[data-karakter="29"]').click();
+await s.getByRole('button', { name: 'PAKAI' }).click();
+cek('karakter berganti dan terkirim', await s.waitForFunction(() => __ekspedisi.main.saya.karakter === 29 && /,29$/.test(__ekspedisi.main.posisi[__ekspedisi.main.sesi.uid] ?? ''), null, { timeout: 8000 }).then(() => true, () => false));
 const zona = await s.evaluate(() => [...new Set(__ekspedisi.main.misi.daftar.map((m) => m.zona))]);
 cek('soal contoh tersebar di 8 zona', zona.length === 8, zona);
 

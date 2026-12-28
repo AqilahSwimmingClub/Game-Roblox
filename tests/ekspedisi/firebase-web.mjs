@@ -46,7 +46,12 @@ const masuk = async (nama, absen) => {
   await s.getByRole('button', { name: 'MASUK', exact: true }).click();
   return s;
 };
-const [a, c] = await Promise.all([masuk('Ayu', 1), masuk('Bima', 2)]);
+const pilih = async (s, k) => {
+  await s.locator(`[data-karakter="${k}"]`).click();
+  await s.getByRole('button', { name: 'MAIN', exact: true }).click();
+  return s;
+};
+const [a, c] = await Promise.all([masuk('Ayu', 1).then((s) => pilih(s, 24)), masuk('Bima', 2).then((s) => pilih(s, 4))]);
 const siap = (s, f) => s.waitForFunction(f, null, { timeout: 15_000 });
 await Promise.all([a, c].map((s) => siap(s, () => window.__ekspedisi?.main?.meta)));
 const d = await masuk('Cici', 1);
@@ -99,6 +104,7 @@ await a.reload();
 if (process.env.DEBUG) await a.waitForTimeout(5000).then(async () => console.log(await a.evaluate(() => JSON.stringify([sessionStorage, window.__ekspedisi?.main?.meta, document.querySelector('#app').innerText, document.querySelector('.galat')?.textContent]))));
 await siap(a, () => window.__ekspedisi?.main?.misi && document.querySelector('#skor')?.textContent === '35');
 cek('HP Ayu dimuat ulang: masuk lagi otomatis, skor tetap', true);
+cek('aturan Firebase menerima karakter; Bima melihat karakter Ayu', await c.waitForFunction(() => [...__ekspedisi.mesin.rombongan.orang.values()].some((o) => o.nama === 'Ayu' && o.karakter === 24), null, { timeout: 15000 }).then(() => true, () => false));
 await c.context().setOffline(true);
 await g.getByRole('button', { name: 'Akhiri sesi' }).click();
 await g.getByRole('button', { name: 'Akhiri', exact: true }).click();

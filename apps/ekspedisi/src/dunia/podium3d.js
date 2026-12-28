@@ -38,7 +38,7 @@ export function pasangPodium(dunia, rombongan, juara) {
     o.arah = Math.atan2(x - o.x, z - o.z);
   }
   juara.slice(0, 3).forEach((j, i) => {
-    const o = rombongan.atur(j.uid, { nama: j.nama, warna: j.warna });
+    const o = rombongan.atur(j.uid, { nama: j.nama, warna: j.warna, karakter: j.karakter });
     Object.assign(o, { x: x + TEMPAT[i][0], y: y + 0.4 + TEMPAT[i][1], z, arah: 0, gerak: 'm', skala: 1.25, sorot: true, sembunyi: false, tuju: null });
   });
   let t = 0;

@@ -6,6 +6,7 @@ import { btn, field, modal, toast } from '../../../dashboard/src/lib.ts';
 import { ikon } from '../../../dashboard/src/ikon.ts';
 import { MAKS_SISWA, TIM, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
 import { KelasSimulasi, warnaPeserta } from '../data/bot.js';
+import { bacaPosisi, karakterPeserta } from '../data/karakter.js';
 import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
 import { Wasit } from '../data/wasit.js';
 import { letakMisi } from '../dunia/pulau.js';
@@ -192,6 +193,7 @@ async function ruang() {
   let meta = awal;
   let hadir = {};
   let pos = {};
+  const rupa = {}; // karakter pilihan siswa, tetap diingat untuk podium walau HP-nya sudah ditutup
   let papan = awal.mode === 'kelompok' ? 'kelompok' : 'individu';
   const misi = letakMisi(soal);
   const alamat = `${location.origin}${import.meta.env.BASE_URL}${ujian?.kodePribadi ? '' : `?${demo ? 'demo&' : ''}kode=${s.kode}`}`;
@@ -338,7 +340,10 @@ async function ruang() {
       gambar();
     }),
     s.pantau('hadir', (v) => ((hadir = v ?? {}), gambar())),
-    s.pantau('pos', (v) => (pos = v ?? {})),
+    s.pantau('pos', (v) => {
+      pos = v ?? {};
+      for (const [u, p] of Object.entries(pos)) rupa[u] = bacaPosisi(p).karakter ?? rupa[u];
+    }),
   ];
   const timer = setInterval(detik, 500);
   lepasHalaman = () => {
@@ -384,7 +389,7 @@ async function ruang() {
       let kamera;
       susun = () => {
         kamera?.buang();
-        for (const b of wasit.baris) r.atur(b.uid, { nama: b.nama, warna: warnaPeserta(b, b.uid) });
+        for (const b of wasit.baris) r.atur(b.uid, { nama: b.nama, warna: warnaPeserta(b, b.uid), karakter: karakterPeserta(b, rupa[b.uid]) });
         kamera = pasangPodium(dunia, r, juaraDari(wasit.baris, lihat === 'kelompok' && meta.tim));
       };
       susun();

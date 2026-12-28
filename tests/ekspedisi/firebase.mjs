@@ -99,7 +99,7 @@ const t0 = Date.now();
 await Promise.all(
   ses.slice(1).map(async (x, i) => {
     for (const q of Object.keys(soal)) {
-      await x.kirimPosisi(i, i, 0, 'j');
+      await x.kirimPosisi({ x: i, z: i, arah: 0, gerak: 'j', karakter: i });
       const r = await x.jawab(q, i < 3 || (i + soal[q].no) % 3 ? kunci[q].k : 'D', true);
       if (!r.selesai) await x.jawab(q, 'A', true);
     }

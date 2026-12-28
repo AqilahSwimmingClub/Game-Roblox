@@ -115,11 +115,16 @@ for (const [p, s] of [[a, siswa[0]], [c, siswa[1]]]) {
   await p.goto(`${BASE}/ekspedisi/?kode=${s.code}&uji&grafis=rendah`);
   await p.waitForFunction((n) => document.querySelector('.sapa')?.textContent.includes(n), s.nama);
 }
+const masukMain = async (p) => {
+  await p.getByRole('button', { name: 'MASUK', exact: true }).click();
+  await p.locator('[data-karakter="30"]').click();
+  await p.getByRole('button', { name: 'MAIN', exact: true }).click();
+};
 cek('kode pribadi: nama dikenali, isian nama disembunyikan', !(await a.locator('#nama').isVisible()));
 cek('kartu nama memuat nomor absen dan tombol MASUK siap', /Nomor absen\s*\d+/.test(await a.locator('.sapa').innerText()) && (await a.getByRole('button', { name: 'MASUK', exact: true }).isEnabled()));
 await a.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/kartu-nama.png` });
 await foto(a, 'lobi-kode-pribadi');
-await Promise.all([a, c].map((p) => p.getByRole('button', { name: 'MASUK', exact: true }).click()));
+await Promise.all([a, c].map(masukMain));
 await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('2 siswa'));
 await g.getByRole('button', { name: 'Mulai permainan' }).click();
 await Promise.all([a, c].map(siap));
@@ -148,7 +153,7 @@ for (const [p, n, no] of [[a, 'Ayu', 1], [c, 'Bima', 2]]) {
   await p.getByRole('radio', { name: tim[n] }).click();
   await p.fill('#nama', n);
   await p.fill('#absen', String(no));
-  await p.getByRole('button', { name: 'MASUK', exact: true }).click();
+  await masukMain(p);
 }
 await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('2 siswa'));
 await g.getByRole('button', { name: 'Mulai permainan' }).click();

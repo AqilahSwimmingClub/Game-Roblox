@@ -1,8 +1,19 @@
 /** Siswa simulasi untuk Mode Demo: berjalan di jalan setapak ke titik misi, lalu menjawab. Hanya untuk database lokal. */
 import { TIM, statusMisi } from '../aturan.js';
+import { KARAKTER, tulisPosisi } from './karakter.js';
 import { JALUR, JALUR_LAUT, MULAI, letakMisi, pijakan } from '../dunia/pulau.js';
 
 const NAMA = 'Aisyah,Bagas,Citra,Dimas,Eka,Farhan,Gita,Hafiz,Intan,Joko,Kirana,Lutfi,Maya,Nanda,Oki,Putri,Qori,Rafi,Salma,Tegar,Umar,Vina,Wahyu,Xena,Yusuf,Zahra,Arif,Bunga,Candra,Dewi,Fajar,Hana,Ilham,Laras'.split(',');
+/** Karakter tiap siswa simulasi, sesuai namanya. */
+const PUTRA = new Set('Bagas,Dimas,Farhan,Hafiz,Joko,Lutfi,Oki,Rafi,Tegar,Umar,Wahyu,Yusuf,Arif,Candra,Fajar,Ilham'.split(','));
+const nomor = (putra) => KARAKTER.flatMap((k, i) => ((k.jenis === 'putra') === putra ? [i] : []));
+const [NOMOR_PUTRA, NOMOR_PUTRI] = [nomor(true), nomor(false).sort((a, b) => ((a * 7) % 17) - ((b * 7) % 17))];
+const RUPA = NAMA.map((n, i) => {
+  const putra = PUTRA.has(n);
+  const urut = NAMA.slice(0, i).filter((m) => PUTRA.has(m) === putra).length;
+  const daftar = putra ? NOMOR_PUTRA : NOMOR_PUTRI;
+  return daftar[urut % daftar.length];
+});
 
 // ---------- jaring jalan ----------
 const simpul = [];
@@ -95,7 +106,7 @@ export class KelasSimulasi {
       if (!uid.startsWith('bot-') || this.bot.some((b) => b.uid === uid)) continue;
       const i = this.bot.length;
       const [x, z] = pos?.[uid]?.split(',').map(Number) ?? [MULAI.x + Math.cos(i * 2.4) * (2 + (i % 5)), MULAI.z + Math.sin(i * 2.4) * (2 + (i % 5))];
-      this.bot.push({ uid, tim: peserta[uid].tim, x, z, arah: i, pintar: 0.45 + ((i * 7) % 10) / 20, laju: 4.4 + ((i * 3) % 7) * 0.35, sisa: new Set(this.misi.filter((m) => !statusMisi(jawab?.[uid]?.[m.id], true).selesai).map((m) => m.id)), pikir: 0 });
+      this.bot.push({ uid, karakter: RUPA[(Number(uid.slice(4)) - 1) % RUPA.length], tim: peserta[uid].tim, x, z, arah: i, pintar: 0.45 + ((i * 7) % 10) / 20, laju: 4.4 + ((i * 3) % 7) * 0.35, sisa: new Set(this.misi.filter((m) => !statusMisi(jawab?.[uid]?.[m.id], true).selesai).map((m) => m.id)), pikir: 0 });
     }
     this.stopMeta ??= s.pantau('meta', (m) => (this.meta = m));
     this.jam ??= setInterval(() => this.#langkah(), 1000);
@@ -154,7 +165,7 @@ export class KelasSimulasi {
         } else b.selam = false;
       } else continue;
       b.pernah = true;
-      kirim[`${this.sesi.akar}/pos/${b.uid}`] = `${b.x.toFixed(1)},${b.z.toFixed(1)},${b.arah.toFixed(1)},${gerak}${b.y === undefined ? '' : `,${b.y.toFixed(1)}`}`;
+      kirim[`${this.sesi.akar}/pos/${b.uid}`] = tulisPosisi({ ...b, gerak });
     }
     if (Object.keys(kirim).length) void this.sesi.toko.perbarui(kirim);
   }

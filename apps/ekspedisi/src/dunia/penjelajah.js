@@ -1,31 +1,20 @@
 /**
- * Semua penjelajah (sampai 40) digambar sekaligus: tiap jenis anggota badan satu kawanan, jadi 33 siswa hanya ±5 kali gambar.
+ * Semua penjelajah (sampai 48) digambar sekaligus: tiap jenis bagian badan satu kawanan yang dipakai bersama.
+ * Seragam sama untuk semua; kepala, wajah, dan rambut mengikuti karakter pilihan siswa (karakter-bentuk.js).
  * Pose dihitung dari gerak: d diam · j jalan · l lari · a di udara · k mengemudi jip · p perahu · r berenang · s menyelam · z tali luncur · m merayakan.
  */
 import * as THREE from 'three';
 import { bagian, bahan, bola, kapsul, kotak, kotakHalus, satukan, tabung, waktu } from './alat.js';
+import { BENTUK, buatBentuk, susunan } from './karakter-bentuk.js';
+import { KARAKTER } from '../data/karakter.js';
 
-const KULIT = 0xe8b48a;
 const { sin, cos, PI } = Math;
 
 function bentuk() {
   const badan = satukan([
-    // kepala
-    bagian(bola(0.27, 18, 14), KULIT, { p: [0, 1.5, 0], s: [1, 1.02, 0.96] }),
-    ...[-1, 1].flatMap((s) => [
-      bagian(bola(0.058, 8, 6), KULIT, { p: [s * 0.265, 1.49, 0] }),
-      bagian(bola(0.052, 10, 8), 0xffffff, { p: [s * 0.1, 1.53, 0.215], s: [0.95, 1.2, 0.5] }),
-      bagian(bola(0.034, 8, 6), 0x2b1c14, { p: [s * 0.098, 1.528, 0.241], s: [1, 1.25, 0.5] }),
-      bagian(bola(0.011, 5, 4), 0xffffff, { p: [s * 0.098 + 0.014, 1.548, 0.258] }),
-      bagian(kapsul(0.012, 0.055, 2, 5), 0x3a2417, { p: [s * 0.1, 1.615, 0.225], r: [0, 0, PI / 2 + s * 0.12] }),
-      bagian(bola(0.045, 8, 6), 0xf49a86, { p: [s * 0.165, 1.445, 0.19], s: [1, 0.7, 0.45] }),
-    ]),
-    bagian(bola(0.03, 8, 6), 0xdc9f76, { p: [0, 1.478, 0.262] }),
-    bagian(new THREE.TorusGeometry(0.062, 0.013, 5, 10, PI), 0x9b3f33, { p: [0, 1.425, 0.236], r: [0.15, 0, PI] }),
-    bagian(bola(0.278, 16, 10), 0x3a2417, { p: [0, 1.53, -0.028], s: [1, 0.98, 0.95] }),
     // topi penjelajah
     bagian(tabung(0.43, 0.45, 0.035, 22), 0xd9b56b, { p: [0, 1.655, 0], r: [-0.05, 0, 0] }),
-    bagian(bola(0.275, 18, 9), 0xe3c17a, { p: [0, 1.665, -0.01], s: [1, 0.86, 1] }),
+    bagian(new THREE.SphereGeometry(0.275, 18, 6, 0, PI * 2, 0, PI / 2), 0xe3c17a, { p: [0, 1.665, -0.01], s: [1, 0.86, 1] }),
     // syal, sabuk, celana atas
     bagian(new THREE.TorusGeometry(0.15, 0.05, 7, 14), 0xf4f0e2, { p: [0, 1.21, 0], r: [PI / 2, 0, 0], s: [1, 0.9, 1] }),
     bagian(kotakHalus(0.45, 0.08, 0.3, 0.03), 0x5a371c, { p: [0, 0.755, 0] }),
@@ -39,15 +28,13 @@ function bentuk() {
   // bagian berwarna tim: kaus, pita topi, dan gulungan tikar di ransel (terlihat dari belakang)
   const baju = satukan([bagian(tabung(0.285, 0.292, 0.075, 20), 0xffffff, { p: [0, 1.7, -0.01] }), bagian(kapsul(0.08, 0.32, 4, 10), 0xffffff, { p: [0, 1.27, -0.25], r: [0, 0, PI / 2] }), bagian(kotakHalus(0.46, 0.46, 0.3, 0.11), 0xffffff, { p: [0, 0.98, 0] }), ...[-1, 1].map((s) => bagian(kotakHalus(0.12, 0.1, 0.025, 0.01), 0xe6e6e6, { p: [s * 0.12, 0.93, 0.156] })), bagian(kotak(0.02, 0.34, 0.012), 0xd8d8d8, { p: [0, 0.98, 0.154] })]);
   const lenganBaju = satukan([bagian(kapsul(0.08, 0.13, 4, 9), 0xffffff, { p: [0, -0.09, 0] })]);
-  const lengan = satukan([bagian(kapsul(0.058, 0.17, 4, 9), 0xf0c09a, { p: [0, -0.28, 0.01] }), bagian(bola(0.075, 9, 7), 0xf0c09a, { p: [0, -0.42, 0.015] })]);
   const kaki = satukan([
     bagian(kapsul(0.095, 0.2, 4, 9), 0xa98b5a, { p: [0, -0.14, 0] }),
-    bagian(kapsul(0.07, 0.12, 4, 8), KULIT, { p: [0, -0.35, 0] }),
     bagian(tabung(0.088, 0.085, 0.13, 10), 0xf4f0e2, { p: [0, -0.44, 0] }),
     bagian(kotakHalus(0.18, 0.15, 0.31, 0.06), 0x6a3f1f, { p: [0, -0.555, 0.045] }),
     bagian(kotak(0.185, 0.035, 0.31), 0x33241a, { p: [0, -0.622, 0.045] }),
   ]);
-  return { badan, baju, lengan, lenganBaju, kaki };
+  return { badan, baju, lenganBaju, kaki };
 }
 
 /** Jip mini terbuka. Depan = +z. */
@@ -131,21 +118,11 @@ export class Rombongan {
     this.dunia = dunia;
     this.maks = maks;
     this.orang = new Map();
+    this.bahan = bahan({ roughness: 0.7 });
     const g = bentuk();
-    const mat = bahan({ roughness: 0.7 });
-    const buat = (geo, n) => {
-      const m = new THREE.InstancedMesh(geo, mat, n);
-      m.count = 0;
-      m.castShadow = true;
-      m.frustumCulled = false;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      dunia.scene.add(m);
-      return m;
-    };
-    this.m = { badan: buat(g.badan, maks), baju: buat(g.baju, maks), lengan: buat(g.lengan, maks * 2), lenganBaju: buat(g.lenganBaju, maks * 2), kaki: buat(g.kaki, maks * 2), jip: buat(geometriJip(), maks), perahu: buat(geometriPerahu(), maks), selam: buat(geometriSelam(), maks) };
+    this.m = {};
+    for (const [nama, geo, n] of [['badan', g.badan, maks], ['baju', g.baju, maks], ['lenganBaju', g.lenganBaju, maks * 2], ['kaki', g.kaki, maks * 2], ['jip', geometriJip(), maks], ['perahu', geometriPerahu(), maks], ['selam', geometriSelam(), maks]]) this.#kawanan(nama, geo, n);
     this.m.perahu.material = bahan({ side: THREE.DoubleSide });
-    this.m.baju.setColorAt(0, new THREE.Color());
-    this.m.lenganBaju.setColorAt(0, new THREE.Color());
     this.parkir = [];
     if (!dunia.k.bayangan) {
       this.bayang = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 14).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x1d3a1a, transparent: true, opacity: 0.28, depthWrite: false }), maks);
@@ -153,14 +130,34 @@ export class Rombongan {
       dunia.scene.add(this.bayang);
     }
   }
-  /** Tambah/ubah orang. */
-  atur(uid, { nama, warna = '#3aa0e8', utama = false } = {}) {
+  #kawanan(nama, geo, n, bayangan = true) {
+    const m = new THREE.InstancedMesh(geo, this.bahan, n);
+    m.count = 0;
+    m.castShadow = bayangan;
+    m.frustumCulled = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.dunia.scene.add(m);
+    return (this.m[nama] = m);
+  }
+  /** Pasang satu bagian pada letak `M`. Bagian karakter baru dibuat saat pertama kali dipakai. */
+  #pasang(nama, M, warna) {
+    const m = this.m[nama] ?? this.#kawanan(nama, buatBentuk(nama), this.maks * (['lengan', 'tangan', 'betis'].includes(nama) ? 2 : 1), BESAR.has(nama));
+    m.setMatrixAt(m.count, M);
+    if (warna) m.setColorAt(m.count, warna);
+    m.count++;
+  }
+  /** Tambah/ubah orang. `karakter` = nomor di KARAKTER; dikosongkan = tetap memakai yang lama. */
+  atur(uid, { nama, warna = '#3aa0e8', utama = false, karakter } = {}) {
     let o = this.orang.get(uid);
     if (!o) this.orang.set(uid, (o = { x: 0, y: 0, z: 0, arah: 0, gerak: 'd', fase: Math.random() * 9, utama }));
     if (nama !== undefined && (nama !== o.nama || warna !== o.warna) && !utama) {
       this.#lepasNama(o);
       o.label = this.#label(nama, warna);
       this.dunia.scene.add(o.label);
+    }
+    if (!o.rupa || (karakter !== undefined && karakter !== o.karakter)) {
+      o.karakter = karakter ?? 0;
+      o.rupa = susunan(KARAKTER[o.karakter]);
     }
     Object.assign(o, { nama, warna, rgb: new THREE.Color(warna) });
     return o;
@@ -207,13 +204,19 @@ export class Rombongan {
   }
 
   gambar(dt, kamera) {
-    const { badan, baju, lengan, lenganBaju, kaki, jip, perahu, selam } = this.m;
+    for (const m of Object.values(this.m)) m.count = 0;
+    const { jip, perahu } = this.m;
+    kamera.updateMatrixWorld();
+    LAYAR.setFromProjectionMatrix(B.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse));
     let n = 0;
-    let nj = 0;
-    let np = 0;
-    let ns = 0;
     for (const o of this.orang.values()) {
       if (n >= this.maks || o.sembunyi) {
+        if (o.label) o.label.visible = false;
+        continue;
+      }
+      // yang di luar layar dilewati; yang dekat tetap digambar karena bayangannya bisa terlihat
+      const jauh = kamera.position.distanceTo(BULAT.center.set(o.x, o.y + 1, o.z));
+      if (jauh > 14 && !LAYAR.intersectsSphere(BULAT)) {
         if (o.label) o.label.visible = false;
         continue;
       }
@@ -250,12 +253,12 @@ export class Rombongan {
       let oz = 0;
       if (g === 'k') {
         letak(A, o.x, o.y, o.z, o.miringX ?? 0, o.arah, o.miringZ ?? 0);
-        jip.setMatrixAt(nj++, A);
+        this.#pasang('jip', A);
         [ox, oz] = [-0.34, -0.38];
       }
       if (g === 'p') {
         letak(A, o.x, o.y, o.z, o.miringX ?? 0, o.arah, o.miringZ ?? 0);
-        perahu.setMatrixAt(np++, A);
+        this.#pasang('perahu', A);
         oz = -1.15;
       }
       if (mundur) oz = -mundur;
@@ -264,16 +267,21 @@ export class Rombongan {
       const X = o.x + ox * c + oz * s;
       const Z = o.z - ox * s + oz * c;
       letak(A, X, o.y + naik, Z, bungkuk, o.arah, 0, o.skala ?? 1);
-      badan.setMatrixAt(n, A);
-      baju.setMatrixAt(n, A);
-      baju.setColorAt(n, o.rgb);
-      for (const [i, r] of [[0, la], [1, lb]]) {
-        lengan.setMatrixAt(n * 2 + i, B.multiplyMatrices(A, letak(TMP, (i ? 1 : -1) * 0.285, 1.13, 0, r, 0, (i ? 1 : -1) * buka)));
-        lenganBaju.setMatrixAt(n * 2 + i, B);
-        lenganBaju.setColorAt(n * 2 + i, o.rgb);
+      this.#pasang('badan', A);
+      this.#pasang('baju', A, o.rgb);
+      for (const [nama, warna] of o.rupa.badan) if (jauh < 45 || !KECIL.has(nama)) this.#pasang(nama, A, warna);
+      for (const [i, r] of [[-1, la], [1, lb]]) {
+        B.multiplyMatrices(A, letak(TMP, i * 0.285, 1.13, 0, r, 0, i * buka));
+        this.#pasang('lenganBaju', B, o.rgb);
+        this.#pasang('lengan', B, o.rupa.lengan);
+        this.#pasang('tangan', B, o.rupa.tangan);
       }
-      for (const [i, r] of [[0, ka], [1, kb]]) kaki.setMatrixAt(n * 2 + i, B.multiplyMatrices(A, letak(TMP, (i ? 1 : -1) * 0.115, 0.64, 0, r)));
-      if (g === 's' || (g === 'r' && o.alat)) selam.setMatrixAt(ns++, A);
+      for (const [i, r] of [[-1, ka], [1, kb]]) {
+        B.multiplyMatrices(A, letak(TMP, i * 0.115, 0.64, 0, r));
+        this.#pasang('kaki', B);
+        this.#pasang('betis', B, o.rupa.betis);
+      }
+      if (g === 's' || (g === 'r' && o.alat)) this.#pasang('selam', A);
       this.bayang?.setMatrixAt(n, letak(B, X, (o.tanah ?? o.y) + 0.04, Z));
       if (o.label) {
         const d = kamera.position.distanceTo(v.set(X, o.y, Z));
@@ -283,21 +291,26 @@ export class Rombongan {
       n++;
     }
     for (const p of this.parkir) {
-      if (p.dipakai || p.jenis !== 'perahu' || np >= this.maks) continue;
-      perahu.setMatrixAt(np++, letak(A, p.x, Math.sin(waktu.value * 1.1 + p.x) * 0.07, p.z, Math.sin(waktu.value * 0.8 + p.x) * 0.025, p.arah, Math.sin(waktu.value * 1.3 + p.z) * 0.05));
+      if (p.dipakai || p.jenis !== 'perahu' || perahu.count >= this.maks) continue;
+      this.#pasang('perahu', letak(A, p.x, Math.sin(waktu.value * 1.1 + p.x) * 0.07, p.z, Math.sin(waktu.value * 0.8 + p.x) * 0.025, p.arah, Math.sin(waktu.value * 1.3 + p.z) * 0.05));
     }
-    for (const p of this.parkir) if (!p.dipakai && p.jenis === 'jip' && nj < this.maks) jip.setMatrixAt(nj++, letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));
-    badan.count = baju.count = n;
-    lengan.count = lenganBaju.count = kaki.count = n * 2;
-    jip.count = nj;
-    perahu.count = np;
-    selam.count = ns;
+    for (const p of this.parkir) if (!p.dipakai && p.jenis === 'jip' && jip.count < this.maks) this.#pasang('jip', letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));
     if (this.bayang) {
       this.bayang.count = n;
       this.bayang.instanceMatrix.needsUpdate = true;
     }
-    for (const m of Object.values(this.m)) m.instanceMatrix.needsUpdate = true;
-    baju.instanceColor.needsUpdate = lenganBaju.instanceColor.needsUpdate = true;
+    for (const m of Object.values(this.m)) {
+      m.visible = m.count > 0;
+      if (!m.count) continue;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 }
 const TMP = new THREE.Matrix4();
+const LAYAR = new THREE.Frustum();
+const BULAT = new THREE.Sphere(new THREE.Vector3(), 4);
+/** Tidak terlihat lagi dari jauh. */
+const KECIL = new Set(['bintik', 'bulat', 'kotak', 'pitaKepang', 'pitaCepol', 'telinga']);
+/** Hanya bagian besar yang ikut membuat bayangan; mata, kacamata, dan pita terlalu kecil untuk terlihat. */
+const BESAR = new Set(Object.keys(BENTUK).filter((k) => /^(kepala|lengan|betis|hijab)|^(ikal|panjang|bob|kribo|kuda|kepang)$/.test(k)));

@@ -7,10 +7,11 @@
  *   soal      isi soal tanpa kunci (terbaca siswa setelah permainan dimulai)
  *   kunci     { k: "B", b: "pembahasan" } (siswa hanya bisa membaca kunci soal yang sudah ia selesaikan)
  *   peserta   { nama, absen, tim }          absen   { nomor: uid }     hadir   { uid: true }
- *   pos       "x,z,arah,gerak"              jawab   { uid: { idSoal: { p1, h1, t1, p2, h2, t2 } } }
+ *   pos       "x,z,arah,gerak,y,karakter"   jawab   { uid: { idSoal: { p1, h1, t1, p2, h2, t2 } } }
  *   papan     peringkat ringkas yang dihitung tablet guru
  */
 import { bersihKode, bersihNama, kodeAcak, sisaWaktu, statusMisi } from '../aturan.js';
+import { tulisPosisi } from './karakter.js';
 import { TANDA_WAKTU, TokoLokal, bersihkanDemo } from './toko-lokal.js';
 
 const ditolak = (e) => /permission[_ -]?denied/i.test(`${e?.code} ${e?.message}`);
@@ -124,8 +125,8 @@ export class Sesi {
     return this.toko.tulis(`${this.akar}/hadir/${this.uid}`, true).catch(() => {});
   }
   /** y hanya dikirim saat tidak berpijak (menyelam, meluncur). */
-  kirimPosisi(x, z, arah, gerak, y) {
-    return this.toko.tulis(`${this.akar}/pos/${this.uid}`, `${x.toFixed(1)},${z.toFixed(1)},${arah.toFixed(1)},${gerak}${y === undefined ? '' : `,${y.toFixed(1)}`}`).catch(() => {});
+  kirimPosisi(o) {
+    return this.toko.tulis(`${this.akar}/pos/${this.uid}`, tulisPosisi(o)).catch(() => {});
   }
   /**
    * Jawab satu soal. Pilihan dicatat dulu dan tidak bisa diganti; lalu database sendiri yang memutuskan benar/salah,

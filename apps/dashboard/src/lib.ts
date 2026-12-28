@@ -264,20 +264,21 @@ export function formDialog(title: string, isi: (Node | null)[], label: string, s
 export function field(label: string, input: HTMLElement, hint?: string) {
   return h('label', { class: 'f' }, label, input, hint ? h('small', null, hint) : null);
 }
-/** Mata terbuka/tertutup untuk kolom password. */
-const MATA = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/><path class="coret" d="M4 4l16 16"/></svg>';
-/** Kolom password dengan ikon mata untuk melihat ketikan. Kembaliannya: kotak untuk ditampilkan dan isiannya. */
+/** Robot untuk kolom password: matanya terpejam saat password tersembunyi, menyala saat password terlihat. */
+const ROBOT =
+  '<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M16 8V4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle class="lampu" cx="16" cy="3.8" r="2.3"/><rect x="1.8" y="14" width="4.5" height="8" rx="2" fill="currentColor"/><rect x="25.7" y="14" width="4.5" height="8" rx="2" fill="currentColor"/><rect x="5" y="8" width="22" height="20" rx="6.5" class="kepala"/><rect x="8" y="12" width="16" height="9" rx="4.5" class="layar"/><g class="buka"><circle cx="12.3" cy="16.5" r="2.5"/><circle cx="19.7" cy="16.5" r="2.5"/></g><path class="pejam" d="M10 16.2q2.3 2.2 4.6 0M17.4 16.2q2.3 2.2 4.6 0"/><path class="mulut" d="M12.8 24.3h6.4"/></svg>';
+/** Kolom password dengan ikon robot untuk melihat ketikan. Kembaliannya: kotak untuk ditampilkan dan isiannya. */
 export function sandi(name: string, attrs: Attrs = {}) {
   const i = h('input', { class: 'in', type: 'password', 'data-field': name, autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...attrs });
-  const mata = h('button', { type: 'button', 'data-lihat': '', 'aria-pressed': 'false', 'aria-label': 'Lihat password' });
-  mata.innerHTML = MATA;
-  mata.addEventListener('click', () => {
+  const robot = h('button', { type: 'button', 'data-lihat': '', 'aria-pressed': 'false', 'aria-label': 'Lihat password' });
+  robot.innerHTML = ROBOT;
+  robot.addEventListener('click', () => {
     const buka = i.type === 'password';
     i.type = buka ? 'text' : 'password';
-    mata.setAttribute('aria-pressed', String(buka));
-    mata.setAttribute('aria-label', buka ? 'Sembunyikan password' : 'Lihat password');
+    robot.setAttribute('aria-pressed', String(buka));
+    robot.setAttribute('aria-label', buka ? 'Sembunyikan password' : 'Lihat password');
   });
-  return { el: h('span', { class: 'sandi' }, i, mata), i };
+  return { el: h('span', { class: 'sandi' }, i, robot), i };
 }
 export function input(name: string, attrs: Attrs = {}) {
   return h('input', { class: 'in', 'data-field': name, autocomplete: 'off', ...attrs });

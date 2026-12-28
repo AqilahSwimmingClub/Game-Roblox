@@ -2,9 +2,11 @@
 import './gaya.css';
 import { LARI_CEPAT_DETIK, NAMA_ZONA, STREAK, TIM, bersihKode, bersihNama, hitungSkor, jawabDari, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
 import { warnaPeserta } from '../data/bot.js';
+import { bacaPosisi, karakterPeserta, karakterSah } from '../data/karakter.js';
 import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
 import { el, h, ikon, konfeti } from '../ui.js';
 import { bukaKuis } from './kuis.js';
+import { pilihKarakter } from './pilih.js';
 import { SERVER_URL } from '../../../dashboard/src/server.ts';
 import { aturBisu, bisu, siapkanSuara, suara, suasana } from './suara.js';
 
@@ -231,6 +233,11 @@ async function cobaSendiri(galat) {
 async function masukRuang(t, kode, siapa, { sendiri = false } = {}) {
   const sesi = new Sesi(t, kode);
   await sesi.gabung(siapa);
+  if (!karakterSah(siapa.karakter)) {
+    siapa.karakter = await pilihKarakter(app, { awal: ingat.baca('karakter'), tombol: 'MAIN' });
+    ingat.tulis('karakter', siapa.karakter);
+    await sesi.gabung(siapa); // selama memilih, guru bisa saja melepas siswa atau mengakhiri permainan
+  }
   sessionStorage.setItem('ekspedisi.ruang', JSON.stringify({ kode: sesi.kode, siapa, sendiri }));
   app.querySelector('.layar-lobi')?.append(h('div', { class: 'memuat' }, 'Menyiapkan pulau…'));
   await siap3D;
@@ -249,12 +256,13 @@ class Permainan {
     this.milik = null;
     this.peserta = {};
     this.posisi = {};
+    this.rupa = {}; // karakter teman; tetap diingat walau sinyalnya putus, untuk podium
     const simpanan = ingat.baca('progres');
     this.simpanan = simpanan?.kode === sesi.kode && simpanan.uid === sesi.uid ? simpanan : null;
     this.#hud();
     const { rombongan, Pemain, Kendali } = mesin;
     const warna = warnaPeserta(siapa, sesi.uid);
-    this.saya = rombongan.atur(sesi.uid, { nama: siapa.nama, warna, utama: true });
+    this.saya = rombongan.atur(sesi.uid, { nama: siapa.nama, warna, utama: true, karakter: siapa.karakter });
     this.pemain = new Pemain(this.saya, this.simpanan?.pos);
     this.pemain.alat = this.saya.alat = !!this.simpanan?.alat;
     rombongan.parkir = this.pemain.kendaraan;
@@ -378,11 +386,22 @@ class Permainan {
         h('h2', null, 'Pengaturan'),
         h('div', { class: 'baris-menu' }, h('span', null, 'Grafis'), h('div', { class: 'segmen' }, ...['rendah', 'sedang', 'tinggi'].map((k) => h('button', { type: 'button', 'aria-pressed': String(k === mesin.dunia.tingkat), onclick: () => pilih(k) }, k[0].toUpperCase() + k.slice(1))))),
         h('div', { class: 'baris-menu' }, h('span', null, 'Suara'), h('div', { class: 'segmen' }, ...[['Nyala', false], ['Mati', true]].map(([n, v]) => h('button', { type: 'button', 'aria-pressed': String(v === bisu), onclick: (e) => (aturBisu(v), [...e.target.parentElement.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.target)))) }, n)))),
+        h('div', { class: 'baris-menu' }, h('span', null, 'Karakter'), h('button', { type: 'button', class: 'tbl polos', onclick: () => (tutup(), void this.#gantiKarakter()) }, 'Ganti karakter')),
         h('div', { class: 'baris-menu' }, h('span', null, 'Tersangkut?'), h('button', { type: 'button', class: 'tbl polos', onclick: () => (this.pemain.pindah(mesin.pulau.MULAI.x, mesin.pulau.MULAI.z), tutup()) }, 'Kembali ke titik mulai')),
         h('footer', null, h('button', { type: 'button', class: 'tbl polos', onclick: () => keluar() }, 'Keluar'), h('button', { type: 'button', class: 'tbl kuning', onclick: tutup }, 'Lanjut main')),
       ),
     );
     this.e.atas.append(tirai);
+  }
+
+  async #gantiKarakter() {
+    const k = await pilihKarakter(this.e.atas, { awal: this.siapa.karakter, tombol: 'PAKAI', batal: true });
+    if (k === null || this.podium) return;
+    this.siapa.karakter = k;
+    ingat.tulis('karakter', k);
+    sessionStorage.setItem('ekspedisi.ruang', JSON.stringify({ kode: this.sesi.kode, siapa: this.siapa, sendiri: this.sendiri }));
+    mesin.rombongan.atur(this.sesi.uid, { nama: this.siapa.nama, warna: this.saya.warna, utama: true, karakter: k });
+    this.kirimLagi = true;
   }
 
   // ---------- data masuk ----------
@@ -491,12 +510,13 @@ class Permainan {
     for (const [uid, p] of Object.entries(this.peserta)) {
       const pos = this.posisi[uid];
       if (uid === this.sesi.uid || !pos || !this.hadir?.[uid]) continue;
-      const [x, z, arah, gerak, y] = pos.split(',');
+      const { x, z, arah, gerak, y, karakter } = bacaPosisi(pos);
+      this.rupa[uid] = karakterPeserta(p, karakter);
       ada.add(uid);
       const baru = !rombongan.orang.has(uid);
-      const o = rombongan.atur(uid, { nama: p.nama, warna: warnaPeserta(p, uid) });
-      o.tuju = { x: +x, z: +z, arah: +arah, gerak, y: y === undefined ? null : +y };
-      if (baru || Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) > 26) Object.assign(o, { x: +x, z: +z, arah: +arah, y: pulau.pijakan(+x, +z) });
+      const o = rombongan.atur(uid, { nama: p.nama, warna: warnaPeserta(p, uid), karakter: this.rupa[uid] });
+      o.tuju = { x, z, arah, gerak, y };
+      if (baru || Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) > 26) Object.assign(o, { x, z, arah, y: pulau.pijakan(x, z) });
       o.v = Math.max(3, Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) / 1.1);
     }
     for (const uid of [...rombongan.orang.keys()]) if (!ada.has(uid)) rombongan.hapus(uid);
@@ -662,7 +682,7 @@ class Permainan {
     this.kirimLagi = false;
     this.kirimT = t;
     this.kirimP = { x: o.x, z: o.z, y: o.y, a: o.arah, g };
-    void this.sesi.kirimPosisi(o.x, o.z, Math.atan2(Math.sin(o.arah), Math.cos(o.arah)), g, g === 's' || g === 'z' ? o.y : undefined);
+    void this.sesi.kirimPosisi({ x: o.x, z: o.z, arah: Math.atan2(Math.sin(o.arah), Math.cos(o.arah)), gerak: g, y: g === 's' || g === 'z' ? o.y : undefined, karakter: this.siapa.karakter });
   }
   #detik() {
     if (this.podium || !this.meta) return;
@@ -753,7 +773,7 @@ class Permainan {
     if (this.pemain.naik) this.pemain.naikTurun();
     rombongan.parkir = [];
     const kelompok = this.meta.mode === 'kelompok';
-    const juara = juaraDari(papan, kelompok && this.meta.tim);
+    const juara = juaraDari(papan, kelompok && this.meta.tim).map((j) => ({ ...j, karakter: j.uid === this.sesi.uid ? this.siapa.karakter : (this.rupa[j.uid] ?? karakterPeserta(this.peserta[j.uid])) }));
     app.querySelector('.hud').hidden = true;
     this.podium = pasangPodium(dunia, rombongan, juara);
     this.wasit?.henti();

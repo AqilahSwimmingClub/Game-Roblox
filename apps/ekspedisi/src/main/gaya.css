@@ -58,6 +58,25 @@ h1, h2, p { margin: 0; }
 
 @media (max-height: 420px) { .lobi { padding: .8rem 1rem; gap: .45rem; } .lobi label { gap: .1rem; } .isian { min-height: 42px; } .layar-lobi { padding-block: .5rem; } }
 
+/* ---------- pilih karakter ---------- */
+.pilih-karakter { position: fixed; inset: 0; z-index: 15; pointer-events: auto; display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 1rem; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: linear-gradient(160deg, #0f6b74, #0c4753); color: #fff; }
+.pilih-karakter .pratinjau { display: grid; align-content: center; justify-items: center; gap: .7rem; min-height: 0; text-align: center; }
+.pilih-karakter h2 { font-size: 1.35rem; line-height: 1.2; }
+.pratinjau .wajah { width: min(100%, 46vh, 14rem); border-radius: 24px; background-color: #8fd3d2; box-shadow: 0 8px 0 rgb(0 30 40 / .35); }
+.pratinjau .tbl { width: 100%; max-width: 14rem; }
+.wajah { display: block; aspect-ratio: 1; background: #a9dedb var(--gambar-karakter) 0 0 / 700% 500%; }
+.wajah.kosong { background-image: none; }
+.pilih-karakter .daftar { overflow-y: auto; min-height: 0; padding: 4px 6px 12px; overscroll-behavior: contain; touch-action: pan-y; }
+.daftar h3 { margin: .7rem 0 .45rem; font-size: 1rem; }
+.daftar h3:first-child { margin-top: 0; }
+.daftar .kisi { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 12px 10px; }
+.daftar button { padding: 0; border: 3px solid transparent; border-radius: 18px; overflow: hidden; background: none; box-shadow: 0 5px 0 #083a44; touch-action: manipulation; }
+.daftar button:active { transform: translateY(3px); box-shadow: 0 2px 0 #083a44; }
+.daftar button[aria-checked=true] { border-color: var(--kuning); box-shadow: 0 5px 0 var(--kuning2); }
+.daftar button[aria-checked=true] .wajah { background-color: #ffe9a8; }
+@media (max-width: 560px) and (orientation: portrait) { .pilih-karakter { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .pratinjau .wajah { width: 8rem; } }
+@media (max-height: 420px) { .pilih-karakter .pratinjau { gap: .5rem; } .pilih-karakter h2 { font-size: 1.1rem; } .pratinjau .tbl.polos { min-height: 40px; } }
+
 /* ---------- HUD ---------- */
 .hud { position: absolute; inset: 0; --kiri: max(12px, env(safe-area-inset-left)); --kanan: max(12px, env(safe-area-inset-right)); --bawah: max(12px, env(safe-area-inset-bottom)); }
 .kartu-saya, .kartu-misi { position: absolute; top: 10px; border-radius: 16px; padding: .5rem .8rem; }

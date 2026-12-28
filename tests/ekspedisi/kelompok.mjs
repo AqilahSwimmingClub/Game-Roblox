@@ -49,6 +49,8 @@ const masuk = async (nama, absen, tim) => {
   }
   await s.getByRole('radio', { name: tim }).click();
   await s.getByRole('button', { name: 'MASUK', exact: true }).click();
+  await s.locator(`[data-karakter="${20 + absen}"]`).click();
+  await s.getByRole('button', { name: 'MAIN', exact: true }).click();
   await s.waitForFunction(() => window.__ekspedisi?.main?.meta, null, { timeout: 40_000 });
   // catat semua pemberitahuan, karena masing-masing hanya tampil sebentar
   await s.evaluate(() => {

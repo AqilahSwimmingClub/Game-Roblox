@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8" />
+<body style="margin:0"><canvas id="k"></canvas>
+<script type="module">
+  // Halaman pembuat gambar pemilih karakter; tidak ikut dipasang ke server.
+  import * as THREE from 'three';
+  import { Rombongan } from '/src/dunia/penjelajah.js';
+  import { KARAKTER } from '/src/data/karakter.js';
+  const u = 200;
+  const kolom = 7;
+  const baris = Math.ceil(KARAKTER.length / kolom);
+  const r = new THREE.WebGLRenderer({ canvas: document.getElementById('k'), alpha: true, antialias: true, preserveDrawingBuffer: true });
+  const belakang = new URLSearchParams(location.search).has('belakang');
+  r.setPixelRatio(1);
+  r.setSize(u * kolom, u * baris);
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.15;
+  r.setScissorTest(true);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c7a8, 2.3));
+  const s = new THREE.DirectionalLight(0xfff2dc, 2.6);
+  s.position.set(2.2, 3.2, 4);
+  scene.add(s);
+  const kam = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
+  kam.position.set(0, 1.42, 2.75);
+  kam.lookAt(0, 1.36, 0);
+  const g = new Rombongan({ scene, k: { bayangan: true } });
+  r.setClearColor(0, 0);
+  KARAKTER.forEach((_, i) => {
+    const o = g.atur('a', { warna: '#2f8fe6', utama: true, karakter: i });
+    Object.assign(o, { arah: belakang ? 2.6 : 0.32, gerak: 'd', fase: 0 });
+    g.gambar(0, kam);
+    const x = (i % kolom) * u;
+    const y = (baris - 1 - Math.floor(i / kolom)) * u;
+    r.setViewport(x, y, u, u);
+    r.setScissor(x, y, u, u);
+    r.render(scene, kam);
+  });
+  window.hasil = r.domElement.toDataURL('image/webp', 0.86);
+</script>
