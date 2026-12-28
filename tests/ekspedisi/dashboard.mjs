@@ -72,6 +72,7 @@ const buatUjian = async (mode) => {
   await d.locator('[data-field=game]').selectOption('ekspedisi');
   await d.locator('[data-field=mode]').selectOption(mode);
   if (mode === 'kelompok') {
+    await d.locator('[data-field=waktu]').fill('2'); // uji coba singkat
     await d.locator('[data-field=tim]').selectOption('2');
     await d.getByText('Pengaturan permainan lainnya').click();
     await d.getByText('Siswa masuk dengan satu kode kelas').click();

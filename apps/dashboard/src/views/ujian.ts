@@ -128,7 +128,7 @@ async function buatUjian(awal?: PaketKey) {
   const tim = h('select', { class: 'in', 'data-field': 'tim' }, ...[2, 3, 4].map((n) => h('option', { value: String(n), selected: n === 4 }, `${n} tim`)));
   const penilaian = h('select', { class: 'in', 'data-field': 'penilaian' }, h('option', { value: 'penuh' }, 'Harus benar semua untuk mendapat nilai'), h('option', { value: 'sebagian' }, 'Nilai sebagian sesuai jumlah yang benar'));
   const judul = input('judul', { maxlength: 100 });
-  const waktu = input('waktu', { type: 'number', min: '3', max: '120', inputmode: 'numeric' });
+  const waktu = input('waktu', { type: 'number', min: '1', max: '120', inputmode: 'numeric' });
   const jumlah = input('jumlah', { type: 'number', min: '1', max: String(MISI_MAX), inputmode: 'numeric' });
   const cek = (name: string, label: string, on: boolean) => {
     const i = h('input', { type: 'checkbox', checked: on, 'data-field': name });

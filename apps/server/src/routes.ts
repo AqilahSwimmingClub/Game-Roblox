@@ -30,7 +30,7 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Re
 
 const settingsSchema = z
   .object({
-    durationMinutes: z.number().int().min(3).max(120),
+    durationMinutes: z.number().int().min(1).max(120),
     basePoints: z.number().int().min(10).max(1000),
     worlds: z.array(z.enum(['kota', 'hutan', 'laut', 'angkasa'])).min(1),
     subjects: z.array(z.string().max(60)).max(20),
@@ -325,7 +325,11 @@ export function apiRouter(registry: RuntimeRegistry) {
           kodePribadi: z.boolean().default(true),
         })
         .safeParse(req.body);
-      if (!b.success) return res.status(400).json({ error: 'Data sesi tidak valid.', detail: b.error.issues.slice(0, 5) });
+      if (!b.success) {
+        const salah = b.error.issues.map((i) => i.path.join('.'));
+        const error = salah.includes('settings.durationMinutes') ? 'Waktu ujian harus 1 sampai 120 menit.' : salah.includes('title') ? 'Nama ujian harus 2 sampai 100 huruf.' : `Data ujian belum benar: ${salah.slice(0, 3).join(', ')}.`;
+        return res.status(400).json({ error, detail: b.error.issues.slice(0, 5) });
+      }
       if (!b.data.kelas && !b.data.className) return res.status(400).json({ error: 'Pilih kelas peserta.' });
       const owner = ownerOf(req, res); // ujian mengikuti pemilik soalnya
       const settings: SessionSettings = { ...DEFAULT_SETTINGS, ...b.data.settings };

@@ -150,6 +150,14 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     expect((await fetch(base + '/api/questions/import/preview', { method: 'POST', body: fake, headers: { cookie } })).status).toBe(400);
   });
 
+  it('waktu ujian boleh sesingkat 1 menit; di luar batas dijelaskan', async () => {
+    const buat = (durationMinutes: number) => api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Uji singkat', className: '5A', settings: { durationMinutes, subjects: ['Matematika'] } }) });
+    const r = await buat(1);
+    expect(r.status).toBe(200);
+    await api(`/sessions/${r.body.id}`, { method: 'DELETE' });
+    for (const n of [0, 121]) expect((await buat(n)).body.error).toBe('Waktu ujian harus 1 sampai 120 menit.');
+  });
+
   it('membuat sesi dengan kode kelas & link', async () => {
     const r = await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Petualangan Kota', className: '5A', settings: { durationMinutes: 10, subjects: ['Matematika'] } }) });
     expect(r.status).toBe(200);
