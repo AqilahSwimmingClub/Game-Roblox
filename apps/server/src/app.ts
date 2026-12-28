@@ -34,7 +34,7 @@ export async function createApp(): Promise<AppHandle> {
           'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
           'img-src': ["'self'", 'data:', 'blob:'],
-          'connect-src': ["'self'", 'ws:', 'wss:'],
+          'connect-src': ["'self'", 'ws:', 'wss:', 'https://*.googleapis.com'] /* Firebase untuk /ekspedisi */,
           'media-src': ["'self'", 'data:', 'blob:'],
           'worker-src': ["'self'", 'blob:'],
           'upgrade-insecure-requests': config.isProd && !config.lanHttp ? [] : null,
@@ -95,6 +95,9 @@ export async function createApp(): Promise<AppHandle> {
       res.sendFile(path.join(dir, 'index.html'));
     });
   };
+  // Ekspedisi Pulau: halaman siswa di /ekspedisi/, halaman guru di /ekspedisi/guru.html
+  app.get(['/ekspedisi/guru', '/ekspedisi/guru/'], (_req, res) => res.redirect('/ekspedisi/guru.html'));
+  serveSpa('/ekspedisi', config.ekspedisiDist);
   serveSpa('/guru', config.dashboardDist);
   serveSpa('/', config.gameDist);
 

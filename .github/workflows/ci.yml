@@ -43,6 +43,7 @@ jobs:
             apps/server/dist
             apps/game/dist
             apps/dashboard/dist
+            apps/ekspedisi/dist
           retention-days: 7
 
   e2e:
@@ -96,6 +97,11 @@ jobs:
       - run: node tests/e2e/demo.mjs
         env:
           SHOTS: e2e-shots
+      - name: Ekspedisi Pulau (unggah soal, sesi kelompok, kuis, podium di Mode Demo)
+        run: node tests/ekspedisi/demo.mjs
+        env:
+          BASE: http://localhost:4173/ekspedisi/
+          FOTO: e2e-shots
       - name: Kota Hidup di Mode Demo (kendaraan, jetpack, pesawat, portal, NPC, pedagang)
         run: node tests/e2e/living-city.mjs
         env:

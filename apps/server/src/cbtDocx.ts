@@ -16,11 +16,11 @@ const attr = (e: Element | undefined, name = 'val') => (e ? e.getAttributeNS(W, 
 export interface DocxText {
   text: string;
   /** id → gambar asli (diperkecil di perangkat guru sebelum disimpan). */
-  images: Map<string, { mime: string; data: Buffer }>;
+  images: Map<string, { mime: string; data: Uint8Array }>;
   lostImages: number;
 }
 
-export async function readDocx(buf: Buffer, prefix = ''): Promise<DocxText> {
+export async function readDocx(buf: Uint8Array, prefix = ''): Promise<DocxText> {
   const zip = await JSZip.loadAsync(buf);
   const xml = async (name: string): Promise<Element | null> => {
     const f = zip.file(name);
@@ -136,6 +136,6 @@ export async function readDocx(buf: Buffer, prefix = ''): Promise<DocxText> {
   };
   walk(body);
   const images: DocxText['images'] = new Map();
-  for (const [id, w] of wanted) images.set(id, { mime: w.mime, data: await w.file.async('nodebuffer') });
+  for (const [id, w] of wanted) images.set(id, { mime: w.mime, data: await w.file.async('uint8array') });
   return { text: lines.join('\n'), images, lostImages };
 }

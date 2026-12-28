@@ -13,6 +13,6 @@ if (raw && !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(raw)) {
   console.error(`EDUVERSE_SERVER_URL tidak valid: "${raw}" (contoh: https://eduverse-aqilah-api.onrender.com)`);
   process.exit(1);
 }
-const out = new URL('../apps/game/dist/eduverse-config.js', import.meta.url);
-fs.writeFileSync(out, `// Dibuat otomatis saat build. Alamat server EDUVERSE (API + Socket.IO).\nwindow.EDUVERSE_CONFIG = ${JSON.stringify({ server: raw })};\n`);
+const isi = `// Dibuat otomatis saat build. Alamat server EDUVERSE (API + Socket.IO).\nwindow.EDUVERSE_CONFIG = ${JSON.stringify({ server: raw })};\n`;
+for (const f of ['eduverse-config.js', 'ekspedisi/eduverse-config.js']) fs.writeFileSync(new URL(`../apps/game/dist/${f}`, import.meta.url), isi);
 console.log(`[eduverse] server frontend → ${raw || '(origin yang sama)'}`);

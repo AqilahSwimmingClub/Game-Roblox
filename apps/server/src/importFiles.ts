@@ -232,7 +232,7 @@ export async function importSources(files: ImportSource[], pasted: string, d: Im
     for (const [id, img] of src.images) {
       bytes += img.data.length;
       if (bytes > IMAGES_MAX) throw new ImportError('Gambar di dalam berkas terlalu besar. Bagi menjadi beberapa berkas.');
-      images[id] = `data:${img.mime};base64,${img.data.toString('base64')}`;
+      images[id] = `data:${img.mime};base64,${Buffer.from(img.data).toString('base64')}`;
     }
   };
   const sheets: { items: CbtItem[]; src: DocxText }[] = [];

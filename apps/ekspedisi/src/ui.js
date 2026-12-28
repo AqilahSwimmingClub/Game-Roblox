@@ -1,0 +1,70 @@
+/** Alat tampilan bersama halaman siswa dan guru. */
+import { h } from '../../dashboard/src/lib.ts';
+import { rich, richInline } from '../../dashboard/src/rich.ts';
+export { h, rich, richInline };
+export const el = (id) => document.getElementById(id);
+
+const JALUR = {
+  lompat: 'M12 3l7 8h-4v5H9v-5H5zM7 19h10v2H7z',
+  lari: 'M13 2a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 13 2zM9.5 8.2L13 7.4l2.6 3.4 3.1.8-.4 1.8-4-1-1.1-1.4-.9 3.2 2.9 2.7.6 5.1-2 .2-.6-4.4-3.3-3-1.6 3.7L4 21.2l-1-1.6 3.7-2.5 2-6-1.6.9-.9 2.7-1.8-.6 1.2-3.7z',
+  jip: 'M3 11l2-5h9l3 5h3a1 1 0 0 1 1 1v5h-2a2.5 2.5 0 0 1-5 0H10a2.5 2.5 0 0 1-5 0H3zm3.3-3L5.4 11H9V8zM11 8v3h3.6l-1.8-3zM7.5 15.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm9 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z',
+  menu: 'M4 6h16v2.4H4zM4 10.8h16v2.4H4zM4 15.6h16V18H4z',
+  permata: 'M7 3h10l5 6-10 12L2 9zM8 5L5 9h4.2zm8 0l-1.2 4H19zM12 5l-1.4 4h2.8zM5.4 11L10 16.5 8.6 11zm5.3 0L12 16.8 13.3 11zm4.7 0L14 16.5 18.6 11z',
+  jam: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 4v7l5 3 1-1.7-4-2.3V6z',
+  bintang: 'M12 2l3 6.6 7 .8-5.2 4.8 1.4 7L12 17.7 5.8 21.2l1.4-7L2 9.4l7-.8z',
+};
+export function ikon(n, ukuran = 24) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', ukuran);
+  s.setAttribute('height', ukuran);
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', JALUR[n]);
+  p.setAttribute('fill', 'currentColor');
+  p.setAttribute('fill-rule', 'evenodd');
+  s.append(p);
+  return s;
+}
+export const HURUF = 'ABCDEF';
+/** Kunci/jawaban dalam bentuk yang enak dibaca. */
+export function bacaKunci(soal, k) {
+  if (soal.tipe === 'bs') return k.split(',').map((v, i) => `${i + 1}. ${(soal.label ?? ['Benar', 'Salah'])[v === 'B' ? 0 : 1]}`).join(' · ');
+  return k.split(',').map((x) => `${x}. ${soal.opsi[HURUF.indexOf(x)] || 'gambar'}`).join('\n');
+}
+
+/** Kertas warna-warni; berhenti sendiri. */
+export function konfeti(induk, detik = 7) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = h('canvas', { class: 'konfeti', 'aria-hidden': 'true' });
+  induk.append(c);
+  const w = (c.width = innerWidth);
+  const t = (c.height = innerHeight);
+  const g = c.getContext('2d');
+  const W = ['#ffce3d', '#ef5b5b', '#3da5f4', '#43c97b', '#b57bee', '#fff'];
+  const k = Array.from({ length: 130 }, (_, i) => ({ x: Math.random() * w, y: -Math.random() * t, v: 90 + Math.random() * 130, s: 5 + Math.random() * 7, a: Math.random() * 6, w: W[i % 6] }));
+  const mulai = performance.now();
+  let lalu = mulai;
+  const f = (n) => {
+    const dt = Math.min(0.05, (n - lalu) / 1000);
+    lalu = n;
+    const habis = n - mulai > detik * 1000;
+    g.clearRect(0, 0, w, t);
+    let ada = false;
+    for (const p of k) {
+      p.y += p.v * dt;
+      p.a += dt * 4;
+      if (p.y > t + 10 && !habis) p.y = -10;
+      if (p.y < t + 10) ada = true;
+      g.save();
+      g.translate(p.x + Math.sin(p.a) * 12, p.y);
+      g.rotate(p.a);
+      g.fillStyle = p.w;
+      g.fillRect(-p.s / 2, (-p.s / 3) * Math.cos(p.a * 1.6), p.s, p.s * 0.66 * Math.abs(Math.cos(p.a * 1.6)) + 1);
+      g.restore();
+    }
+    if (ada && c.isConnected) requestAnimationFrame(f);
+    else c.remove();
+  };
+  requestAnimationFrame(f);
+}

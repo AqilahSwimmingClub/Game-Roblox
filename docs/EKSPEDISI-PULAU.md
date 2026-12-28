@@ -1,0 +1,97 @@
+# Ekspedisi Pulau
+
+Game petualangan 3D untuk satu kelas: 33 siswa menjelajah pulau dari HP masing-masing, guru mengendalikan dari tablet.
+Satu soal = satu titik misi. Kodenya ada di `apps/ekspedisi/`.
+
+| Halaman | Alamat |
+| --- | --- |
+| Siswa | `/ekspedisi/` |
+| Guru | `/ekspedisi/guru.html` |
+
+## Mencoba tanpa pengaturan apa pun (Mode Demo)
+
+Di komputer: `npm install`, lalu `npm run ekspedisi`, buka http://localhost:5175/ekspedisi/.
+
+- **Coba sendiri:** buka halaman siswa, tekan **Coba sendiri (demo)**. Langsung bermain dengan 10 soal contoh dan 12 teman simulasi.
+- **Coba sebagai guru dan siswa:** buka halaman guru → **Paket soal** → **Pakai 10 soal contoh** → **Mainkan** → **Buat sesi**.
+  Tekan **Buka halaman siswa** (tab baru di perangkat yang sama), isi nama, masuk. Tekan **Tambah 32 siswa simulasi**, lalu **Mulai permainan**.
+
+Mode Demo berjalan di satu perangkat saja. Di komputer: WASD/panah untuk berjalan, Shift lari, Spasi lompat, geser tetikus untuk melihat sekeliling.
+
+## Memasukkan soal (sama seperti aplikasi CBT)
+
+Halaman guru → **Paket soal** → **Tambah paket soal**:
+
+1. **Pilih berkas**: Excel, CSV, JSON, atau Word. Berkas soal dari aplikasi CBT bisa langsung dipakai.
+2. **Tempel teks**: sel dari Excel/Google Sheets, atau soal bernomor `1. … A. … B. … Kunci: B`.
+3. **Buat dengan AI**: salin perintahnya ke ChatGPT/Gemini, tempel jawabannya.
+4. **Ambil dari Bank Soal**: paket yang sudah ada di EDUVERSE (masuk dulu ke `/guru/` di tablet yang sama).
+
+Kolom tabel (templat Excel/CSV/JSON bisa diunduh di halaman itu):
+
+```csv
+id_soal,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,jawaban_benar,poin,zona
+1,Hewan yang bernapas dengan paru-paru adalah …,Hiu,Lumba-lumba,Kepiting,Cumi-cumi,B,10,pantai
+```
+
+- `zona`: `pantai`, `hutan`, `sungai` (jembatan), atau `candi`. Boleh kosong; tempatnya dibagi otomatis.
+- `poin` kosong = 10. `pembahasan` boleh ditambahkan dan ditampilkan setelah soal selesai.
+- Bentuk yang dimainkan: pilihan ganda, PG kompleks (kunci `A,C`), dan benar/salah (kunci `B,S,B`). Isian dan uraian tidak dipakai.
+- Paling banyak 100 soal per paket. Paket disimpan di browser tablet; unduh Excel/CSV-nya untuk cadangan.
+
+## Main bersama dari 33 HP (Firebase)
+
+Sekali saja, gratis (paket Spark, tanpa kartu kredit):
+
+1. Buka https://console.firebase.google.com → **Create a project**.
+2. **Build → Realtime Database → Create Database**, lokasi **Singapore**, pilih **locked mode**.
+3. Tab **Rules**: ganti seluruh isinya dengan `apps/ekspedisi/firebase/database.rules.json` → **Publish**.
+4. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable**.
+5. **Project settings → Your apps → Web (`</>`)**, daftarkan aplikasi, salin isi `firebaseConfig` ke `apps/ekspedisi/public/firebase-config.js`.
+   Pastikan `databaseURL` ikut terisi (alamatnya terlihat di halaman Realtime Database).
+6. **Authentication → Settings → Authorized domains**: tambahkan domain tempat game dipasang.
+7. Bangun dan pasang ulang. Tulisan "Mode Demo" di halaman guru hilang bila berhasil.
+
+Nilai di `firebaseConfig` memang terlihat oleh siapa pun yang membuka halaman; yang mengamankan data adalah `database.rules.json`.
+Paket gratis dibatasi 100 perangkat tersambung bersamaan dan 10 GB unduhan per bulan. Posisi pemain dikirim paling sering sekali per detik supaya hemat.
+
+**Perlu diketahui**
+
+- Tablet guru harus tetap membuka halamannya selama bermain: ia yang menghitung peringkat dan mengakhiri waktu.
+- Sesi hanya bisa dikendalikan dari browser tablet yang membuatnya. Menghapus data browser berarti kehilangan kendali sesi itu.
+- Siswa yang memuat ulang halaman langsung kembali ke permainan. Bila ganti HP, tekan **Lepas** di samping namanya; jawabannya dimulai dari awal.
+- **Sesi baru** menghapus data sesi lama dari Firebase. Unduh nilai (CSV) dulu.
+
+## Aturan nilai
+
+| Kejadian | Poin |
+| --- | --- |
+| Benar di percobaan pertama | penuh |
+| Benar di percobaan kedua (bila guru mengizinkan) | separuh |
+| 3 kali benar pertama beruntun | bonus separuh poin soal itu + lari cepat 12 detik |
+
+Skor sama → yang lebih dulu menyelesaikan misi terakhirnya. Kunci jawaban tidak pernah dikirim ke HP sebelum soalnya selesai;
+benar/salah diputuskan oleh aturan database, jadi skor tidak bisa diubah dari HP siswa.
+
+## Struktur kode
+
+| Berkas | Isi |
+| --- | --- |
+| `src/aturan.js` | skor, streak, peringkat, waktu |
+| `src/data/sesi.js` | semua fungsi database; `toko-firebase.js` dan `toko-lokal.js` (demo) di bawahnya |
+| `src/data/wasit.js`, `bot.js` | penghitung peringkat; siswa simulasi |
+| `src/soal/impor.js` | pembaca soal (memakai pembaca CBT di `apps/server/src/cbtText.ts`) |
+| `src/dunia/` | bentuk pulau, 3D, karakter, jip, misi, peta, podium |
+| `src/main/`, `src/guru/` | halaman siswa dan guru |
+
+## Uji
+
+```bash
+npm test -w @eduverse/ekspedisi
+npm run build -w @eduverse/ekspedisi && (cd apps/ekspedisi && npx vite preview --port 4180)
+node tests/ekspedisi/demo.mjs
+# Firebase memakai emulator resmi (butuh Java):
+npx firebase-tools@13 emulators:start --only auth,database --project demo-ekspedisi --config apps/ekspedisi/firebase/firebase.json
+node tests/ekspedisi/firebase.mjs
+node tests/ekspedisi/firebase-web.mjs
+```

@@ -1,0 +1,104 @@
+/** Aturan main murni (tanpa DOM/3D/jaringan): skor, streak, peringkat, tim, waktu. Dipakai HP siswa dan tablet guru. */
+export const ZONA = ['pantai', 'hutan', 'sungai', 'candi'];
+export const NAMA_ZONA = { pantai: 'Pantai Pasir Putih', hutan: 'Hutan Hujan', sungai: 'Jembatan Gantung', candi: 'Candi & Gua Kristal' };
+export const TIM = {
+  merah: { nama: 'Tim Merah', warna: '#e5484d' },
+  biru: { nama: 'Tim Biru', warna: '#2f7fe6' },
+  hijau: { nama: 'Tim Hijau', warna: '#2f9e5b' },
+  kuning: { nama: 'Tim Kuning', warna: '#f2b01e' },
+};
+export const MAKS_SISWA = 40;
+export const MAKS_SOAL = 100;
+/** Setiap benar beruntun sebanyak ini memberi bonus separuh poin soal terakhir + lari cepat. */
+export const STREAK = 3;
+export const LARI_CEPAT_DETIK = 12;
+
+export const bersihNama = (s) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+export const bersihKode = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+/** Kode ruang tanpa huruf/angka yang mirip (0/O, 1/I/L). */
+export function kodeAcak(acak = Math.random) {
+  const h = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () => h[Math.floor(acak() * h.length)]).join('');
+}
+
+export function zonaDari(teks) {
+  const s = String(teks ?? '').toLowerCase();
+  if (/pantai|laut|pesisir|^1$/.test(s)) return 'pantai';
+  if (/hutan|rimba|^2$/.test(s)) return 'hutan';
+  if (/sungai|jembatan|^3$/.test(s)) return 'sungai';
+  if (/candi|gua|puncak|kristal|^4$/.test(s)) return 'candi';
+  return null;
+}
+
+/** Status satu misi dari catatan jawaban {p1,h1,t1,p2,h2,t2}. `ulang` = guru memberi kesempatan kedua. */
+export function statusMisi(j, ulang) {
+  if (!j || typeof j.h1 !== 'boolean') return { selesai: false, benar: false, ke: 1 };
+  if (j.h1) return { selesai: true, benar: true, ke: 1, t: j.t1 };
+  if (!ulang) return { selesai: true, benar: false, ke: 1, t: j.t1 };
+  if (typeof j.h2 !== 'boolean') return { selesai: false, benar: false, ke: 2 };
+  return { selesai: true, benar: j.h2, ke: 2, t: j.t2 };
+}
+
+/**
+ * Skor seorang siswa dari catatan jawabannya. poin = { idSoal: poin }.
+ * Benar pertama: penuh. Benar kedua: separuh. Tiga kali benar-pertama beruntun: bonus separuh poin soal itu.
+ */
+export function hitungSkor(jawab, poin, ulang = true) {
+  const jadi = Object.entries(jawab ?? {})
+    .map(([id, j]) => ({ id, ...statusMisi(j, ulang) }))
+    .filter((x) => x.selesai && poin[x.id])
+    .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+  let dasar = 0;
+  let bonus = 0;
+  let streak = 0;
+  let benar = 0;
+  for (const x of jadi) {
+    if (x.benar) {
+      benar++;
+      dasar += x.ke === 1 ? poin[x.id] : Math.round(poin[x.id] / 2);
+    }
+    streak = x.benar && x.ke === 1 ? streak + 1 : 0;
+    if (streak && streak % STREAK === 0) bonus += Math.round(poin[x.id] / 2);
+  }
+  const total = Object.values(poin).reduce((a, b) => a + b, 0);
+  return { skor: dasar + bonus, dasar, bonus, benar, selesai: jadi.length, streak, permata: benar * 5 + (bonus ? Math.floor(bonus / 5) : 0), terakhir: jadi.at(-1)?.t ?? null, nilai: total ? Math.round((dasar / total) * 100) : 0 };
+}
+
+/** Peringkat: skor tertinggi; bila sama, yang lebih dulu menyelesaikan misi terakhirnya; lalu nomor absen. */
+export function urutkan(baris) {
+  return [...baris].sort((a, b) => b.skor - a.skor || (a.terakhir ?? Infinity) - (b.terakhir ?? Infinity) || (a.absen ?? 999) - (b.absen ?? 999)).map((b, i) => ({ ...b, peringkat: i + 1 }));
+}
+/** Skor tim = jumlah poin anggotanya; bila sama, tim yang lebih dulu mencapai skornya. */
+export function urutkanTim(baris, tim) {
+  return urutkan(
+    tim.map((id) => {
+      const a = baris.filter((b) => b.tim === id);
+      const t = a.map((b) => b.terakhir).filter((x) => x);
+      return { uid: id, tim: id, nama: TIM[id].nama, skor: a.reduce((n, b) => n + b.skor, 0), selesai: a.reduce((n, b) => n + b.selesai, 0), anggota: a.length, terakhir: t.length ? Math.max(...t) : null };
+    }),
+  );
+}
+
+/** Sisa waktu (ms) dari data sesi menurut jam server. */
+export function sisaWaktu(meta, sekarang) {
+  if (!meta) return 0;
+  if (meta.status === 'berjalan') return Math.max(0, meta.berakhir - sekarang);
+  if (meta.status === 'jeda') return meta.sisaMs ?? 0;
+  if (meta.status === 'lobi') return meta.durasi * 60_000;
+  return 0;
+}
+export const menit = (ms) => {
+  const d = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`;
+};
+
+/** Bilangan acak berbenih: dunia sama persis di semua HP. */
+export function acakBenih(n) {
+  let s = n >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

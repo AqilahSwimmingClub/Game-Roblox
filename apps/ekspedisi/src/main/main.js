@@ -1,0 +1,622 @@
+/** Halaman siswa: lobi → menjelajah → podium. */
+import './gaya.css';
+import { LARI_CEPAT_DETIK, NAMA_ZONA, STREAK, TIM, bersihKode, bersihNama, hitungSkor, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
+import { warnaPeserta } from '../data/bot.js';
+import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
+import { el, h, ikon, konfeti } from '../ui.js';
+import { bukaKuis } from './kuis.js';
+import { aturBisu, bisu, siapkanSuara, suara, suasana } from './suara.js';
+
+const app = el('app');
+const ingat = {
+  baca(k, d = null) {
+    try {
+      return JSON.parse(localStorage.getItem(`ekspedisi.${k}`)) ?? d;
+    } catch {
+      return d;
+    }
+  },
+  tulis(k, v) {
+    try {
+      localStorage.setItem(`ekspedisi.${k}`, JSON.stringify(v));
+    } catch {
+      /* mode privat */
+    }
+  },
+};
+const params = new URLSearchParams(location.search);
+const lemah = (navigator.deviceMemory ?? 8) <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4;
+const kualitas = params.get('grafis') ?? ingat.baca('grafis') ?? (lemah ? 'rendah' : 'sedang');
+
+let mesin; // { dunia, rombongan, … } setelah 3D siap
+const siap3D = (async () => {
+  await new Promise((r) => setTimeout(r, 30)); // lobi tampil dulu
+  const [{ Dunia }, { Rombongan }, { Misi3D }, { Pemain }, { Kendali }, pulau, peta] = await Promise.all([import('../dunia/dunia.js'), import('../dunia/penjelajah.js'), import('../dunia/misi3d.js'), import('./pemain.js'), import('./kendali.js'), import('../dunia/pulau.js'), import('../dunia/peta.js')]);
+  const dunia = new Dunia(el('kanvas'), kualitas);
+  mesin = { dunia, rombongan: new Rombongan(dunia), Misi3D, Pemain, Kendali, pulau, peta };
+  putaran();
+  return mesin;
+})();
+siap3D.catch((e) => {
+  console.error(e);
+  app.append(h('div', { class: 'galat3d', role: 'alert' }, 'HP ini tidak bisa menampilkan dunia 3D. Coba buka lewat Chrome terbaru, atau pakai HP lain.'));
+});
+
+let main = null; // permainan yang sedang berlangsung
+function putaran() {
+  const { dunia, rombongan } = mesin;
+  let lalu = performance.now();
+  let t = 0;
+  dunia.renderer.setAnimationLoop((n) => {
+    const dt = Math.min(0.1, (n - lalu) / 1000);
+    lalu = n;
+    t += dt;
+    let fokus;
+    if (main?.podium) {
+      main.podium(dt, dunia.kamera);
+      fokus = { x: 0, y: 2.4, z: 63 };
+    } else if (main) fokus = main.bingkai(dt, t);
+    else {
+      // lobi: kamera melayang mengitari pulau
+      const a = t * 0.05 + 0.5;
+      dunia.kamera.position.set(Math.sin(a) * 64, 25, 40 + Math.cos(a) * 58);
+      dunia.kamera.lookAt(0, 5, -6);
+      fokus = { x: Math.sin(a) * 32, y: 4, z: 20 + Math.cos(a) * 26 };
+    }
+    main?.misi?.gambar(t, dt);
+    rombongan.gambar(dt, dunia.kamera);
+    dunia.gambar(dt, fokus);
+  });
+}
+
+// ================= lobi =================
+function pesanGalat(e) {
+  if (/network|auth\/|failed to fetch/i.test(`${e?.code} ${e?.message}`)) return 'Belum bisa tersambung ke Firebase. Periksa internet dan pengaturan Firebase.';
+  if (/permission[_ -]?denied/i.test(`${e?.code} ${e?.message}`)) return 'Ditolak oleh database. Minta guru memeriksa aturan Firebase-nya.';
+  return e?.message ?? 'Terjadi kesalahan.';
+}
+
+function lobi(pesan = '') {
+  const lama = ingat.baca('siswa', {});
+  const kode = h('input', { id: 'kode', class: 'isian kode', maxlength: 6, autocomplete: 'off', autocapitalize: 'characters', placeholder: 'ABC234', value: bersihKode(params.get('kode') ?? '') });
+  const nama = h('input', { id: 'nama', class: 'isian', maxlength: 40, autocomplete: 'off', placeholder: 'Nama lengkap', value: lama.nama ?? '' });
+  const absen = h('input', { id: 'absen', class: 'isian', type: 'number', inputmode: 'numeric', min: 1, max: 99, placeholder: 'No.', value: lama.absen ?? '' });
+  const galat = h('p', { class: 'galat', role: 'alert' }, pesan);
+  const masuk = h('button', { type: 'submit', class: 'tbl kuning besar' }, 'MASUK');
+  const pilihTim = h('div', { class: 'pilih-tim', hidden: true, role: 'radiogroup', 'aria-label': 'Pilih tim' });
+  let tim = null;
+  let meta = null;
+  const demo = !firebaseTerisi();
+  const form = h(
+    'form',
+    { class: 'lobi kaca', novalidate: true },
+    h('label', null, 'Kode ruang', kode),
+    h('div', { class: 'dua' }, h('label', null, 'Nama', nama), h('label', null, 'Absen', absen)),
+    pilihTim,
+    galat,
+    masuk,
+  );
+  const layar = h(
+    'div',
+    { class: 'layar-lobi' },
+    h('div', { class: 'judul-game' }, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Jelajahi pantai, hutan, jembatan, dan candi. Jawab soalnya, temukan artefaknya!'), h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), h('a', { class: 'tbl polos', href: `${import.meta.env.BASE_URL}guru.html${location.search.includes('demo') ? '?demo' : ''}` }, 'Masuk sebagai Guru'))),
+    form,
+  );
+  if (demo) form.prepend(h('p', { class: 'ket-demo' }, 'Mode Demo: kode ruang hanya berlaku di perangkat ini.'));
+  app.replaceChildren(layar, putarHP());
+
+  const lihatRuang = async () => {
+    kode.value = bersihKode(kode.value);
+    meta = null;
+    pilihTim.hidden = true;
+    if (kode.value.length !== 6) return;
+    try {
+      const toko = await tokoSiswa();
+      meta = await new Sesi(toko, kode.value).meta();
+      if (meta?.mode === 'kelompok') {
+        tim = meta.tim.includes(tim) ? tim : null;
+        pilihTim.replaceChildren(...meta.tim.map((id) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === tim), style: `--tim:${TIM[id].warna}`, onclick: (e) => ((tim = id), pilihTim.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget)))) }, TIM[id].nama)));
+        pilihTim.hidden = false;
+      }
+      galat.textContent = meta ? '' : 'Kode ruang tidak ditemukan. Cek lagi kode di layar guru.';
+    } catch (e) {
+      galat.textContent = pesanGalat(e);
+    }
+  };
+  kode.addEventListener('input', lihatRuang);
+  if (kode.value) void lihatRuang();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    siapkanSuara();
+    galat.textContent = '';
+    const n = bersihNama(nama.value);
+    const a = Number(absen.value);
+    if (bersihKode(kode.value).length !== 6) return (galat.textContent = 'Kode ruang terdiri dari 6 huruf/angka.');
+    if (!n) return (galat.textContent = 'Tulis namamu dulu.');
+    if (!Number.isInteger(a) || a < 1 || a > 99) return (galat.textContent = 'Nomor absen diisi angka 1 sampai 99.');
+    masuk.disabled = true;
+    masuk.textContent = 'MASUK…';
+    try {
+      if (!meta) await lihatRuang();
+      if (!meta) return;
+      if (meta.mode === 'kelompok' && !tim) return (galat.textContent = 'Pilih timmu dulu.');
+      ingat.tulis('siswa', { nama: n, absen: a });
+      layarPenuh();
+      await masukRuang(await tokoSiswa(), kode.value, { nama: n, absen: a, tim });
+    } catch (x) {
+      console.error(x);
+      galat.textContent = pesanGalat(x);
+    } finally {
+      masuk.disabled = false;
+      masuk.textContent = 'MASUK';
+    }
+  });
+}
+let toko; // janji, supaya permintaan bersamaan tetap memakai satu sambungan
+const tokoSiswa = () =>
+  (toko ??= bukaToko({ demo: params.has('demo') }).catch((e) => {
+    toko = null;
+    throw e;
+  }));
+
+function layarPenuh() {
+  const d = document.documentElement;
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  d.requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => screen.orientation?.lock?.('landscape'))
+    .catch(() => {});
+}
+const putarHP = () => h('div', { class: 'putar-hp' }, h('div', { class: 'hp' }), h('b', null, 'Putar HP-mu ke samping'), h('span', null, 'Ekspedisi Pulau dimainkan dengan layar mendatar.'));
+
+/** Satu ketukan: sesi demo lengkap dengan soal contoh dan teman simulasi, tanpa guru. */
+async function cobaSendiri(galat) {
+  siapkanSuara();
+  layarPenuh();
+  try {
+    const { SOAL_CONTOH } = await import('../soal/contoh.js');
+    const t = await bukaToko({ demo: true });
+    const s = await Sesi.buat(t, { judul: 'Coba Ekspedisi', mode: 'individu', durasi: 15, ulang: true, soal: SOAL_CONTOH });
+    const { KelasSimulasi } = await import('../data/bot.js');
+    await new KelasSimulasi(s).isi(12, await s.meta());
+    const lama = ingat.baca('siswa', {});
+    await masukRuang(t, s.kode, { nama: lama.nama || 'Penjelajah', absen: 90 }, { sendiri: true });
+    await main.sesi.mulai(await s.meta());
+  } catch (e) {
+    console.error(e);
+    galat.textContent = pesanGalat(e);
+  }
+}
+
+// ================= permainan =================
+async function masukRuang(t, kode, siapa, { sendiri = false } = {}) {
+  const sesi = new Sesi(t, kode);
+  await sesi.gabung(siapa);
+  sessionStorage.setItem('ekspedisi.ruang', JSON.stringify({ kode: sesi.kode, siapa, sendiri }));
+  app.querySelector('.layar-lobi')?.append(h('div', { class: 'memuat' }, 'Menyiapkan pulau…'));
+  await siap3D;
+  main = new Permainan(sesi, siapa, sendiri);
+  if (params.has('uji')) window.__ekspedisi = { main, mesin };
+}
+
+class Permainan {
+  constructor(sesi, siapa, sendiri) {
+    Object.assign(this, { sesi, siapa, sendiri });
+    this.soal = {};
+    this.jawab = {};
+    this.poin = {};
+    this.papan = [];
+    this.peserta = {};
+    this.posisi = {};
+    const simpanan = ingat.baca('progres');
+    this.simpanan = simpanan?.kode === sesi.kode && simpanan.uid === sesi.uid ? simpanan : null;
+    this.#hud();
+    const { rombongan, Pemain, Kendali } = mesin;
+    const warna = warnaPeserta(siapa, sesi.uid);
+    this.saya = rombongan.atur(sesi.uid, { nama: siapa.nama, warna, utama: true });
+    this.pemain = new Pemain(this.saya, this.simpanan?.pos);
+    rombongan.parkir = this.pemain.jip;
+    this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), lompat: () => this.#lompat() });
+
+    sesi.pantau('meta', (m) => this.#meta(m));
+    sesi.pantau('peserta', (v) => this.#peserta(v ?? {}));
+    sesi.pantau('hadir', (v) => ((this.hadir = v ?? {}), this.#teman()));
+    sesi.pantau('pos', (v) => ((this.posisi = v ?? {}), this.#teman()));
+    sesi.pantau('papan', (v) => ((this.papan = v ?? []), this.#skor()));
+    sesi.pantau(`jawab/${sesi.uid}`, (v) => this.#jawabMasuk(v ?? {}));
+    let pernah = false;
+    sesi.lepas.push(
+      sesi.toko.pantauSambungan((ok) => {
+        this.e.putus.hidden = ok || !pernah;
+        if (ok) {
+          if (pernah) void sesi.tandaiHadir();
+          pernah = true;
+          this.kirimLagi = true;
+        }
+      }),
+    );
+    this.jam = setInterval(() => this.#detik(), 250);
+    if (sendiri) this.#wasitSendiri();
+  }
+  async #wasitSendiri() {
+    const [{ Wasit }, { KelasSimulasi }] = await Promise.all([import('../data/wasit.js'), import('../data/bot.js')]);
+    this.kelas = new KelasSimulasi(this.sesi);
+    await this.kelas.lanjut();
+    this.wasit = new Wasit(this.sesi, await this.sesi.toko.baca(`${this.sesi.akar}/soal`));
+  }
+
+  // ---------- tampilan ----------
+  #hud() {
+    const e = (this.e = {});
+    const t = (k, x) => (e[k] = x);
+    const s = this.siapa;
+    const tombol = (k, kelas, ik, teks, fn) => {
+      const b = t(k, h('button', { type: 'button', class: `bulat ${kelas}`, 'aria-label': teks }, ikon(ik, 28), h('small', null, teks)));
+      b.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        fn();
+      });
+      b.addEventListener('click', (ev) => ev.detail === 0 && fn()); // papan ketik
+      return b;
+    };
+    app.replaceChildren(
+      h(
+        'div',
+        { class: 'hud' },
+        h('section', { class: 'kartu-saya kaca' }, h('b', { class: 'nama' }, s.nama), s.tim ? h('span', { class: 'tim', style: `--tim:${TIM[s.tim].warna}` }, TIM[s.tim].nama) : null, h('div', { class: 'angka' }, h('span', { class: 'skor' }, ikon('bintang', 20), t('skor', h('b', { id: 'skor' }, '0'))), h('span', { class: 'permata' }, ikon('permata', 20), t('permata', h('b', null, '0'))), t('peringkat', h('span', { class: 'peringkat' }, '')))),
+        h('section', { class: 'kartu-misi kaca' }, h('span', { class: 'artefak' }, 'Artefak: ', t('artefak', h('b', { id: 'artefak' }, '0/0'))), h('span', { class: 'waktu' }, ikon('jam', 18), t('waktu', h('b', { id: 'waktu' }, '00:00'))), h('button', { type: 'button', class: 'menu', 'aria-label': 'Menu', onclick: () => this.#menu() }, ikon('menu', 24))),
+        t('petunjuk', h('div', { class: 'petunjuk kaca', hidden: true })),
+        t('cepat', h('div', { class: 'cepat', hidden: true }, 'LARI CEPAT!')),
+        t('putus', h('div', { class: 'putus', hidden: true, role: 'status' }, 'Sinyal terputus. Menyambungkan lagi…')),
+        t('stik', h('div', { class: 'stik kaca', 'aria-label': 'Joystick' }, t('kepala', h('i')))),
+        t('peta', h('canvas', { class: 'peta', width: 220, height: 220, 'aria-label': 'Peta kecil' })),
+        t('periksa', h('button', { type: 'button', class: 'periksa tbl kuning besar', hidden: true, onclick: () => this.#bukaMisi() }, '▲ PERIKSA / MULAI KUIS')),
+        h('div', { class: 'tombol' }, tombol('naikJip', 'jip', 'jip', 'Naik', () => this.#jip()), tombol('sprint', 'lari', 'lari', 'Sprint', () => this.#sprint()), tombol('lompat', 'lompat', 'lompat', 'Lompat', () => this.#lompat())),
+        t('kabar', h('div', { class: 'kabar', role: 'status' })),
+      ),
+      t('atas', h('div', { class: 'atas-semua' })),
+      putarHP(),
+    );
+    e.naikJip.hidden = true;
+  }
+  kabarkan(teks, kelas = '') {
+    const x = h('div', { class: `kabar-isi ${kelas}` }, teks);
+    this.e.kabar.replaceChildren(x);
+    setTimeout(() => x.remove(), 3600);
+  }
+  #menu() {
+    siapkanSuara();
+    const tutup = () => tirai.remove();
+    const pilih = (v) => {
+      ingat.tulis('grafis', v);
+      this.#simpan();
+      location.reload();
+    };
+    const tirai = h(
+      'div',
+      { class: 'tirai', onclick: (e) => e.target === tirai && tutup() },
+      h(
+        'div',
+        { class: 'kotak-menu kaca-terang', role: 'dialog', 'aria-label': 'Menu' },
+        h('h2', null, 'Pengaturan'),
+        h('div', { class: 'baris-menu' }, h('span', null, 'Grafis'), h('div', { class: 'segmen' }, ...['rendah', 'sedang', 'tinggi'].map((k) => h('button', { type: 'button', 'aria-pressed': String(k === mesin.dunia.tingkat), onclick: () => pilih(k) }, k[0].toUpperCase() + k.slice(1))))),
+        h('div', { class: 'baris-menu' }, h('span', null, 'Suara'), h('div', { class: 'segmen' }, ...[['Nyala', false], ['Mati', true]].map(([n, v]) => h('button', { type: 'button', 'aria-pressed': String(v === bisu), onclick: (e) => (aturBisu(v), [...e.target.parentElement.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.target)))) }, n)))),
+        h('div', { class: 'baris-menu' }, h('span', null, 'Tersangkut?'), h('button', { type: 'button', class: 'tbl polos', onclick: () => (this.pemain.pindah(mesin.pulau.MULAI.x, mesin.pulau.MULAI.z), tutup()) }, 'Kembali ke titik mulai')),
+        h('footer', null, h('button', { type: 'button', class: 'tbl polos', onclick: () => keluar() }, 'Keluar'), h('button', { type: 'button', class: 'tbl kuning', onclick: tutup }, 'Lanjut main')),
+      ),
+    );
+    this.e.atas.append(tirai);
+  }
+
+  // ---------- data masuk ----------
+  async #meta(m) {
+    if (!m) return void (this.pernahMeta && keluar('Ruang ini sudah ditutup guru.'));
+    this.pernahMeta = true;
+    const lama = this.meta?.status;
+    this.meta = m;
+    if (['berjalan', 'jeda'].includes(m.status) && !this.misi && !this.memuatSoal) {
+      this.memuatSoal = true;
+      try {
+        await this.#pasangSoal();
+      } finally {
+        this.memuatSoal = false;
+      }
+    }
+    if (m.status !== lama) {
+      if (m.status === 'berjalan' && lama === 'lobi') {
+        suara.mulai();
+        this.kabarkan('EKSPEDISI DIMULAI!', 'besar');
+      }
+      if (m.status === 'selesai') void this.#selesai();
+    }
+    const tutupan = { lobi: 'Menunggu guru memulai. Sambil menunggu, jelajahi pulau ini!', jeda: 'Permainan dijeda guru.' }[m.status];
+    this.e.petunjuk.classList.toggle('tunggu', m.status === 'lobi');
+    if (m.status === 'jeda') {
+      this.kuis?.tutup();
+      this.layarJeda ??= h('div', { class: 'tirai jeda' }, h('div', null, h('h2', null, 'JEDA'), h('p', null, tutupan)));
+      this.e.atas.append(this.layarJeda);
+    } else this.layarJeda?.remove();
+    if (m.status === 'lobi') {
+      this.e.petunjuk.hidden = false;
+      this.e.petunjuk.textContent = tutupan;
+    }
+    this.#skor();
+  }
+  async #pasangSoal() {
+    // beberapa kali dicoba: aturan database baru membuka soal sesaat setelah status berubah
+    for (let i = 0; i < 6; i++) {
+      try {
+        this.soal = (await this.sesi.toko.baca(`${this.sesi.akar}/soal`)) ?? {};
+        break;
+      } catch (e) {
+        if (i === 5) throw e;
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    }
+    this.poin = Object.fromEntries(Object.entries(this.soal).map(([id, s]) => [id, s.poin]));
+    this.misi = new mesin.Misi3D(mesin.dunia, mesin.pulau.letakMisi(this.soal));
+    this.#tandai();
+  }
+  #jawabMasuk(v) {
+    this.jawab = v;
+    this.#tandai();
+    this.#skor();
+    this.#simpan();
+  }
+  #tandai() {
+    if (!this.misi) return;
+    for (const id of Object.keys(this.soal)) {
+      const s = statusMisi(this.jawab[id], this.meta.ulang);
+      if (s.selesai) this.misi.tandai(id, s.benar ? 'benar' : 'salah');
+    }
+  }
+  #peserta(v) {
+    this.peserta = v;
+    if (v[this.sesi.uid]) this.terdaftar = true;
+    else if (this.terdaftar && this.meta?.status !== 'selesai') return keluar('Guru melepas namamu dari ruang. Kamu bisa masuk lagi.');
+    this.#teman();
+  }
+  #teman() {
+    if (this.podium) return;
+    const { rombongan, pulau } = mesin;
+    const ada = new Set([this.sesi.uid]);
+    for (const [uid, p] of Object.entries(this.peserta)) {
+      const pos = this.posisi[uid];
+      if (uid === this.sesi.uid || !pos || !this.hadir?.[uid]) continue;
+      const [x, z, arah, gerak] = pos.split(',');
+      ada.add(uid);
+      const baru = !rombongan.orang.has(uid);
+      const o = rombongan.atur(uid, { nama: p.nama, warna: warnaPeserta(p, uid) });
+      o.tuju = { x: +x, z: +z, arah: +arah, gerak };
+      if (baru || Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) > 26) Object.assign(o, { x: +x, z: +z, arah: +arah, y: pulau.pijakan(+x, +z) });
+      o.v = Math.max(3, Math.hypot(o.x - o.tuju.x, o.z - o.tuju.z) / 1.1);
+    }
+    for (const uid of [...rombongan.orang.keys()]) if (!ada.has(uid)) rombongan.hapus(uid);
+  }
+  #skor() {
+    const s = (this.nilai = hitungSkor(this.jawab, this.poin, this.meta?.ulang));
+    const e = this.e;
+    e.skor.textContent = s.skor;
+    e.permata.textContent = s.permata;
+    e.artefak.textContent = `${s.selesai}/${this.meta?.jumlah ?? 0}`;
+    const i = this.papan.findIndex((b) => b.uid === this.sesi.uid);
+    if (this.siapa.tim && this.papan.length) {
+      const t = urutkanTim(this.papan, this.meta.tim).find((x) => x.uid === this.siapa.tim);
+      e.peringkat.textContent = `Tim ke-${t.peringkat}`;
+    } else e.peringkat.textContent = i >= 0 && this.papan[i].selesai ? `Ke-${i + 1}` : '';
+  }
+  #simpan() {
+    const o = this.saya;
+    if (!o || this.podium) return;
+    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0 });
+  }
+
+  // ---------- tindakan ----------
+  get boleh() {
+    return !this.kuis && !this.podium && this.meta?.status !== 'jeda';
+  }
+  #lompat() {
+    siapkanSuara();
+    if (this.boleh && this.pemain.lompat()) suara.lompat();
+  }
+  #sprint() {
+    this.kendali.sprint = !this.kendali.sprint;
+    this.e.sprint.classList.toggle('nyala', this.kendali.sprint);
+  }
+  #jip() {
+    if (this.boleh && this.pemain.naikTurun()) suara.tekan();
+  }
+  async #bukaMisi() {
+    const m = this.dekat;
+    if (!m || !this.boleh || this.meta.status !== 'berjalan') return;
+    siapkanSuara();
+    const soal = this.soal[m.id];
+    const st = statusMisi(this.jawab[m.id], this.meta.ulang);
+    const sebelum = hitungSkor(this.jawab, this.poin, this.meta.ulang);
+    this.kendali.sx = this.kendali.sy = 0;
+    const k = (this.kuis = bukaKuis(this.e.atas, soal, {
+      ke: st.ke,
+      dicoba: st.ke === 2 ? this.jawab[m.id].p1 : undefined,
+      kirim: async (v) => {
+        const r = await this.sesi.jawab(m.id, v, this.meta.ulang);
+        const kini = hitungSkor({ ...this.jawab, [m.id]: r.catatan }, this.poin, this.meta.ulang);
+        const bonus = kini.bonus - sebelum.bonus;
+        return { ...r, bonus, tambah: r.benar ? (r.ke === 1 ? soal.poin : Math.round(soal.poin / 2)) : 0 };
+      },
+    }));
+    const r = await k.janji;
+    this.kuis = null;
+    if (!r) return;
+    if (r.benar) {
+      this.kabarkan(`ARTEFAK DITEMUKAN! +${r.tambah + r.bonus} POIN`, 'benar');
+      if (r.bonus) {
+        this.pemain.cepat = LARI_CEPAT_DETIK;
+        suara.streak();
+      } else if (this.nilai.streak % STREAK === STREAK - 1) setTimeout(() => this.kabarkan('Satu jawaban benar lagi untuk bonus!'), 1800);
+    }
+    if (this.nilai.selesai === this.meta.jumlah) setTimeout(() => this.kabarkan('Semua artefak selesai! Kamu bebas menjelajah sampai waktu habis.', 'besar'), 2500);
+  }
+
+  // ---------- putaran ----------
+  bingkai(dt, t) {
+    const { rombongan, dunia, pulau } = mesin;
+    const k = this.kendali.baca();
+    if (!this.boleh) Object.assign(k, { x: 0, y: 0 });
+    // langkah kecil agar HP lambat pun tidak menembus dinding
+    let sisa = dt;
+    while (sisa > 0) {
+      const d = Math.min(sisa, 1 / 30);
+      const kejadian = this.pemain.langkah(d, k);
+      k.geser = [0, 0];
+      sisa -= d;
+      if (kejadian === 'cebur') {
+        suara.cebur();
+        this.kabarkan('Byur! Kamu kembali ke tepi sungai.');
+      }
+    }
+    for (const [uid, o] of rombongan.orang) {
+      if (uid === this.sesi.uid || !o.tuju) continue;
+      const dx = o.tuju.x - o.x;
+      const dz = o.tuju.z - o.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.08) {
+        const l = Math.min(1, (o.v * dt) / d);
+        o.x += dx * l;
+        o.z += dz * l;
+        const a = Math.atan2(dx, dz);
+        o.arah += Math.atan2(Math.sin(a - o.arah), Math.cos(a - o.arah)) * Math.min(1, dt * 8);
+        o.gerak = o.tuju.gerak === 'd' ? 'j' : o.tuju.gerak;
+      } else {
+        o.gerak = o.tuju.gerak === 'k' ? 'k' : 'd';
+        o.arah += Math.atan2(Math.sin(o.tuju.arah - o.arah), Math.cos(o.tuju.arah - o.arah)) * Math.min(1, dt * 6);
+      }
+      const y = pulau.pijakan(o.x, o.z);
+      o.y += (y - o.y) * Math.min(1, dt * 12);
+      o.tanah = y;
+    }
+    this.pemain.kamera(dunia.kamera, dt);
+    this.#kirim(t);
+    return this.saya;
+  }
+  /** Posisi dikirim paling sering sekali per 0,6–1 detik, dan hanya bila berubah, supaya hemat kuota. */
+  #kirim(t) {
+    const o = this.saya;
+    const jeda = Object.keys(this.peserta).length > 12 ? 1 : 0.6;
+    if (t - (this.kirimT ?? -9) < jeda) return;
+    const g = o.gerak === 'a' ? 'j' : o.gerak;
+    const p = this.kirimP;
+    if (p && !this.kirimLagi && Math.hypot(p.x - o.x, p.z - o.z) < 0.25 && p.g === g && Math.abs(Math.sin((p.a - o.arah) / 2)) < 0.15) return;
+    this.kirimLagi = false;
+    this.kirimT = t;
+    this.kirimP = { x: o.x, z: o.z, a: o.arah, g };
+    void this.sesi.kirimPosisi(o.x, o.z, Math.atan2(Math.sin(o.arah), Math.cos(o.arah)), g);
+  }
+  #detik() {
+    if (this.podium || !this.meta) return;
+    const o = this.saya;
+    const m = this.meta;
+    const sisa = sisaWaktu(m, this.sesi.sekarang());
+    this.e.waktu.textContent = menit(sisa);
+    this.e.waktu.parentElement.classList.toggle('genting', m.status === 'berjalan' && sisa < 60_000);
+    if (m.status === 'berjalan' && sisa <= 0) {
+      this.kuis?.tutup();
+      this.habis ??= this.kabarkan('WAKTU HABIS! Menunggu hasil…', 'besar') ?? true;
+    } else this.habis = null;
+    this.dekat = m.status === 'berjalan' && sisa > 0 ? (this.misi?.terdekat(o, this.pemain.naik ? 4.5 : 3) ?? null) : null;
+    this.e.periksa.hidden = !this.dekat || !!this.kuis;
+    const j = this.pemain.naik ?? this.pemain.jipDekat();
+    this.e.naikJip.hidden = !j;
+    this.e.naikJip.querySelector('small').textContent = this.pemain.naik ? 'Turun' : 'Naik';
+    this.e.lompat.classList.toggle('redup', !!this.pemain.naik);
+    this.e.cepat.hidden = !this.pemain.cepat;
+    // petunjuk arah ke misi aktif terdekat
+    const aktif = this.misi?.daftar.filter((x) => x.status === 'aktif') ?? [];
+    const jarak = (x) => Math.hypot(x.x - o.x, x.z - o.z);
+    const tuju = aktif.reduce((a, b) => (!a || jarak(b) < jarak(a) ? b : a), null);
+    if (m.status !== 'lobi') {
+      this.e.petunjuk.hidden = !tuju || !!this.dekat;
+      if (tuju) {
+        const a = Math.atan2(tuju.x - o.x, tuju.z - o.z) - this.pemain.yaw + Math.PI;
+        this.e.petunjuk.replaceChildren(h('i', { class: 'panah', style: `transform:rotate(${(-a).toFixed(2)}rad)` }, '▲'), `${NAMA_ZONA[tuju.zona]} · ${Math.round(jarak(tuju))} m`);
+      }
+    }
+    mesin.peta.gambarPeta(this.e.peta, {
+      x: o.x,
+      z: o.z,
+      radius: 46,
+      titik: [
+        ...Object.entries(this.posisi).filter(([u]) => u !== this.sesi.uid && this.hadir?.[u] && this.peserta[u]).map(([u, p]) => ({ x: +p.split(',')[0], z: +p.split(',')[1], warna: warnaPeserta(this.peserta[u], u), r: 4.5 })),
+        ...this.pemain.jip.filter((x) => !x.dipakai).map((x) => ({ x: x.x, z: x.z, warna: '#7a4a1c', r: 5 })),
+        ...(this.misi?.daftar ?? []).map((x) => ({ x: x.x, z: x.z, warna: x.status === 'aktif' ? '#ffb700' : x.status === 'benar' ? '#35c46e' : '#93a5ae', r: x.status === 'aktif' ? 10 : 6, bentuk: 'bintang', tepi: x === tuju })),
+        { x: o.x, z: o.z, warna: '#1267c9', r: 11, bentuk: 'panah', arah: o.arah },
+      ],
+    });
+    suasana(Math.max(0, 1 - Math.max(0, mesin.pulau.kePantai(o.x, o.z)) / 34));
+    if ((this.hitung = (this.hitung ?? 0) + 1) % 12 === 0) this.#simpan();
+  }
+
+  async #selesai() {
+    this.kuis?.tutup();
+    // papan terakhir ditulis sesaat sebelum status berubah; baca langsung supaya pasti yang terbaru
+    const papan = (await this.sesi.toko.baca(`${this.sesi.akar}/papan`).catch(() => null)) ?? this.papan;
+    const { rombongan, dunia } = mesin;
+    const { juaraDari, pasangPodium } = await import('../dunia/podium3d.js');
+    if (this.pemain.naik) this.pemain.naikTurun();
+    rombongan.parkir = [];
+    const kelompok = this.meta.mode === 'kelompok';
+    const juara = juaraDari(papan, kelompok && this.meta.tim);
+    app.querySelector('.hud').hidden = true;
+    this.podium = pasangPodium(dunia, rombongan, juara);
+    this.wasit?.henti();
+    this.kelas?.henti();
+    const saya = papan.findIndex((b) => b.uid === this.sesi.uid);
+    const tim = kelompok ? urutkanTim(papan, this.meta.tim) : [];
+    ingat.tulis('progres', null);
+    sessionStorage.removeItem('ekspedisi.ruang');
+    this.e.atas.replaceChildren(
+      h(
+        'div',
+        { class: 'akhir' },
+        h('h2', null, 'EKSPEDISI SELESAI!'),
+        h('div', { class: 'juara' }, ...juara.map((j, i) => h('div', { class: `kartu-juara j${i + 1}` }, h('span', null, `Juara ${i + 1}`), h('b', null, j.nama), h('span', null, `${j.skor} poin`)))),
+        h('div', { class: 'ringkas kaca' }, h('span', null, saya >= 0 ? `Kamu peringkat ${saya + 1} dari ${papan.length}` : 'Terima kasih sudah bermain'), h('b', null, `${this.nilai.skor} poin · ${this.nilai.benar} benar dari ${this.meta.jumlah}`), ...(kelompok ? [h('span', null, `${TIM[this.siapa.tim]?.nama ?? 'Timmu'} peringkat ${tim.find((t) => t.tim === this.siapa.tim)?.peringkat ?? '-'} dari ${tim.length}`)] : []), h('button', { type: 'button', class: 'tbl kuning', onclick: () => keluar() }, 'Selesai')),
+      ),
+    );
+    suara.juara();
+    konfeti(this.e.atas, 9);
+  }
+  tutup() {
+    clearInterval(this.jam);
+    this.wasit?.henti();
+    this.kelas?.henti();
+    this.sesi.tutup();
+  }
+}
+
+/** Muat ulang halaman supaya dunia bersih; pesan ditampilkan di lobi. */
+function keluar(pesan = '') {
+  if (keluar.sudah) return;
+  keluar.sudah = true;
+  main?.tutup();
+  sessionStorage.removeItem('ekspedisi.ruang');
+  sessionStorage.setItem('ekspedisi.pesan', pesan);
+  location.href = location.pathname + (params.has('demo') ? '?demo' : '');
+}
+
+// ================= mulai =================
+(async () => {
+  addEventListener('pointerdown', siapkanSuara, { once: true });
+  const pesan = sessionStorage.getItem('ekspedisi.pesan') ?? '';
+  sessionStorage.removeItem('ekspedisi.pesan');
+  lobi(pesan);
+  // halaman termuat ulang di tengah permainan → langsung kembali ke tempat terakhir
+  const r = JSON.parse(sessionStorage.getItem('ekspedisi.ruang') ?? 'null');
+  if (!r) return;
+  try {
+    const t = r.sendiri ? await bukaToko({ demo: true }) : await tokoSiswa();
+    const m = await new Sesi(t, r.kode).meta();
+    if (m && m.status !== 'selesai') await masukRuang(t, r.kode, r.siapa, { sendiri: r.sendiri });
+    else sessionStorage.removeItem('ekspedisi.ruang');
+  } catch (e) {
+    console.error(e);
+  }
+})();

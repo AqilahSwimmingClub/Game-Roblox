@@ -1,0 +1,85 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "sesi": {
+      "$kode": {
+        ".write": "auth != null && data.child('meta/guru').val() === auth.uid",
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && !data.exists() && newData.child('guru').val() === auth.uid",
+          ".validate": "$kode.matches(/^[A-Z0-9]{6}$/) && newData.hasChildren(['guru', 'judul', 'mode', 'durasi', 'status'])"
+        },
+        "soal": {
+          ".read": "auth != null && (root.child('sesi/' + $kode + '/meta/guru').val() === auth.uid || (root.child('sesi/' + $kode + '/meta/status').val() !== 'lobi' && root.child('sesi/' + $kode + '/peserta/' + auth.uid).exists()))"
+        },
+        "kunci": {
+          ".read": "auth != null && root.child('sesi/' + $kode + '/meta/guru').val() === auth.uid",
+          "$q": {
+            ".read": "auth != null && (root.child('sesi/' + $kode + '/jawab/' + auth.uid + '/' + $q + '/h1').val() === true || root.child('sesi/' + $kode + '/jawab/' + auth.uid + '/' + $q + '/h2').exists() || (root.child('sesi/' + $kode + '/jawab/' + auth.uid + '/' + $q + '/h1').val() === false && root.child('sesi/' + $kode + '/meta/ulang').val() !== true))"
+          }
+        },
+        "peserta": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('sesi/' + $kode + '/meta/status').val() !== 'selesai' && root.child('sesi/' + $kode + '/absen/' + newData.child('absen').val()).val() === $uid",
+            ".validate": "newData.hasChildren(['nama', 'absen'])",
+            "nama": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "absen": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 99" },
+            "tim": { ".validate": "newData.isString() && newData.val().matches(/^(merah|biru|hijau|kuning)$/)" },
+            "$lain": { ".validate": false }
+          }
+        },
+        "absen": {
+          "$no": {
+            ".read": "auth != null",
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))"
+          }
+        },
+        "hadir": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('sesi/' + $kode + '/peserta/' + $uid).exists())",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "pos": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('sesi/' + $kode + '/peserta/' + $uid).exists())",
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          }
+        },
+        "jawab": {
+          ".read": "auth != null && root.child('sesi/' + $kode + '/meta/guru').val() === auth.uid",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            "$q": {
+              ".validate": "root.child('sesi/' + $kode + '/kunci/' + $q).exists()",
+              "p1": {
+                ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('sesi/' + $kode + '/peserta/' + $uid).exists() && root.child('sesi/' + $kode + '/meta/status').val() === 'berjalan' && now < root.child('sesi/' + $kode + '/meta/berakhir').val() + 5000",
+                ".validate": "newData.isString() && newData.val().length <= 24 && newData.parent().child('t1').val() === now"
+              },
+              "t1": { ".write": "auth != null && auth.uid === $uid && !data.exists()", ".validate": "newData.val() === now" },
+              "h1": {
+                ".write": "auth != null && auth.uid === $uid && !data.exists() && data.parent().child('p1').exists()",
+                ".validate": "newData.isBoolean() && newData.val() === (root.child('sesi/' + $kode + '/kunci/' + $q + '/k').val() === newData.parent().child('p1').val())"
+              },
+              "p2": {
+                ".write": "auth != null && auth.uid === $uid && !data.exists() && data.parent().child('h1').val() === false && root.child('sesi/' + $kode + '/meta/ulang').val() === true && root.child('sesi/' + $kode + '/meta/status').val() === 'berjalan' && now < root.child('sesi/' + $kode + '/meta/berakhir').val() + 5000",
+                ".validate": "newData.isString() && newData.val().length <= 24 && newData.parent().child('t2').val() === now"
+              },
+              "t2": { ".write": "auth != null && auth.uid === $uid && !data.exists()", ".validate": "newData.val() === now" },
+              "h2": {
+                ".write": "auth != null && auth.uid === $uid && !data.exists() && data.parent().child('p2').exists()",
+                ".validate": "newData.isBoolean() && newData.val() === (root.child('sesi/' + $kode + '/kunci/' + $q + '/k').val() === newData.parent().child('p2').val())"
+              },
+              "$lain": { ".validate": false }
+            }
+          }
+        },
+        "papan": { ".read": "auth != null" }
+      }
+    }
+  }
+}

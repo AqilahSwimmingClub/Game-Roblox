@@ -36,6 +36,7 @@ dari **Dashboard Guru** di tablet Android. Acuan desain: dokumen *EDUVERSE Tahap
 
 ```
 packages/shared     Tipe & protokol bersama, tata letak dunia deterministik (Kota, lobi, podium), soal, skor
+apps/ekspedisi      Ekspedisi Pulau: game 3D kedua (/ekspedisi/), lihat docs/EKSPEDISI-PULAU.md
 apps/server         Express + Socket.IO + PostgreSQL: API guru, impor/ekspor, runtime sesi, multipemain
   src/game/runtime.ts   status sesi, spawn titik soal, penilaian, papan skor, podium, interest management
   src/game/sockets.ts   namespace /play (siswa) & /teacher (guru)
