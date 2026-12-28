@@ -116,6 +116,8 @@ for (const [p, s] of [[a, siswa[0]], [c, siswa[1]]]) {
   await p.waitForFunction((n) => document.querySelector('.sapa')?.textContent.includes(n), s.nama);
 }
 cek('kode pribadi: nama dikenali, isian nama disembunyikan', !(await a.locator('#nama').isVisible()));
+cek('kartu nama memuat nomor absen dan tombol MASUK siap', /Nomor absen\s*\d+/.test(await a.locator('.sapa').innerText()) && (await a.getByRole('button', { name: 'MASUK', exact: true }).isEnabled()));
+await a.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/kartu-nama.png` });
 await foto(a, 'lobi-kode-pribadi');
 await Promise.all([a, c].map((p) => p.getByRole('button', { name: 'MASUK', exact: true }).click()));
 await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('2 siswa'));

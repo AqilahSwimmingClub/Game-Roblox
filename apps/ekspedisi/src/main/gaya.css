@@ -27,7 +27,12 @@ h1, h2, p { margin: 0; }
 .judul-game { display: flex; align-items: center; gap: 1.4rem; min-width: 0; }
 .judul-game > div { min-width: 0; }
 .merek-lobi { flex: none; width: auto; height: min(17rem, 56vh); padding: .5rem .8rem; border-radius: 22px; background: #fff; box-shadow: 0 10px 26px rgb(0 40 50 / .35); }
-.sapa { font-weight: 700; font-size: 1.1rem; }
+.sapa { display: flex; gap: .8rem; padding: .7rem .9rem; border-radius: .8rem; background: #ffffff26; font-weight: 700; }
+.sapa[hidden], .lobi .dua[hidden] { display: none; }
+.sapa span:first-child { flex: 1; }
+.sapa span:last-child:not(:first-child) { text-align: right; }
+.sapa small { display: block; font-size: .85rem; font-weight: 600; }
+.sapa b { font-size: 1.25rem; }
 .aksi-lobi { display: flex; flex-wrap: wrap; gap: .7rem; }
 .lobi { border-radius: 22px; padding: 1.1rem; display: grid; gap: .7rem; }
 .lobi label { display: grid; gap: .2rem; font-weight: 600; font-size: .92rem; }

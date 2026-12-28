@@ -88,8 +88,9 @@ function lobi(pesan = '') {
   let tim = null;
   let meta = null;
   const demo = params.has('demo') || !firebaseTerisi();
-  const isian = h('div', { class: 'dua' }, h('label', null, 'Nama', nama), h('label', null, 'Absen', absen));
-  const sapa = h('p', { class: 'sapa', hidden: true });
+  // baru muncul bila kodenya kode kelas; kode kartu langsung mengisi nama dan nomor absen
+  const isian = h('div', { class: 'dua', hidden: true }, h('label', null, 'Nama', nama), h('label', null, 'Absen', absen));
+  const sapa = h('div', { class: 'sapa', hidden: true, role: 'status' });
   let ruang = ''; // kode ruang Firebase; berbeda dari yang diketik bila siswa memakai kode pribadi
   let milikku = null; // nama & absen dari kode pribadi
   let urutan = 0;
@@ -120,10 +121,13 @@ function lobi(pesan = '') {
     meta = null;
     ruang = kode.value;
     milikku = null;
-    isian.hidden = false;
+    isian.hidden = true;
     sapa.hidden = true;
+    galat.textContent = '';
     pilihTim.hidden = true;
     if (kode.value.length !== 6) return;
+    sapa.replaceChildren('Mencari namamu…');
+    sapa.hidden = false;
     try {
       const r = demo ? null : await tanyaServer(kode.value);
       if (ini !== urutan) return;
@@ -131,13 +135,12 @@ function lobi(pesan = '') {
       if (r?.kode) ruang = r.kode;
       if (r?.absen) {
         milikku = { nama: bersihNama(r.nama), absen: r.absen };
-        sapa.textContent = `Halo, ${r.nama}! Nomor absen ${r.absen}.`;
-        sapa.hidden = false;
-        isian.hidden = true;
-      }
+        sapa.replaceChildren(h('span', null, h('small', null, 'Nama'), h('b', null, r.nama)), h('span', null, h('small', null, 'Nomor absen'), h('b', null, String(r.absen))));
+      } else sapa.hidden = true;
       const m = r?.error && r.status === 403 ? null : await new Sesi(await tokoSiswa(), ruang).meta();
       if (ini !== urutan) return;
       meta = m;
+      isian.hidden = !meta || !!milikku;
       if (meta?.mode === 'kelompok') {
         tim = meta.tim.includes(tim) ? tim : null;
         pilihTim.replaceChildren(...meta.tim.map((id) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === tim), style: `--tim:${TIM[id].warna}`, onclick: (e) => ((tim = id), pilihTim.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget)))) }, TIM[id].nama)));
@@ -145,6 +148,8 @@ function lobi(pesan = '') {
       }
       galat.textContent = meta ? '' : (r?.error ?? (r?.game ? 'Gurumu belum membuka ruangnya. Tunggu sebentar, lalu tekan MASUK lagi.' : 'Kode ruang tidak ditemukan. Cek lagi kode di layar guru.'));
     } catch (e) {
+      if (ini !== urutan) return;
+      if (!milikku) sapa.hidden = true;
       galat.textContent = pesanGalat(e);
     }
   };
