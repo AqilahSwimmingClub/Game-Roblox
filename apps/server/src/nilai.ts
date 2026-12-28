@@ -120,8 +120,9 @@ export function tulisJawab(q: { options: string[]; right: string[] }, a: AnswerP
 }
 
 export async function hasilUjian(sessionId: string) {
-  const s = (await query<SesiRow>('SELECT * FROM sessions WHERE id = $1', [sessionId])).rows[0]!;
-  const [{ limits }, roster, answers] = await Promise.all([
+  // semuanya berangkat serentak: database jauh, jadi yang mahal adalah jumlah perjalanan bergiliran
+  const [s, { limits }, roster, answers] = await Promise.all([
+    query<SesiRow>('SELECT * FROM sessions WHERE id = $1', [sessionId]).then((r) => r.rows[0]!),
     getSchool(),
     query<RosterRow>('SELECT r.*, c.nisn FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id WHERE r.session_id = $1', [sessionId]).then((r) => r.rows),
     query<AnswerRow>(

@@ -1,6 +1,6 @@
 /** Dashboard Guru Djawas EduPlay — menu & fungsi seperti aplikasi CBT. Router hash: #/, #/sesi/:id(/hasil|/papan), #/soal(/paket/…), #/peserta, #/arsip, #/guru, #/pengaturan. */
 import './style.css';
-import { h, api, btn, runLeave, ApiError, setToken } from './lib.js';
+import { h, api, btn, runLeave, ApiError, setToken, getToken, siapkan, pantauPerubahan, lupakanData, setGambarUlang } from './lib.js';
 import { me, lupakan, muatSaya, sudahMasuk } from './sesi.js';
 import { loginView } from './views/auth.js';
 import { ujianView } from './views/ujian.js';
@@ -11,7 +11,7 @@ import { pesertaView } from './views/peserta.js';
 import { arsipView } from './views/arsip.js';
 import { guruView } from './views/guru.js';
 import { pengaturanView } from './views/pengaturan.js';
-import { questionsView, paketView, paketFromHash } from './views/questions.js';
+import { questionsView, paketView, paketFromHash, paketQuery } from './views/questions.js';
 
 const app = document.getElementById('app')!;
 
@@ -75,8 +75,57 @@ function show(active: string, view: HTMLElement) {
   moveMarker();
 }
 
+/** Data utama setiap halaman, supaya bisa dimuat lebih dulu. */
+function dataHalaman(hash: string): string[] {
+  const p = paketFromHash(hash);
+  if (p) return ['/questions/paket', paketQuery(p, 1, 100)].map((x) => (p.owner && !x.includes('pemilik=') ? `${x}${x.includes('?') ? '&' : '?'}pemilik=${p.owner}` : x));
+  const hasil = /^#\/sesi\/([0-9a-f-]{36})\/hasil$/.exec(hash);
+  if (hasil) return [`/sessions/${hasil[1]}/hasil`];
+  return { '#/': ['/sessions'], '#/soal': ['/questions/paket'], '#/peserta': ['/siswa'], '#/arsip': ['/arsip'], '#/guru': ['/guru'] }[hash] ?? [];
+}
+const siapkanHalaman = (hash: string) => dataHalaman(hash).forEach(siapkan);
+// jari menyentuh (atau kursor menunjuk) tautan → datanya sudah berangkat sebelum halamannya dibuka
+for (const ev of ['pointerdown', 'pointerover'])
+  document.addEventListener(ev, (e) => {
+    const a = (e.target as Element).closest?.('a[href^="#/"]');
+    if (a) siapkanHalaman(a.getAttribute('href')!);
+  }, { passive: true });
+let nantiSiap = 0;
+/** Setelah satu halaman tampil, menu lainnya disiapkan di belakang layar. */
+function siapkanMenu() {
+  clearTimeout(nantiSiap);
+  nantiSiap = window.setTimeout(() => {
+    if (sudahMasuk()) for (const [href, , key] of MENU) if (key !== 'guru' || me().admin) siapkanHalaman(href);
+  }, 400);
+}
+
 let seq = 0;
-async function route() {
+/** Data yang sedang tampil berubah di server: gambar ulang, tetapi tunggu bila guru sedang mengisi sesuatu. */
+let ulang = 0;
+pantauPerubahan((path) => {
+  const my = seq;
+  const hash = location.hash || '#/';
+  if (!dataHalaman(hash).some((x) => path === x)) return;
+  clearInterval(ulang);
+  const coba = () => {
+    if (my !== seq) return void clearInterval(ulang);
+    const sibuk = document.querySelector('.modal') || document.activeElement?.matches('main input, main select, main textarea') || [...document.querySelectorAll<HTMLInputElement>('main input[type=search]')].some((x) => x.value);
+    if (sibuk) return;
+    clearInterval(ulang);
+    void route(true);
+  };
+  ulang = window.setInterval(coba, 1000);
+  coba();
+});
+// kembali dengan tombol Back dari halaman game: data di memori bisa sudah lama
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  lupakanData();
+  void route(true);
+});
+
+async function route(segarkan = false) {
+  const posisi = segarkan ? scrollY : 0;
   runLeave();
   document.querySelectorAll('.modal').forEach((m) => m.remove()); // tombol Kembali saat dialog masih terbuka
   const my = ++seq;
@@ -87,6 +136,7 @@ async function route() {
     return;
   }
   if (!sudahMasuk()) {
+    if (getToken()) siapkanHalaman(hash); // berangkat bersamaan dengan pemeriksaan akun, tidak bergiliran
     try {
       await muatSaya();
     } catch (e) {
@@ -121,13 +171,17 @@ async function route() {
         return ujianView();
     }
   };
-  const view = buka();
-  show(active, h('main', null, h('p', { class: 'muted' }, 'Memuat…')));
+  bar.querySelectorAll<HTMLElement>('.menu a').forEach((a) => (a.dataset.menu === active ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  moveMarker();
+  // yang sudah tersimpan tampil seketika; tulisan "Memuat…" hanya muncul bila memang harus menunggu server
+  const tunggu = segarkan ? 0 : window.setTimeout(() => my === seq && show(active, h('main', null, h('p', { class: 'muted' }, 'Memuat…'))), 80);
+  setGambarUlang(segarkan);
   try {
-    const el = await view;
+    const el = await Promise.resolve(buka()).finally(() => (clearTimeout(tunggu), setGambarUlang(false)));
     if (my !== seq) return;
     show(active, el);
-    scrollTo(0, 0);
+    scrollTo(0, posisi);
+    siapkanMenu();
   } catch (e) {
     if (my !== seq) return;
     if (e instanceof ApiError && e.status === 401) return;

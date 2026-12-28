@@ -2154,9 +2154,11 @@ export class RuntimeRegistry {
     let p = this.loading.get(sessionId);
     if (!p) {
       p = (async () => {
-        const s = await query<SessionRow>('SELECT * FROM sessions WHERE id = $1', [sessionId]);
+        const [s, r] = await Promise.all([
+          query<SessionRow>('SELECT * FROM sessions WHERE id = $1', [sessionId]),
+          query<RosterRow>('SELECT * FROM session_roster WHERE session_id = $1', [sessionId]),
+        ]);
         if (!s.rows[0]) return null;
-        const r = await query<RosterRow>('SELECT * FROM session_roster WHERE session_id = $1', [sessionId]);
         const rt = new SessionRuntime(s.rows[0], r.rows, this.play, this.teacher);
         // permintaan hadiah/tukar yang tertinggal saat server mati → barang kembali ke pemberi
         await rt.prepareMissions();

@@ -15,6 +15,7 @@ export function getToken(): string {
 }
 export function setToken(t: string) {
   memToken = t;
+  lupakanData();
   try {
     if (t) localStorage.setItem(TOKEN_KEY, t);
     else localStorage.removeItem(TOKEN_KEY);
@@ -61,10 +62,76 @@ export function setPemilik(id = '') {
   pemilik = id;
 }
 
-export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+/**
+ * Ingatan halaman (hanya di memori tab, hilang saat ditutup atau keluar): menu yang pernah dibuka langsung tampil dari sini,
+ * lalu disegarkan di belakang layar. Setiap perubahan data (POST/PUT/PATCH/DELETE) mengosongkannya, jadi hasil simpan selalu
+ * dibaca ulang dari server. Pantauan langsung (/sessions/:id) tidak pernah diingat.
+ */
+const BOLEH_INGAT = /^\/(sessions|siswa|arsip|guru|questions\/paket(?:\?.*)?|questions\?.*|sessions\/[0-9a-f-]{36}\/hasil)$/;
+const ingatan = new Map<string, string>();
+const berjalan = new Map<string, Promise<string>>();
+let versiData = 0;
+export function lupakanData() {
+  versiData++;
+  ingatan.clear();
+  berjalan.clear();
+}
+/** Gambar ulang sesudah data disegarkan memakai data itu apa adanya, supaya tidak mengecek berputar-putar. */
+let sedangGambarUlang = false;
+export const setGambarUlang = (v: boolean) => void (sedangGambarUlang = v);
+/** Dipanggil bila data yang sudah tampil ternyata berubah di server. */
+let saatBerubah: (path: string) => void = () => undefined;
+export const pantauPerubahan = (fn: (path: string) => void) => void (saatBerubah = fn);
+
+function ambilTeks(path: string): Promise<string> {
+  const ada = berjalan.get(path);
+  if (ada) return ada;
+  const v = versiData;
+  const p = kirim(path).then((d) => {
+    const teks = JSON.stringify(d);
+    if (v === versiData) {
+      if (ingatan.size > 60) ingatan.delete(ingatan.keys().next().value!);
+      ingatan.set(path, teks);
+    }
+    return teks;
+  });
+  berjalan.set(path, p);
+  const selesai = () => void (berjalan.get(path) === p && berjalan.delete(path));
+  p.then(selesai, selesai);
+  return p;
+}
+const denganPemilik = (path: string) => (pemilik && path.startsWith('/questions') ? `${path}${path.includes('?') ? '&' : '?'}pemilik=${pemilik}` : path);
+
+/** Muat lebih dulu supaya siap saat dibuka; gagal pun tidak apa-apa. */
+export function siapkan(path: string) {
+  if (getToken() && BOLEH_INGAT.test(path) && !ingatan.has(path)) void ambilTeks(path).catch(() => undefined);
+}
+
+/** `segar` = jangan pakai ingatan (untuk data yang langsung dipakai menyimpan sesuatu). */
+export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown; segar?: boolean } = {}): Promise<T> {
+  const { segar, ...rest } = init;
+  path = denganPemilik(path);
+  if ((rest.method ?? 'GET') !== 'GET') {
+    lupakanData();
+    try {
+      return await kirim<T>(path, rest);
+    } finally {
+      lupakanData(); // bacaan yang berangkat selagi menyimpan bisa berisi data lama
+    }
+  }
+  if (segar || !BOLEH_INGAT.test(path)) return kirim<T>(path, rest);
+  const ada = ingatan.get(path);
+  if (!ada) return JSON.parse(await ambilTeks(path)) as T;
+  if (!sedangGambarUlang) {
+    const v = versiData;
+    void ambilTeks(path).then((teks) => v === versiData && teks !== ada && saatBerubah(path), () => undefined);
+  }
+  return JSON.parse(ada) as T;
+}
+
+async function kirim<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   let body = init.body;
-  if (pemilik && path.startsWith('/questions')) path += `${path.includes('?') ? '&' : '?'}pemilik=${pemilik}`;
   if (init.json !== undefined) {
     headers['content-type'] = 'application/json';
     body = JSON.stringify(init.json);

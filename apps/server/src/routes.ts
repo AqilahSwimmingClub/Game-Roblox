@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, type SessionSettings } from '@eduverse/shared';
 import { query } from './db/pool.js';
 import { config } from './config.js';
-import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, canManage, COOKIE, revokeToken, tokenFrom } from './auth.js';
+import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, canManage, lupakanAkun, COOKIE, revokeToken, tokenFrom } from './auth.js';
 import * as repo from './questionsRepo.js';
 import { templateXlsx, simpleTemplate, normSubject } from './importer.js';
 import { importSources, ImportError, type ImportResult } from './importFiles.js';
@@ -223,6 +223,7 @@ export function apiRouter(registry: RuntimeRegistry) {
     if (!(await verifyPassword(b.data.lama, row.password_hash))) return res.status(400).json({ error: 'Password lama tidak cocok.' });
     // perangkat lain yang masih masuk dengan sandi lama ikut keluar
     const v = (await query<{ token_version: number }>('UPDATE teachers SET password_hash = $2, token_version = token_version + 1 WHERE id = $1 RETURNING token_version', [t.sub, await hashPassword(b.data.baru)])).rows[0]!.token_version;
+    lupakanAkun();
     const token = signTeacher({ sub: t.sub, email: t.email, name: t.name, v });
     setAuthCookie(res, token);
     res.json({ ok: true, token });
@@ -576,8 +577,13 @@ export function apiRouter(registry: RuntimeRegistry) {
 
   // Halaman Hasil: nilai 0–100, capaian, analisis soal, dan lembar jawaban
   r.get('/sessions/:id/hasil', wrap(async (req, res) => {
-    const rt = await ownedRuntime(req, res);
-    if (rt) res.json(await hasilUjian(rt.id));
+    const id = String(req.params.id);
+    if (!/^[0-9a-f-]{36}$/.test(id)) return res.status(404).json({ error: 'Sesi tidak ditemukan.' });
+    // kepemilikan dan isinya dibaca serentak (tanpa menyalakan ruang permainannya); hasil baru dikirim setelah pemiliknya cocok
+    const [s, d] = await Promise.all([query<{ teacher_id: string }>('SELECT teacher_id FROM sessions WHERE id = $1', [id]), hasilUjian(id).catch((e: unknown) => ({ galat: e }))]);
+    if (!s.rows[0] || !canManage(teacherOf(res), s.rows[0].teacher_id)) return res.status(404).json({ error: 'Sesi tidak ditemukan.' });
+    if ('galat' in d) throw d.galat;
+    res.json(d);
   }));
   r.post('/sessions/:id/sinkron', wrap(async (req, res) => {
     const rt = await ownedRuntime(req, res);

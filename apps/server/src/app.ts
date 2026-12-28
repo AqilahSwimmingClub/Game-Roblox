@@ -98,7 +98,11 @@ export async function createApp(): Promise<AppHandle> {
         res.sendFile(katalog);
       });
     }
-    app.use(mount, express.static(dir, { index: false, maxAge: '1h', setHeaders: (res, p) => p.endsWith('.html') && res.setHeader('Cache-Control', 'no-cache') }));
+    app.use(mount, express.static(dir, { index: false, maxAge: '1h', setHeaders: (res, p) => {
+      if (p.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      // nama berkas hasil build memuat sidik isinya, jadi aman disimpan browser selamanya
+      else if (/[\\/]assets[\\/].+-[\w-]{8}\.\w+$/.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } }));
     app.get(mount === '/' ? '*' : [mount, `${mount}/*`], (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(dir, 'index.html'));

@@ -14,7 +14,7 @@ export interface TeacherClaims {
   v?: number;
 }
 
-/** Guru yang sedang masuk, dibaca dari basis data setiap permintaan. */
+/** Guru yang sedang masuk, dibaca dari basis data (diingat paling lama 1 menit). */
 export interface Teacher {
   sub: string;
   email: string;
@@ -74,15 +74,36 @@ export function tokenFrom(req: Request): string | undefined {
   return h?.startsWith('Bearer ') ? h.slice(7) : undefined;
 }
 
+interface AkunRow {
+  email: string | null;
+  username: string | null;
+  name: string;
+  is_admin: boolean;
+  classes: string[];
+  token_version: number;
+}
+/** Akun guru diingat sebentar supaya tiap panggilan dashboard tidak menambah satu perjalanan ke database. */
+const akun = new Map<string, { row: AkunRow; sampai: number }>();
+let versiAkun = 0;
+/** Wajib dipanggil setiap kali baris di tabel teachers diubah atau dihapus. */
+export function lupakanAkun() {
+  versiAkun++;
+  akun.clear();
+}
+async function bacaAkun(id: string): Promise<AkunRow | undefined> {
+  const ada = akun.get(id);
+  if (ada && ada.sampai > Date.now()) return ada.row;
+  const v = versiAkun;
+  const row = (await query<AkunRow>('SELECT email, username, name, is_admin, classes, token_version FROM teachers WHERE id = $1', [id])).rows[0];
+  if (row && v === versiAkun) akun.set(id, { row, sampai: Date.now() + 60_000 });
+  return row;
+}
+
 /** Token sah DAN akunnya masih ada dengan kata sandi yang sama (akun dihapus / sandi diganti → keluar). */
 export async function teacherFromToken(token: string | undefined): Promise<Teacher | null> {
   const c = verifyTeacherToken(token);
   if (!c) return null;
-  const r = await query<{ email: string | null; username: string | null; name: string; is_admin: boolean; classes: string[]; token_version: number }>(
-    'SELECT email, username, name, is_admin, classes, token_version FROM teachers WHERE id = $1',
-    [c.sub],
-  );
-  const t = r.rows[0];
+  const t = await bacaAkun(c.sub);
   if (!t || t.token_version !== (c.v ?? 0)) return null;
   return { sub: c.sub, email: t.email ?? t.username ?? '', name: t.name, admin: t.is_admin, classes: t.classes };
 }

@@ -92,12 +92,14 @@ export async function listQuestions(teacherId: string, f: ListFilter) {
   }
   const pageSize = Math.min(500, Math.max(1, f.pageSize ?? 25));
   const page = Math.max(1, f.page ?? 1);
-  const total = Number((await query<{ n: string }>(`SELECT count(*)::text AS n FROM questions WHERE ${where.join(' AND ')}`, params)).rows[0]?.n ?? 0);
+  const jumlah = query<{ n: string }>(`SELECT count(*)::text AS n FROM questions WHERE ${where.join(' AND ')}`, [...params]);
   params.push(pageSize, (page - 1) * pageSize);
-  const rows = await query<Row>(
+  const isi = query<Row>(
     `SELECT * FROM questions WHERE ${where.join(' AND ')} ORDER BY created_at ${f.oldestFirst ? 'ASC' : 'DESC'}, id LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
+  const [n, rows] = await Promise.all([jumlah, isi]);
+  const total = Number(n.rows[0]?.n ?? 0);
   return { total, page, pageSize, items: rows.rows.map(rowToQuestion) };
 }
 

@@ -1,17 +1,25 @@
 /** Pengaturan sekolah (nama & batas capaian) dan akun guru yang dikelola admin. */
 import { query, tx } from './db/pool.js';
-import { hashPassword } from './auth.js';
+import { hashPassword, lupakanAkun } from './auth.js';
 
 export interface Limits {
   istimewa: number;
   baik: number;
   memadai: number;
 }
+let sekolah: { isi: { name: string; limits: Limits }; sampai: number } | null = null;
+let versi = 0;
 export async function getSchool(): Promise<{ name: string; limits: Limits }> {
-  return (await query<{ name: string; limits: Limits }>('SELECT name, limits FROM school_settings WHERE id = 1')).rows[0]!;
+  if (sekolah && sekolah.sampai > Date.now()) return sekolah.isi;
+  const v = versi;
+  const isi = (await query<{ name: string; limits: Limits }>('SELECT name, limits FROM school_settings WHERE id = 1')).rows[0]!;
+  if (v === versi) sekolah = { isi, sampai: Date.now() + 60_000 };
+  return isi;
 }
 export async function saveSchool(name: string, limits: Limits) {
   await query('UPDATE school_settings SET name = $1, limits = $2 WHERE id = 1', [name, JSON.stringify(limits)]);
+  versi++;
+  sekolah = null;
 }
 
 export class AccountError extends Error {}
@@ -41,12 +49,13 @@ export async function saveTeacher(x: { id?: string; name: string; username: stri
       WHERE id = $1 AND NOT is_admin`,
     [x.id, x.name, login, x.classes, hash],
   );
+  lupakanAkun();
   if (!r.rowCount) throw new AccountError('Akun guru tidak ditemukan.');
 }
 
 /** Hapus akun guru: soal, ujian, siswa, dan nilainya berpindah ke admin. */
 export async function deleteTeacher(id: string, adminId: string): Promise<boolean> {
-  return tx(async (c) => {
+  const ok = await tx(async (c) => {
     const t = (await c.query<{ name: string }>('SELECT name FROM teachers WHERE id = $1 AND NOT is_admin FOR UPDATE', [id])).rows[0];
     if (!t) return false;
     // paket berjudul sama dengan milik admin diberi nama gurunya supaya isinya tidak tercampur
@@ -69,4 +78,6 @@ export async function deleteTeacher(id: string, adminId: string): Promise<boolea
     await c.query('DELETE FROM teachers WHERE id = $1', [id]);
     return true;
   });
+  lupakanAkun();
+  return ok;
 }

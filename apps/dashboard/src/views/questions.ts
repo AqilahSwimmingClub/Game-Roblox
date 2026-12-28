@@ -34,11 +34,11 @@ export function paketFromHash(hash: string): PaketKey | null {
   return m ? { subject: decodeURIComponent(m[1]!), grade: Number(m[2]), topic: decodeURIComponent(m[3]!), ...(m[4] ? { owner: m[4] } : {}) } : null;
 }
 export const listPaket = async () => (await api<{ items: Paket[] }>('/questions/paket')).items;
-const paketQuery = (p: PaketKey, page: number, pageSize: number) => `/questions?${new URLSearchParams({ subject: p.subject, grade: String(p.grade), topic: p.topic, urut: 'lama', page: String(page), pageSize: String(pageSize), ...(p.owner && !getPemilik() ? { pemilik: p.owner } : {}) })}`;
+export const paketQuery = (p: PaketKey, page: number, pageSize: number) => `/questions?${new URLSearchParams({ subject: p.subject, grade: String(p.grade), topic: p.topic, urut: 'lama', page: String(page), pageSize: String(pageSize), ...(p.owner && !getPemilik() ? { pemilik: p.owner } : {}) })}`;
 export async function paketIds(p: PaketKey): Promise<string[]> {
   const ids: string[] = [];
   for (let page = 1; page < 200; page++) {
-    const r = await api<Page>(paketQuery(p, page, 500));
+    const r = await api<Page>(paketQuery(p, page, 500), { segar: true });
     ids.push(...r.items.map((q) => q.id));
     if (!r.items.length || ids.length >= r.total) break;
   }
@@ -72,7 +72,7 @@ function paketDialog(old: (PaketRef & { duration: number }) | null, done: (p: Pa
 async function bobotDialog(p: PaketKey, reload: () => Promise<void>) {
   const items: QuestionRecord[] = [];
   for (let page = 1; page < 200; page++) {
-    const r = await api<Page>(paketQuery(p, page, 500));
+    const r = await api<Page>(paketQuery(p, page, 500), { segar: true });
     items.push(...r.items);
     if (!r.items.length || items.length >= r.total) break;
   }
@@ -261,12 +261,11 @@ export async function paketView(p: PaketKey): Promise<HTMLElement> {
 
   async function load() {
     const keep = Math.max(PAGE, shown);
-    const all = await listPaket();
+    const [all, r] = await Promise.all([listPaket(), api<Page>(paketQuery(p, 1, Math.min(500, keep)))]);
     info = all.find((x) => x.subject === p.subject && x.grade === p.grade && x.topic === p.topic) ?? { ...p, n: 0, points: 0, duration: 20, types: {} };
     sub.textContent = `${p.subject} kelas ${p.grade}, ${info.n} soal, ${info.duration} menit.${info.n ? ` ${typeSummary(info.types)}. Jumlah bobot ${info.points}.` : ''}${info.ownerName ? ` Milik ${info.ownerName}.` : ''}`;
     bobot.disabled = !info.n;
     play.disabled = !info.n;
-    const r = await api<Page>(paketQuery(p, 1, Math.min(500, keep)));
     shown = r.items.length;
     list.replaceChildren(
       ...(r.items.length

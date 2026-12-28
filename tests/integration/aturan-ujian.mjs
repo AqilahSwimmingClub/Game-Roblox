@@ -65,10 +65,13 @@ const buka = async (x, p) => {
     await sleep(100);
   }
   await sleep(40);
-  return emit(x.s, 'point:interact', { pointId: p.id });
+  const r = await emit(x.s, 'point:interact', { pointId: p.id });
+  if (r.ok) dibuka.add(r.question.prompt);
+  return r;
 };
 const pantau = async (absen) => (await http(`/sessions/${sesi.id}`)).live.students.find((s) => s.absen === absen);
 
+const dibuka = new Set(); // soal yang sudah pernah dibuka siapa pun
 const [a, b] = await Promise.all([masuk(1), masuk(2)]);
 await http(`/sessions/${sesi.id}/start`, 'POST', {});
 await sleep(3800);
@@ -125,7 +128,10 @@ await sleep(150);
 cek('kunci dimatikan guru: siswa yang terkunci langsung terbuka', b.kunci === false);
 
 // soal yang dihapus di tengah permainan
-const sisa = bank.find((q) => ![...Object.values(ib)].includes(q.prompt) && q.type === 'pg');
+// (yang sudah pernah dibuka seorang siswa tetap bisa dikerjakan teman-temannya, supaya soalnya adil)
+const belum = bank.filter((q) => !Object.values(ib).includes(q.prompt));
+const sisa = belum.find((q) => !dibuka.has(q.prompt)) ?? belum[0];
+const tetap = dibuka.has(sisa.prompt);
 await http('/questions/delete', 'POST', { ids: [sisa.id] });
 const lewat = new Set(dekat.map((p) => p.id));
 let hilang = false;
@@ -139,7 +145,7 @@ for (let p; (p = terdekat(b, lewat)); ) {
   await emit(b.s, 'answer:submit', { token: q.question.token, answer: q.question.type === 'pg' ? { type: 'pg', index: 0 } : q.question.type === 'pgk' ? { type: 'pgk', indices: [0, 2] } : { type: 'kategori', values: [0, 1] } });
 }
 await sleep(200);
-cek('soal yang dihapus: titiknya hilang untuk siswa itu, sisanya tetap', hilang && b.titik.length === 6, [hilang, b.titik.length]);
+cek(tetap ? 'soal yang dihapus tetapi sudah pernah dibuka: tetap bisa dikerjakan' : 'soal yang dihapus: titiknya hilang untuk siswa itu, sisanya tetap', hilang === !tetap && b.titik.length === (tetap ? 7 : 6), [hilang, b.titik.length, tetap]);
 
 // nilai disembunyikan lalu ditampilkan
 await http(`/sessions/${sesi.id}/end`, 'POST', {});
