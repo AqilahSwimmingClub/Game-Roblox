@@ -139,6 +139,14 @@ export async function hasilView(id: string): Promise<HTMLElement> {
             : null,
           btn('Unduh Excel', '', () => download(`/sessions/${id}/export.xlsx`, `Hasil ${u.judul}.xlsx`, `Hasil ${u.judul}.xlsx`), { disabled: !nilai.length }),
           btn('PDF untuk orang tua', 'utama', () => dialogPdf(d), { disabled: !nilai.length }),
+          u.status === 'selesai'
+            ? btn('Hapus ujian', 'merah', async () => {
+                if (!confirm(`Hapus "${u.judul}"?\n\nSemua jawaban dan nilainya dihapus permanen, termasuk dari Arsip Nilai. Pastikan Excel dan PDF sudah diunduh. Paket soal dan data siswa tetap ada.`)) return;
+                await api(`/sessions/${id}`, { method: 'DELETE' });
+                toast('Ujian dihapus.');
+                location.hash = '#/';
+              })
+            : null,
         ),
       ),
       ...(u.status === 'selesai' ? [] : [h('p', { class: 'catatan' }, 'Permainan belum diakhiri, jadi nilai di bawah masih bisa berubah.')]),

@@ -159,7 +159,16 @@ cek('kelompok: semua anggota mendapat nilai tim (2 dari 4 soal)', nilai(h2, 'Ayu
 const arsip = JSON.stringify(await api('/arsip'));
 cek('Arsip Nilai memuat ujian individu, bukan permainan kelompok', arsip.includes(id1) && !arsip.includes(id2), arsip.slice(0, 300));
 
-for (const id of [id1, id2]) await api(`/sessions/${id}`, { method: 'DELETE' });
+// setelah nilai diunduh, ujian yang selesai dihapus dari halaman Hasil; bank soal & siswa tetap ada
+for (const id of [id1, id2]) {
+  await g.goto('about:blank');
+  await g.goto(`${BASE}/guru/#/sesi/${id}/hasil`);
+  g.once('dialog', (x) => x.accept());
+  await g.getByRole('button', { name: 'Hapus ujian' }).click();
+  await g.getByText('Ujian dihapus.').waitFor();
+}
+const sisa = JSON.stringify(await api('/sessions'));
+cek('ujian selesai bisa dihapus dari Hasil', !sisa.includes(id1) && !sisa.includes(id2));
 await api('/siswa/hapus', { method: 'POST', body: { ids: siswa.map((s) => s.id) } });
 cek('tanpa galat JavaScript', !galat.length, galat);
 await b.close();
