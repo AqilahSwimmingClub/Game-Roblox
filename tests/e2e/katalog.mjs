@@ -29,7 +29,7 @@ const soal = { subject: 'IPAS', grade: 5, topic: `Katalog ${Date.now()}`, type: 
 await api('/questions/import/commit', 'POST', { filename: 'uji', duplicateMode: 'tambah', questions: [1, 2, 3].map((i) => ({ ...soal, prompt: `${soal.topic} nomor ${i}` })) });
 const ids = (await api('/questions?pageSize=100')).items.filter((q) => q.topic === soal.topic).map((q) => q.id);
 const buat = (game) => api('/sessions', 'POST', { title: `Katalog ${game}`, className: '5A', questionIds: ids, settings: { questionMode: 'misi', worlds: ['kota'], durationMinutes: 10, game } });
-const [edu, eks] = [await buat('eduverse'), await buat('ekspedisi')];
+const [edu, eks, ts] = [await buat('eduverse'), await buat('ekspedisi'), await buat('tata-surya')];
 
 const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 const galat = [];
@@ -46,7 +46,7 @@ await Promise.all(Object.entries(ukuran).map(async ([n, [w, h]]) => {
   const p = await buka(w, h);
   await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
   await p.waitForTimeout(400);
-  cek(`${n}: dua game tampil, tidak ada geser ke samping`, (await p.locator('.game').count()) === 2 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
+  cek(`${n}: tiga game tampil, tidak ada geser ke samping`, (await p.locator('.game').count()) === 3 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/katalog-${n}.png`, fullPage: true });
   await p.close();
 }));
@@ -59,6 +59,11 @@ await p.fill('#kode', eks.code.toLowerCase());
 await p.getByRole('button', { name: 'Masuk' }).click();
 await p.waitForURL(/\/ekspedisi\/\?kode=/);
 cek('kode Ekspedisi Pulau membuka Ekspedisi Pulau', (await p.inputValue('input[maxlength]')).toUpperCase() === eks.code);
+await p.goto(`${WEB}/`);
+await p.fill('#kode', ts.code);
+await p.getByRole('button', { name: 'Masuk' }).click();
+await p.waitForURL(/\/tata-surya\/\?kode=/);
+cek('kode Jelajah Tata Surya membuka gamenya', (await p.inputValue('input[maxlength]')).toUpperCase() === ts.code);
 await p.goto(`${WEB}/`);
 await p.fill('#kode', edu.code);
 await p.press('#kode', 'Enter');
@@ -73,7 +78,7 @@ await p.goto(`${WEB}/`);
 await p.getByRole('link', { name: /Ekspedisi Pulau/ }).click();
 await p.getByRole('button', { name: 'MASUK', exact: true }).waitFor();
 cek('kartu Ekspedisi Pulau membuka gamenya', true);
-for (const [alamat, siap] of [['/', 'link'], ['/eduverse', 'button'], ['/ekspedisi/', 'button'], ['/ekspedisi/?kode=ZZZZZZ', 'button']]) {
+for (const [alamat, siap] of [['/', 'link'], ['/eduverse', 'button'], ['/tata-surya/', 'button'], ['/ekspedisi/', 'button'], ['/ekspedisi/?kode=ZZZZZZ', 'button']]) {
   await p.goto(`${WEB}${alamat}`);
   await p.getByRole(siap).first().waitFor();
   cek(`${alamat} tidak memberi siswa jalan ke Dashboard Guru`, !(await p.locator('a[href*="guru"]').count()) && !(await p.getByText(/sebagai guru/i).count()));
@@ -81,7 +86,7 @@ for (const [alamat, siap] of [['/', 'link'], ['/eduverse', 'button'], ['/ekspedi
 cek('datang dengan kode: tanpa tombol demo', !(await p.getByText(/demo/i).count()));
 cek('tanpa galat JavaScript', !galat.length, galat);
 await b.close();
-for (const s of [edu, eks]) await api(`/sessions/${s.id}`, 'DELETE');
+for (const s of [edu, eks, ts]) await api(`/sessions/${s.id}`, 'DELETE');
 await api('/questions/delete', 'POST', { ids });
 console.log(gagal ? `GAGAL ${gagal}` : 'LULUS — katalog');
 process.exit(gagal ? 1 : 0);

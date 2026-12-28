@@ -43,15 +43,17 @@ export interface SessionSettings {
   kunciKeluar: boolean;
   /** PG kompleks & Benar/Salah per pernyataan: harus benar semua, atau dinilai sebagian. */
   penilaian: 'penuh' | 'sebagian';
-  /** Game yang dimainkan. Ekspedisi berjalan di /ekspedisi/, jawabannya dikirim ke sini. */
+  /** Game yang dimainkan. Selain EDUVERSE, game berjalan di /<id>/ dan jawabannya dikirim ke sini oleh tablet guru. */
   game: GameId;
-  /** Ekspedisi: individu atau kelompok (jumlah tim 2–4). */
+  /** Game tablet (Ekspedisi, Tata Surya): individu atau kelompok (jumlah tim 2–4). */
   mode: 'individu' | 'kelompok';
   tim: number;
 }
 
-export type GameId = 'eduverse' | 'ekspedisi';
-export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau' };
+export type GameId = 'eduverse' | 'ekspedisi' | 'tata-surya';
+export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau', 'tata-surya': 'Jelajah Tata Surya' };
+/** Game yang dikendalikan dari tablet guru di /<id>/guru.html (lewat Firebase), bukan oleh server ini. */
+export const gameTablet = (g?: string): g is 'ekspedisi' | 'tata-surya' => g === 'ekspedisi' || g === 'tata-surya';
 
 /** Batas soal per sesi dalam mode Misi (lebih dari ini tidak akan selesai dalam satu pelajaran). */
 export const MISI_MAX = 100;

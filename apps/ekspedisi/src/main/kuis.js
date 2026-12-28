@@ -2,11 +2,16 @@
 import { HURUF, bacaKunci, h, rich, richInline } from '../ui.js';
 import { suara } from './suara.js';
 
-const SEMANGAT = ['Tidak apa-apa, penjelajah hebat belajar dari setiap langkah!', 'Hampir! Sekarang kamu jadi tahu jawabannya.', 'Tetap semangat, artefak lain menunggumu!'];
-const PUJIAN = ['Hebat sekali!', 'Luar biasa!', 'Keren, penjelajah!', 'Tepat sekali!'];
+const TEKS = {
+  semangat: ['Tidak apa-apa, penjelajah hebat belajar dari setiap langkah!', 'Hampir! Sekarang kamu jadi tahu jawabannya.', 'Tetap semangat, artefak lain menunggumu!'],
+  pujian: ['Hebat sekali!', 'Luar biasa!', 'Keren, penjelajah!', 'Tepat sekali!'],
+  dapat: 'ARTEFAK DITEMUKAN!',
+  streak: 'lari cepat 12 detik',
+  lanjut: 'LANJUT MENJELAJAH',
+};
 
 /** kirim(pilihan) → { selesai, benar, ke, kunci, tambah, bonus }. Mengembalikan { tutup } dan janji `selesai`. */
-export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim }) {
+export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = TEKS }) {
   let selesai;
   const janji = new Promise((r) => (selesai = r));
   const pilih = soal.tipe === 'bs' ? soal.opsi.map(() => null) : new Set();
@@ -95,12 +100,12 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim }) {
         'div',
         { class: 'hasil' },
         h('div', { class: 'cap-hasil' }, r.benar ? '★' : '♥'),
-        h('h2', null, r.benar ? `ARTEFAK DITEMUKAN! +${r.tambah} POIN${r.untuk ?? ''}` : 'Belum tepat'),
-        h('p', null, r.benar ? acak(PUJIAN) : acak(SEMANGAT)),
-        r.bonus ? h('p', { class: 'bonus' }, `3 kali benar beruntun! Bonus +${r.bonus} poin dan lari cepat 12 detik.`) : null,
+        h('h2', null, r.benar ? `${teks.dapat} +${r.tambah} POIN${r.untuk ?? ''}` : 'Belum tepat'),
+        h('p', null, r.benar ? acak(teks.pujian) : acak(teks.semangat)),
+        r.bonus ? h('p', { class: 'bonus' }, `3 kali benar beruntun! Bonus +${r.bonus} poin dan ${teks.streak}.`) : null,
         r.kunci && (!r.benar || r.kunci.b) ? h('div', { class: 'jelas' }, r.benar ? null : h('div', { class: 'kunci' }, h('b', null, 'Jawaban yang benar: '), rich(bacaKunci(soal, r.kunci.k))), r.kunci.b ? rich(r.kunci.b) : null) : null,
       ),
-      h('footer', null, h('button', { type: 'button', class: 'tbl kuning besar', onclick: () => tutup(r) }, 'LANJUT MENJELAJAH')),
+      h('footer', null, h('button', { type: 'button', class: 'tbl kuning besar', onclick: () => tutup(r) }, teks.lanjut)),
     );
     kotak.querySelector('footer button').focus();
   });

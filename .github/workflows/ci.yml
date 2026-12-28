@@ -44,6 +44,7 @@ jobs:
             apps/game/dist
             apps/dashboard/dist
             apps/ekspedisi/dist
+            apps/tata-surya/dist
           retention-days: 7
 
   e2e:
@@ -105,6 +106,11 @@ jobs:
         run: node tests/ekspedisi/demo.mjs && node tests/ekspedisi/jelajah.mjs && node tests/ekspedisi/kelompok.mjs
         env:
           BASE: http://localhost:4173/ekspedisi/
+          FOTO: e2e-shots
+      - name: Jelajah Tata Surya (empat planet, roket, mode kelompok, podium di Mode Demo)
+        run: node tests/tata-surya/demo.mjs && node tests/tata-surya/kelompok.mjs
+        env:
+          BASE: http://localhost:4173/tata-surya/
           FOTO: e2e-shots
       - name: Kota Hidup di Mode Demo (kendaraan, jetpack, pesawat, portal, NPC, pedagang)
         run: node tests/e2e/living-city.mjs

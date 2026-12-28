@@ -6,6 +6,9 @@
  * Barat: Gunung Api. Timur: Desa Nelayan. Selatan: laguna untuk menyelam, Pulau Mercusuar, dan Pulau Harta Karun (naik perahu).
  */
 import { ZONA, acakBenih } from '../aturan.js';
+import { acakTitik, campur, derau, halus } from './derau.js';
+
+export { derau };
 
 const { sin, cos, hypot, abs, min, max, floor, PI } = Math;
 export const LUAS = 560;
@@ -44,24 +47,6 @@ export const TAMBAT = [
 /** Rak alat selam: cukup didekati. */
 export const RAK_SELAM = [{ x: 9.6, z: 82.5 }, { x: 146.4, z: 111 }, { x: -88.4, z: 191.5 }, { x: 96.4, z: 191 }];
 
-const halus = (a, b, x) => {
-  const t = min(1, max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-const campur = (a, b, t) => a + (b - a) * t;
-const acakTitik = (i, j) => {
-  const s = sin(i * 127.1 + j * 311.7) * 43758.5453;
-  return s - floor(s);
-};
-export function derau(x, z) {
-  const i = floor(x);
-  const j = floor(z);
-  const u = x - i;
-  const v = z - j;
-  const a = u * u * (3 - 2 * u);
-  const b = v * v * (3 - 2 * v);
-  return campur(campur(acakTitik(i, j), acakTitik(i + 1, j), a), campur(acakTitik(i, j + 1), acakTitik(i + 1, j + 1), a), b);
-}
 const bukit = (x, z) => derau(x / 26, z / 26) * 0.62 + derau(x / 11 + 9, z / 11) * 0.28 + derau(x / 5, z / 5 + 7) * 0.1;
 
 /** Jarak ke garis pantai; positif = di darat. */

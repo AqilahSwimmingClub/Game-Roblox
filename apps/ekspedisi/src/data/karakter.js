@@ -59,9 +59,9 @@ export const karakterSah = (k) => Number.isInteger(k) && k >= 0 && k < KARAKTER.
 /** Belum memilih → mengikuti nomor absen, jadi 33 siswa tetap berbeda-beda. */
 export const karakterPeserta = (p, pilihan) => (karakterSah(pilihan) ? pilihan : Math.max(0, (p?.absen ?? 1) - 1) % KARAKTER.length);
 
-/** Posisi satu siswa di database: "x,z,arah,gerak,y,karakter" (paling panjang 40 huruf). y kosong = berpijak. */
-export const tulisPosisi = ({ x, z, arah, gerak, y, karakter }) => `${x.toFixed(1)},${z.toFixed(1)},${arah.toFixed(1)},${gerak},${y === undefined ? '' : y.toFixed(1)}${karakterSah(karakter) ? `,${karakter}` : ''}`;
+/** Posisi satu siswa di database: "x,z,arah,gerak,y,karakter,planet" (paling panjang 40 huruf). y kosong = berpijak; planet hanya di Jelajah Tata Surya. */
+export const tulisPosisi = ({ x, z, arah, gerak, y, karakter, planet }) => `${x.toFixed(1)},${z.toFixed(1)},${arah.toFixed(1)},${gerak},${y === undefined ? '' : y.toFixed(1)}${karakterSah(karakter) ? `,${karakter}` : planet === undefined ? '' : ','}${planet === undefined ? '' : `,${planet}`}`;
 export function bacaPosisi(teks) {
-  const [x, z, arah, gerak, y, k] = teks.split(',');
-  return { x: +x, z: +z, arah: +arah, gerak, y: y ? +y : null, karakter: k ? +k : undefined };
+  const [x, z, arah, gerak, y, k, p] = teks.split(',');
+  return { x: +x, z: +z, arah: +arah, gerak, y: y ? +y : null, karakter: k ? +k : undefined, ...(p ? { planet: +p } : {}) };
 }

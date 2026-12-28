@@ -1,7 +1,7 @@
 /** Pembantu membuat bentuk 3D: warna menempel di titik (vertex color) sehingga satu benda = satu kali gambar. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { derau } from './pulau.js';
+import { derau } from './derau.js';
 
 export const warna = (w) => new THREE.Color(w);
 const m4 = new THREE.Matrix4();

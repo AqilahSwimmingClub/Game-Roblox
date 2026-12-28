@@ -111,6 +111,9 @@ export async function createApp(): Promise<AppHandle> {
   // Ekspedisi Pulau: halaman siswa di /ekspedisi/, halaman guru di /ekspedisi/guru.html
   app.get(['/ekspedisi/guru', '/ekspedisi/guru/'], (_req, res) => res.redirect('/ekspedisi/guru.html'));
   serveSpa('/ekspedisi', config.ekspedisiDist);
+  // Jelajah Tata Surya: susunannya sama
+  app.get(['/tata-surya/guru', '/tata-surya/guru/'], (_req, res) => res.redirect('/tata-surya/guru.html'));
+  serveSpa('/tata-surya', config.tataSuryaDist);
   serveSpa('/guru', config.dashboardDist);
   serveSpa('/', config.gameDist);
 

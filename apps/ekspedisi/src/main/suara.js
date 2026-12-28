@@ -19,7 +19,7 @@ export function aturBisu(v) {
   localStorage.setItem('ekspedisi.bisu', v ? '1' : '0');
   if (induk) induk.gain.value = v ? 0 : 0.5;
 }
-function nada(f, mulai, lama, { tipe = 'triangle', keras = 0.28, ke } = {}) {
+export function nada(f, mulai, lama, { tipe = 'triangle', keras = 0.28, ke } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + mulai;
   const o = ctx.createOscillator();

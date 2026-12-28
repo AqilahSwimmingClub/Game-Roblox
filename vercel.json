@@ -30,6 +30,16 @@
       "source": "/ekspedisi/guru",
       "destination": "/ekspedisi/guru.html",
       "permanent": false
+    },
+    {
+      "source": "/tata-surya",
+      "destination": "/tata-surya/",
+      "permanent": false
+    },
+    {
+      "source": "/tata-surya/guru",
+      "destination": "/tata-surya/guru.html",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -98,6 +108,24 @@
     },
     {
       "source": "/ekspedisi/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/tata-surya/firebase-config.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/tata-surya/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

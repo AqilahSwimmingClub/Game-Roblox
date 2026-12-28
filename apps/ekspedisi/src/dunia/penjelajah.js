@@ -113,16 +113,29 @@ const v = new THREE.Vector3();
 const satu = new THREE.Vector3(1, 1, 1);
 const letak = (m, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => m.compose(v.set(x, y, z), qt.setFromEuler(eul.set(rx, ry, rz)), satu.setScalar(s));
 
+/** Yang bisa dinaiki. bentuk = bagian yang digambar; ox/oz = letak duduk; pose = [kaki kiri, kaki kanan, lengan kiri, lengan kanan, naik, condong]. */
+const WAHANA = {
+  k: { jenis: 'jip', bentuk: { jip: geometriJip }, ox: -0.34, oz: -0.38, pose: [-1.45, -1.45, -1.15, -1.15, 0.38] },
+  p: { jenis: 'perahu', bentuk: { perahu: geometriPerahu }, bahan: { perahu: () => bahan({ side: THREE.DoubleSide }) }, ox: 0, oz: -1.15, pose: [-1.45, -1.45, -0.9, -0.9, -0.1], apung: true },
+};
+
+/** gaya (untuk game lain): { pakaian() → {badan, baju, lenganBaju, kaki}, tambah: {nama: {geo, mat}}, wahana, sarung, betis, ubah(nama, geo) }. */
 export class Rombongan {
-  constructor(dunia, maks = 48) {
+  constructor(dunia, maks = 48, gaya = {}) {
     this.dunia = dunia;
+    this.gaya = gaya;
+    this.wahana = gaya.wahana ?? WAHANA;
     this.maks = maks;
     this.orang = new Map();
     this.bahan = bahan({ roughness: 0.7 });
-    const g = bentuk();
+    const g = (gaya.pakaian ?? bentuk)();
     this.m = {};
-    for (const [nama, geo, n] of [['badan', g.badan, maks], ['baju', g.baju, maks], ['lenganBaju', g.lenganBaju, maks * 2], ['kaki', g.kaki, maks * 2], ['jip', geometriJip(), maks], ['perahu', geometriPerahu(), maks], ['selam', geometriSelam(), maks]]) this.#kawanan(nama, geo, n);
-    this.m.perahu.material = bahan({ side: THREE.DoubleSide });
+    for (const [nama, geo, n] of [['badan', g.badan, maks], ['baju', g.baju, maks], ['lenganBaju', g.lenganBaju, maks * 2], ['kaki', g.kaki, maks * 2], ...(gaya.pakaian ? [] : [['selam', geometriSelam(), maks]])]) this.#kawanan(nama, geo, n);
+    for (const w of Object.values(this.wahana)) {
+      for (const [nama, geo] of Object.entries(w.bentuk)) this.#kawanan(nama, geo(), maks, true, w.bahan?.[nama]?.());
+      if (w.roda) this.#kawanan(`${w.jenis}Roda`, w.roda.geo(), maks * w.roda.letak.length);
+    }
+    for (const [nama, x] of Object.entries(gaya.tambah ?? {})) this.#kawanan(nama, x.geo(), maks, x.bayangan ?? true, x.mat);
     this.parkir = [];
     if (!dunia.k.bayangan) {
       this.bayang = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 14).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x1d3a1a, transparent: true, opacity: 0.28, depthWrite: false }), maks);
@@ -130,8 +143,9 @@ export class Rombongan {
       dunia.scene.add(this.bayang);
     }
   }
-  #kawanan(nama, geo, n, bayangan = true) {
-    const m = new THREE.InstancedMesh(geo, this.bahan, n);
+  #kawanan(nama, geo, n, bayangan = true, mat = this.bahan) {
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    if (mat.transparent) m.renderOrder = 3;
     m.count = 0;
     m.castShadow = bayangan;
     m.frustumCulled = false;
@@ -141,10 +155,15 @@ export class Rombongan {
   }
   /** Pasang satu bagian pada letak `M`. Bagian karakter baru dibuat saat pertama kali dipakai. */
   #pasang(nama, M, warna) {
-    const m = this.m[nama] ?? this.#kawanan(nama, buatBentuk(nama), this.maks * (['lengan', 'tangan', 'betis'].includes(nama) ? 2 : 1), BESAR.has(nama));
+    const m = this.m[nama] ?? this.#kawanan(nama, this.gaya.ubah?.(nama, buatBentuk(nama)) ?? buatBentuk(nama), this.maks * (['lengan', 'tangan', 'betis'].includes(nama) ? 2 : 1), BESAR.has(nama));
     m.setMatrixAt(m.count, M);
     if (warna) m.setColorAt(m.count, warna);
     m.count++;
+  }
+  /** Satu kendaraan lengkap pada letak `M`; `putar` = sudut roda. */
+  #wahana(w, M, putar = 0) {
+    for (const nama of Object.keys(w.bentuk)) if (this.m[nama].count < this.maks) this.#pasang(nama, M);
+    if (w.roda && this.m[`${w.jenis}Roda`].count < this.maks * w.roda.letak.length) for (const [x, y, z] of w.roda.letak) this.#pasang(`${w.jenis}Roda`, B.multiplyMatrices(M, letak(TMP, x, y, z, putar)));
   }
   /** Tambah/ubah orang. `karakter` = nomor di KARAKTER; dikosongkan = tetap memakai yang lama. */
   atur(uid, { nama, warna = '#3aa0e8', utama = false, karakter } = {}) {
@@ -205,7 +224,6 @@ export class Rombongan {
 
   gambar(dt, kamera) {
     for (const m of Object.values(this.m)) m.count = 0;
-    const { jip, perahu } = this.m;
     kamera.updateMatrixWorld();
     LAYAR.setFromProjectionMatrix(B.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse));
     let n = 0;
@@ -245,21 +263,21 @@ export class Rombongan {
         naik = g === 'r' ? 0.05 + sin(bungkuk) * 0.42 : 0.35;
         mundur = sin(bungkuk) * 0.95;
       } else if (g === 'z') [ka, kb, la, lb, buka] = [-0.9 + sin(t) * 0.1, -0.7, -3.05, -3.05, 0.02];
-      else if (g === 'p') [ka, kb, la, lb, naik] = [-1.45, -1.45, -0.9, -0.9, -0.1];
-      else if (g === 'k') [ka, kb, la, lb, naik] = [-1.45, -1.45, -1.15, -1.15, 0.38];
+      else if (this.wahana[g]) [ka, kb, la, lb, naik, bungkuk = 0, buka = 0.12] = this.wahana[g].pose;
       else if (g === 'm') [la, lb, naik, buka] = [-2.75 + sin(t * 1.4) * 0.25, -2.75 - sin(t * 1.4) * 0.25, Math.abs(sin(t)) * 0.24, 0.35];
       else [la, lb, naik] = [sin(t) * 0.05, -sin(t) * 0.05, sin(t) * 0.008];
       let ox = 0;
       let oz = 0;
-      if (g === 'k') {
+      const w = this.wahana[g];
+      if (w) {
+        if (w.roda) {
+          const maju = Math.hypot(o.x - (o.rx ?? o.x), o.z - (o.rz ?? o.z));
+          o.putar = ((o.putar ?? 0) + (maju < 5 ? maju : 0) / w.roda.r) % (PI * 2);
+          [o.rx, o.rz] = [o.x, o.z];
+        }
         letak(A, o.x, o.y, o.z, o.miringX ?? 0, o.arah, o.miringZ ?? 0);
-        this.#pasang('jip', A);
-        [ox, oz] = [-0.34, -0.38];
-      }
-      if (g === 'p') {
-        letak(A, o.x, o.y, o.z, o.miringX ?? 0, o.arah, o.miringZ ?? 0);
-        this.#pasang('perahu', A);
-        oz = -1.15;
+        this.#wahana(w, A, o.putar);
+        [ox, oz] = [w.ox, w.oz];
       }
       if (mundur) oz = -mundur;
       const c = cos(o.arah);
@@ -269,32 +287,34 @@ export class Rombongan {
       letak(A, X, o.y + naik, Z, bungkuk, o.arah, 0, o.skala ?? 1);
       this.#pasang('badan', A);
       this.#pasang('baju', A, o.rgb);
+      for (const nama of Object.keys(this.gaya.tambah ?? {})) this.#pasang(nama, A, this.gaya.tambah[nama].tim ? o.rgb : undefined);
       for (const [nama, warna] of o.rupa.badan) if (jauh < 45 || !KECIL.has(nama)) this.#pasang(nama, A, warna);
       for (const [i, r] of [[-1, la], [1, lb]]) {
         B.multiplyMatrices(A, letak(TMP, i * 0.285, 1.13, 0, r, 0, i * buka));
         this.#pasang('lenganBaju', B, o.rgb);
-        this.#pasang('lengan', B, o.rupa.lengan);
-        this.#pasang('tangan', B, o.rupa.tangan);
+        if (!this.gaya.pakaian) this.#pasang('lengan', B, o.rupa.lengan);
+        this.#pasang('tangan', B, this.gaya.sarung ?? o.rupa.tangan);
       }
       for (const [i, r] of [[-1, ka], [1, kb]]) {
         B.multiplyMatrices(A, letak(TMP, i * 0.115, 0.64, 0, r));
         this.#pasang('kaki', B);
-        this.#pasang('betis', B, o.rupa.betis);
+        if (!this.gaya.pakaian) this.#pasang('betis', B, o.rupa.betis);
       }
       if (g === 's' || (g === 'r' && o.alat)) this.#pasang('selam', A);
       this.bayang?.setMatrixAt(n, letak(B, X, (o.tanah ?? o.y) + 0.04, Z));
       if (o.label) {
         const d = kamera.position.distanceTo(v.set(X, o.y, Z));
         o.label.visible = !o.tanpaNama && (d < 38 || !!o.sorot);
-        o.label.position.set(X, o.y + (g === 'k' ? 2.6 : 2.25) * (o.skala ?? 1), Z);
+        o.label.position.set(X, o.y + (g === 'k' ? 2.6 : (this.gaya.tinggiNama ?? 2.25)) * (o.skala ?? 1), Z);
       }
       n++;
     }
     for (const p of this.parkir) {
-      if (p.dipakai || p.jenis !== 'perahu' || perahu.count >= this.maks) continue;
-      this.#pasang('perahu', letak(A, p.x, Math.sin(waktu.value * 1.1 + p.x) * 0.07, p.z, Math.sin(waktu.value * 0.8 + p.x) * 0.025, p.arah, Math.sin(waktu.value * 1.3 + p.z) * 0.05));
+      if (p.dipakai) continue;
+      const w = Object.values(this.wahana).find((x) => x.jenis === p.jenis);
+      if (w.apung) this.#wahana(w, letak(A, p.x, (w.melayang ?? 0) + (p.y ?? 0) + Math.sin(waktu.value * 1.1 + p.x) * 0.07, p.z, Math.sin(waktu.value * 0.8 + p.x) * 0.025, p.arah, Math.sin(waktu.value * 1.3 + p.z) * 0.05));
+      else this.#wahana(w, letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));
     }
-    for (const p of this.parkir) if (!p.dipakai && p.jenis === 'jip' && jip.count < this.maks) this.#pasang('jip', letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));
     if (this.bayang) {
       this.bayang.count = n;
       this.bayang.instanceMatrix.needsUpdate = true;

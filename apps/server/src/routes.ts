@@ -6,7 +6,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, type SessionSettings } from '@eduverse/shared';
+import { GAME_NAMA, gameTablet, DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, type SessionSettings } from '@eduverse/shared';
 import { query } from './db/pool.js';
 import { config } from './config.js';
 import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, canManage, lupakanAkun, COOKIE, revokeToken, tokenFrom } from './auth.js';
@@ -52,7 +52,7 @@ const settingsSchema = z
     tampilNilai: z.boolean(),
     kunciKeluar: z.boolean(),
     penilaian: z.enum(['penuh', 'sebagian']),
-    game: z.enum(['eduverse', 'ekspedisi']),
+    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya']),
     mode: z.enum(['individu', 'kelompok']),
     tim: z.number().int().min(2).max(4),
   })
@@ -148,7 +148,7 @@ export function apiRouter(registry: RuntimeRegistry) {
     const s = (await query<{ id: string; code: string; title: string; settings: Partial<SessionSettings> }>('SELECT id, code, title, settings FROM sessions WHERE ' + (pemilik ? 'id = $1' : 'code = $1'), [pemilik ? id : code])).rows[0];
     if (!s) return res.status(404).json({ error: pemilik ? `Halo ${pemilik.nama}! Gurumu belum membuka permainan. Tunggu sebentar, lalu coba lagi.` : 'Kode tidak ditemukan. Periksa lagi kodenya.' });
     const game = s.settings.game ?? 'eduverse';
-    if (game !== 'ekspedisi') return res.json({ game });
+    if (!gameTablet(game)) return res.json({ game });
     if (!pemilik && s.settings.kodeKelas) return res.status(403).json({ error: 'Kelas ini memakai kode pribadi. Ketik kode yang ada di kartumu.' });
     res.json({ game, kode: s.code, judul: s.title, ...(pemilik ? await ekspedisi.pesertaRuang(s.id, pemilik) : {}) });
   }));
@@ -347,12 +347,12 @@ export function apiRouter(registry: RuntimeRegistry) {
       if (!settings.worlds.length) settings.worlds = ['kota'];
       let questionIds = b.data.questionIds?.length ? b.data.questionIds : null;
       let dilewati = 0;
-      if (settings.game === 'ekspedisi') {
+      if (gameTablet(settings.game)) {
         settings.questionMode = 'misi';
         const asal = questionIds?.length ?? 0;
         questionIds = await ekspedisi.soalCocok(owner, questionIds ?? []);
         dilewati = asal - questionIds.length;
-        if (!questionIds.length) return res.status(400).json({ error: 'Ekspedisi Pulau memakai soal pilihan ganda, PG kompleks, dan Benar/Salah. Paket ini hanya berisi isian atau menjodohkan.' });
+        if (!questionIds.length) return res.status(400).json({ error: `${GAME_NAMA[settings.game]} memakai soal pilihan ganda, PG kompleks, dan Benar/Salah. Paket ini hanya berisi isian atau menjodohkan.` });
       }
       const pool = poolOf(settings, questionIds);
       if (settings.randomCount && !questionIds) {
@@ -520,7 +520,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       wrap(async (req, res) => {
         const rt = await ownedRuntime(req, res);
         if (!rt) return;
-        if (rt.settings.game === 'ekspedisi') return res.status(409).json({ error: 'Permainan Ekspedisi Pulau dikendalikan dari halaman Pantau di tablet guru.' });
+        if (gameTablet(rt.settings.game)) return res.status(409).json({ error: `Permainan ${GAME_NAMA[rt.settings.game]} dikendalikan dari halaman Pantau di tablet guru.` });
         const err =
           action === 'start'
             ? await rt.start()
@@ -556,17 +556,17 @@ export function apiRouter(registry: RuntimeRegistry) {
     );
   }
 
-  // ───────── Ekspedisi Pulau: tablet guru mengambil soal & daftar siswa, lalu mengirim jawabannya ─────────
+  // ───────── Ekspedisi Pulau & Jelajah Tata Surya: tablet guru mengambil soal & daftar siswa, lalu mengirim jawabannya ─────────
   r.get('/sessions/:id/ekspedisi', wrap(async (req, res) => {
     const rt = await ownedRuntime(req, res);
     if (!rt) return;
-    if (rt.settings.game !== 'ekspedisi') return res.status(409).json({ error: 'Ujian ini bukan permainan Ekspedisi Pulau.' });
+    if (!gameTablet(rt.settings.game)) return res.status(409).json({ error: 'Ujian ini dimainkan di EDUVERSE.' });
     res.json(await ekspedisi.dataRuang(rt.id));
   }));
   r.post('/sessions/:id/ekspedisi', wrap(async (req, res) => {
     const rt = await ownedRuntime(req, res);
     if (!rt) return;
-    if (rt.settings.game !== 'ekspedisi') return res.status(409).json({ error: 'Ujian ini bukan permainan Ekspedisi Pulau.' });
+    if (!gameTablet(rt.settings.game)) return res.status(409).json({ error: 'Ujian ini dimainkan di EDUVERSE.' });
     const b = ekspedisi.kirimanSchema.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: 'Data permainan tidak terbaca.' });
     const ok = await ekspedisi.simpanHasil(rt.id, b.data);

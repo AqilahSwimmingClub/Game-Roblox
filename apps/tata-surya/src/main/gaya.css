@@ -1,0 +1,97 @@
+/* Tampilan antariksa di atas gaya bersama Ekspedisi: kaca gelap, garis cahaya biru. */
+:root { --navy: #0d1b33; --neon: #6fe3ff; }
+html, body { background: #03060f; }
+.kaca { background: linear-gradient(150deg, rgb(20 38 72 / .62), rgb(8 16 36 / .55)); border: 1px solid rgb(122 220 255 / .42); box-shadow: 0 6px 20px rgb(0 0 0 / .4), inset 0 1px 0 rgb(190 240 255 / .28); }
+.kaca-terang { background: linear-gradient(170deg, rgb(248 252 255 / .97), rgb(228 239 251 / .97)); box-shadow: 0 0 0 1px rgb(111 227 255 / .55), 0 18px 60px rgb(0 8 30 / .7); }
+.judul-game h1 { text-shadow: 0 3px 0 #1b4fa0, 0 0 34px rgb(80 170 255 / .65); }
+.judul-game p { text-shadow: 0 1px 6px #000; }
+.tbl.polos { background: #dfe9f5; box-shadow: 0 4px 0 #9fb2cc; }
+.memuat, .putar-hp { background: rgb(5 12 30 / .85); }
+.pilih-karakter { background: radial-gradient(circle at 20% 20%, #1d3a74, #070d20 75%); }
+.pratinjau .wajah { background-color: #24407a; box-shadow: 0 8px 0 rgb(0 0 0 / .4), 0 0 0 2px rgb(111 227 255 / .5); }
+.wajah { background-color: #2a4a86; }
+.daftar button { box-shadow: 0 5px 0 #050a18; }
+.daftar button:active { box-shadow: 0 2px 0 #050a18; }
+.daftar button[aria-checked=true] .wajah { background-color: #4a78c8; }
+
+/* HUD */
+.kartu-saya { grid-template-columns: auto auto; border-left: 4px solid var(--planet, var(--neon)); }
+.kartu-saya .planet { font-weight: 800; letter-spacing: .16em; line-height: 1.1; color: var(--planet, #fff); }
+.kartu-saya .nama { font-weight: 600; font-size: .92rem; }
+.kartu-saya { padding-block: .4rem; }
+.kartu-saya:has(.tim) .planet { grid-column: 1 / -1; }
+@media (max-width: 760px) { .hud:has(.tim) .petunjuk:not(.tunggu) { top: 98px; } }
+.angka .skor svg { color: #7dffb8; }
+.angka .mutiara svg { color: #8df0ff; }
+.kartu-misi .artefak { display: grid; line-height: 1.2; }
+.kartu-misi .artefak small { font-size: .82rem; }
+.isi-roket { display: inline-flex; align-items: center; gap: .35rem; }
+.isi-roket > span { width: 54px; height: 9px; border-radius: 9px; background: rgb(255 255 255 / .22); overflow: hidden; }
+.isi-roket i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffb52e, #ff7a3c); transition: width .5s; }
+.isi-roket.penuh i { background: linear-gradient(90deg, #35f0a0, #8dffd0); }
+.isi-roket.penuh svg { color: #35f0a0; }
+.bulat { background: linear-gradient(160deg, rgb(40 72 128 / .74), rgb(10 20 46 / .74)); border-color: rgb(150 226 255 / .8); }
+.bulat.lompat { background: linear-gradient(160deg, rgb(32 128 196 / .88), rgb(14 58 128 / .88)); }
+.bulat.jip { background: linear-gradient(160deg, rgb(240 138 44 / .92), rgb(166 76 12 / .92)); }
+.bulat:active, .bulat.nyala { background: var(--kuning); }
+.stik i { background: radial-gradient(circle at 35% 30%, #f2fbff, #9cc6e6); }
+.peta.radar { border: 2px solid rgb(122 220 255 / .85); background: #0b1626; box-shadow: 0 0 18px rgb(70 180 255 / .45); }
+.cepat { background: linear-gradient(90deg, #ff5a2e, #ffc02e); color: #2b0f00; letter-spacing: .08em; animation: denyut-cepat .5s infinite alternate; }
+@keyframes denyut-cepat { to { box-shadow: 0 0 26px rgb(255 160 40 / .9); } }
+.kabar-isi { background: linear-gradient(150deg, rgb(24 46 88 / .92), rgb(9 18 40 / .92)); box-shadow: 0 0 0 1px rgb(111 227 255 / .4); }
+.kabar-isi p { font-size: .95rem; font-weight: 600; margin-top: .15rem; }
+.kabar-isi.benar { background: linear-gradient(#8dffd0, #35d68c); color: #04301d; box-shadow: 0 0 34px rgb(53 240 160 / .55); }
+.kabar-isi.fakta { max-width: min(26rem, 46vw); }
+.kabar-isi.fakta p { margin: 0; }
+.kabar-isi.fakta b { color: #ffd75e; }
+.hud.terbang > * { visibility: hidden; }
+.kilat { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: #eaf6ff; opacity: 0; }
+.kilat.nyala { animation: kilat .9s ease-out; }
+@keyframes kilat { from { opacity: 1; } to { opacity: 0; } }
+
+/* tiba di planet */
+.tiba { position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: 8vh; color: #fff; text-shadow: 0 2px 10px #000, 0 0 2px #000; animation: geser-masuk .6s ease-out; pointer-events: none; }
+.tiba small { font-size: 1rem; font-weight: 600; }
+.tiba h2 { font: 800 clamp(2.4rem, 15vh, 5rem)/1 Montserrat, var(--huruf); color: var(--planet); }
+.tiba p { font-size: 1.2rem; font-weight: 700; }
+.tiba dl { display: flex; gap: 1.2rem; margin: .5rem 0 0; }
+.tiba dt { font-size: .82rem; }
+.tiba dd { margin: 0; font-weight: 800; }
+@keyframes geser-masuk { from { transform: translateX(-40px); opacity: 0; } }
+
+/* kuis */
+.kuis header { background: linear-gradient(90deg, #14356e, #1f63b4); }
+.pilihan, .bs { border-color: #a9bfdc; }
+.pilihan > b { background: #dbe7f6; }
+.pilihan[aria-pressed=true] { border-color: #1b5fc0; background: #dcebff; }
+.pilihan[aria-pressed=true] > b, .bs[aria-pressed=true], .segmen button[aria-pressed=true] { background: #1b5fc0; border-color: #1b5fc0; }
+.segmen { background: #d3e0f0; }
+.bacaan, .jelas { background: #e6eefa; }
+.pernyataan, .kuis footer { border-color: #c6d5e8; }
+.tirai { background: rgb(3 8 22 / .6); }
+
+/* peta bintang */
+.peta-bintang > div { width: min(54rem, 100%); max-height: calc(100dvh - 16px); overflow: auto; padding: .8rem 1rem; border-radius: 22px; color: #fff; background: radial-gradient(circle at 70% 0, #1c3a78, #070d20 70%); border: 1px solid rgb(122 220 255 / .45); }
+.peta-bintang header { display: flex; justify-content: space-between; align-items: center; }
+.peta-bintang p { text-align: center; margin-top: .6rem; font-weight: 600; }
+.jajaran { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin-top: .6rem; }
+.kartu-planet { display: grid; justify-items: center; align-content: start; gap: .1rem; padding: .7rem .4rem .6rem; border-radius: 16px; border: 2px solid rgb(140 200 255 / .25); background: rgb(255 255 255 / .06); color: #fff; }
+.kartu-planet small { font-size: .82rem; }
+.kartu-planet .ket { margin-top: .35rem; padding: .1rem .7rem; border-radius: 99px; background: rgb(255 255 255 / .16); font-size: .82rem; font-weight: 700; }
+.kartu-planet .hitung { font-size: .88rem; font-weight: 700; }
+.kartu-planet.sini { border-color: var(--neon); }
+.kartu-planet.usul { border-color: #35f0a0; background: rgb(53 240 160 / .16); animation: ajak 1s infinite alternate ease-in-out; }
+.kartu-planet.usul .ket { background: #35f0a0; color: #04301d; }
+.kartu-planet:not(:disabled):active { transform: scale(.97); }
+.kartu-planet.kunci .bola { filter: grayscale(1) brightness(.45); }
+@keyframes ajak { to { box-shadow: 0 0 26px rgb(53 240 160 / .55); } }
+.bola { position: relative; width: min(6.4rem, 26vh); aspect-ratio: 1; margin: .2rem .9rem .4rem; }
+.bola::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 32% 30%, rgb(255 255 255 / .3), transparent 45%), radial-gradient(circle at 30% 30%, transparent 40%, rgb(0 0 10 / .85) 88%), var(--g) center / 210% 105%; }
+.bulan .bola::before { background-size: auto, auto, 150%; }
+.mars .bola::before { background-size: auto, auto, 170%; }
+.saturnus .bola::before { inset: 14%; }
+.saturnus .bola i { position: absolute; inset: 27% -14%; border-radius: 50%; border: 7px solid #d9c39a; border-top-color: transparent; transform: rotate(-14deg); opacity: .92; }
+.akhir h2 { text-shadow: 0 3px 0 #1b4fa0, 0 0 30px rgb(80 170 255 / .7); }
+@media (max-width: 760px) { .isi-roket > span { width: 34px; } .kartu-misi { gap: .6rem; } }
+@media (max-width: 560px) { .jajaran { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .kartu-planet.usul, .cepat, .tiba { animation: none; } }

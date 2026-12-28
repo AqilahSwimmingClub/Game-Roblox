@@ -2,7 +2,9 @@
  * Mode Demo: database kecil di dalam browser dengan cara pakai yang sama seperti Firebase.
  * Tab guru dan tab siswa di perangkat yang sama saling terhubung lewat BroadcastChannel; isinya disimpan di localStorage.
  */
-const KUNCI = 'ekspedisi.demo';
+import { AWALAN } from './nama.js';
+
+const KUNCI = `${AWALAN}.demo`;
 export const TANDA_WAKTU = { '.sv': 'timestamp' };
 const pecah = (p) => p.split('/').filter(Boolean);
 const kosong = (v) => v === null || v === undefined || (typeof v === 'object' && !Object.keys(v).length);

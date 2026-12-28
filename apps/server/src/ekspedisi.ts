@@ -4,7 +4,7 @@
  * selalu dihitung ulang di server dari kunci Bank Soal.
  */
 import { z } from 'zod';
-import { bagianBenar, checkAnswer, DEFAULT_SETTINGS, type AnswerKey, type AnswerPayload, type QuestionRecord, type SessionSettings } from '@eduverse/shared';
+import { GAME_NAMA, bagianBenar, checkAnswer, DEFAULT_SETTINGS, type AnswerKey, type AnswerPayload, type QuestionRecord, type SessionSettings } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 import { gameName, type ClassStudent } from './classStudents.js';
 
@@ -175,9 +175,9 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
     await c.query('DELETE FROM answers WHERE session_id = $1', [sessionId]);
     await c.query(
       `INSERT INTO answers (session_id, roster_id, question_id, point_id, world, zone, answer, correct, points, attempt, created_at, question_snapshot)
-       SELECT $1, roster_id, question_id, 'pulau', 'ekspedisi', 'Ekspedisi Pulau', answer, correct, points, attempt, to_timestamp(t), snap
+       SELECT $1, roster_id, question_id, 'pulau', $3, $4, answer, correct, points, attempt, to_timestamp(t), snap
          FROM jsonb_to_recordset($2::jsonb) AS x(roster_id uuid, question_id uuid, answer jsonb, correct boolean, points int, attempt int, t double precision, snap jsonb)`,
-      [sessionId, JSON.stringify(baris)],
+      [sessionId, JSON.stringify(baris), st.game, GAME_NAMA[st.game]],
     );
     await c.query(
       `UPDATE session_roster r SET score = COALESCE(x.score, 0), correct = COALESCE(x.correct, 0), answered = COALESCE(x.answered, 0), last_correct_at = to_timestamp(x.t),

@@ -1,5 +1,6 @@
 /**
  * Ekspedisi Pulau dari Dashboard: Buat ujian → ruang → siswa masuk dengan kode pribadi / kode ruang → nilai masuk ke Hasil & Arsip.
+ * GAME=tata-surya menguji alur yang sama untuk Jelajah Tata Surya.
  * Butuh server di BASE_URL (guru uji dari setup-teacher.mjs) dan emulator Firebase (lihat firebase.mjs).
  */
 import { createRequire } from 'node:module';
@@ -10,6 +11,9 @@ try {
   pw = await import('playwright');
 }
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
+const GAME = process.env.GAME ?? 'ekspedisi';
+const UJI = GAME === 'ekspedisi' ? '__ekspedisi' : '__tatasurya';
+const TIM = GAME === 'ekspedisi' ? 'Tim Merah' : 'Tim Apollo';
 const KONFIG = `window.EKSPEDISI_FIREBASE=${JSON.stringify({ apiKey: 'demo', projectId: 'demo-ekspedisi', databaseURL: 'http://127.0.0.1:9000?ns=demo-ekspedisi-default-rtdb', emulator: { host: '127.0.0.1', auth: 9099, database: 9000 } })}`;
 let gagal = 0;
 const cek = (n, ok, info = '') => {
@@ -69,7 +73,7 @@ const buatUjian = async (mode) => {
   const d = g.locator('.modal');
   const opsi = await d.locator('[data-field=paket] option', { hasText: PAKET }).getAttribute('value');
   await d.locator('[data-field=paket]').selectOption(opsi);
-  await d.locator('[data-field=game]').selectOption('ekspedisi');
+  await d.locator('[data-field=game]').selectOption(GAME);
   await d.locator('[data-field=mode]').selectOption(mode);
   if (mode === 'kelompok') {
     await d.locator('[data-field=waktu]').fill('2'); // uji coba singkat
@@ -81,18 +85,18 @@ const buatUjian = async (mode) => {
   await foto(g, `buat-${mode}`);
   g.once('dialog', (x) => (cek('guru diberi tahu soal isian dilewati', /^1 soal/.test(x.message()), x.message()), x.accept()));
   await d.getByRole('button', { name: 'Buat ujian' }).click();
-  await g.waitForURL(/ekspedisi\/guru\.html\?ujian=/);
+  await g.waitForURL(new RegExp(`/${GAME}/guru\\.html\\?ujian=`));
   await g.getByRole('button', { name: 'Mulai permainan' }).waitFor();
   return new URL(g.url()).searchParams.get('ujian');
 };
 const jawab = (p, isi) =>
-  p.evaluate(async (l) => {
-    const m = window.__ekspedisi.main;
+  p.evaluate(async ([l, u]) => {
+    const m = window[u].main;
     const hasil = [];
     for (const [q, pilih] of l) hasil.push((await m.sesi.jawab(q, pilih, m.meta.ulang)).benar);
     return hasil;
-  }, isi);
-const siap = (p) => p.waitForFunction(() => window.__ekspedisi?.main?.meta?.status === 'berjalan');
+  }, [isi, UJI]);
+const siap = (p) => p.waitForFunction((u) => window[u]?.main?.meta?.status === 'berjalan', UJI);
 const akhiri = async () => {
   await g.getByRole('button', { name: 'Akhiri sesi' }).click();
   await g.getByRole('button', { name: 'Akhiri', exact: true }).click();
@@ -109,10 +113,10 @@ const [a, c] = [await halaman(ca, 'Ayu'), await halaman(cb, 'Bima')];
 // Ayu dari halaman depan Djawas EduPlay, Bima langsung dari halaman Ekspedisi
 await a.goto(`${BASE}/?kode=${siswa[0].code}`);
 await a.getByRole('button', { name: 'MAIN', exact: true }).dispatchEvent('click', undefined, { timeout: 40_000 }); // tombolnya berdenyut
-await a.waitForURL(/\/ekspedisi\/\?kode=/, { timeout: 30_000 });
+await a.waitForURL(new RegExp(`/${GAME}/\\?kode=`), { timeout: 30_000 });
 cek('kode dari halaman depan membuka game yang benar', true);
 for (const [p, s] of [[a, siswa[0]], [c, siswa[1]]]) {
-  await p.goto(`${BASE}/ekspedisi/?kode=${s.code}&uji&grafis=rendah`);
+  await p.goto(`${BASE}/${GAME}/?kode=${s.code}&uji&grafis=rendah`);
   await p.waitForFunction((n) => document.querySelector('.sapa')?.textContent.includes(n), s.nama);
 }
 const masukMain = async (p) => {
@@ -147,9 +151,9 @@ cek('kiriman kosong tidak menghapus hasil yang sudah tersimpan', kirim.status ==
 const id2 = await buatUjian('kelompok');
 const kode = (await g.textContent('#kode')).trim();
 await foto(g, 'ruang-kelompok');
-const tim = { Ayu: 'Tim Merah', Bima: 'Tim Merah' };
+const tim = { Ayu: TIM, Bima: TIM };
 for (const [p, n, no] of [[a, 'Ayu', 1], [c, 'Bima', 2]]) {
-  await p.goto(`${BASE}/ekspedisi/?kode=${kode}&uji&grafis=rendah`);
+  await p.goto(`${BASE}/${GAME}/?kode=${kode}&uji&grafis=rendah`);
   await p.getByRole('radio', { name: tim[n] }).click();
   await p.fill('#nama', n);
   await p.fill('#absen', String(no));

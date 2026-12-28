@@ -6,7 +6,7 @@
 import { pilihLagu, tampilkanPodium } from '../lagu.js';
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
-import { formatWaktu, plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
+import { gameTablet, formatWaktu, plainText, EV, WORLD_ENV, worldZones, isWorldId, WORLDS, type WorldId, CHARACTERS, CATALOG, OFFER_STATUS_LABEL, type OfferStatus, type SessionPublicState, type AvatarConfig } from '@eduverse/shared';
 import { h, api, btn, toast, onLeave, fmtDate, modal, formDialog, field, input, getToken } from '../lib.js';
 import { SERVER_URL } from '../server.js';
 import { bukaLagi, linkPantau, namaKelas } from './ujian.js';
@@ -86,7 +86,7 @@ const SCENE: Record<string, string> = { lobi: 'Lobi', kota: 'Dunia Kota', hutan:
 
 export async function liveView(id: string): Promise<HTMLElement> {
   const d = await api<SessionDetail>(`/sessions/${id}`);
-  if (d.settings.game === 'ekspedisi') location.replace(linkPantau(id, 'ekspedisi'));
+  if (gameTablet(d.settings.game)) location.replace(linkPantau(id, d.settings.game));
   // Tautan siswa harus menuju host game yang sedang diuji, bukan PUBLIC_URL backend
   // yang bisa tertinggal di domain produksi lama.
   const studentUrl = new URL('/', window.location.origin);

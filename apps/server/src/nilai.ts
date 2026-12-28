@@ -275,7 +275,7 @@ export async function hitungUlang(sessionId: string) {
 /** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. Permainan kelompok tidak ikut (nilainya milik tim). */
 export async function arsip(t: Teacher) {
   const { limits } = await getSchool();
-  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') = 'ekspedisi' AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
+  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
   const by = new Map(s.rows.map((x) => [x.id, x]));
   const r = await query<RosterRow & { session_id: string; sekarang: string | null }>(
     `SELECT r.*, c.nisn, c.class_name AS sekarang FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id

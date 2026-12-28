@@ -9,13 +9,14 @@
     "apps/server",
     "apps/game",
     "apps/dashboard",
-    "apps/ekspedisi"
+    "apps/ekspedisi",
+    "apps/tata-surya"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "npm run build -w @eduverse/shared && npm run build -w @eduverse/game && npm run build -w @eduverse/dashboard && npm run build -w @eduverse/ekspedisi && npm run build -w @eduverse/server",
+    "build": "npm run build -w @eduverse/shared && npm run build -w @eduverse/game && npm run build -w @eduverse/dashboard && npm run build -w @eduverse/ekspedisi && npm run build -w @eduverse/tata-surya && npm run build -w @eduverse/server",
     "typecheck": "npm run build -w @eduverse/shared && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w @eduverse/shared && npm run test --workspaces --if-present",
     "dev": "npm run build -w @eduverse/shared && npm run dev -w @eduverse/server",
@@ -25,8 +26,9 @@
     "sekolah": "npm run build && node apps/server/dist/sekolah.js",
     "e2e": "node tests/e2e/two-players.mjs",
     "loadtest": "node tests/load/bots.mjs",
-    "build:web": "npm run build -w @eduverse/shared && npm run build -w @eduverse/game && npm run build -w @eduverse/dashboard -- --outDir ../game/dist/guru --emptyOutDir && npm run build -w @eduverse/ekspedisi -- --outDir ../game/dist/ekspedisi --emptyOutDir && node scripts/write-web-config.mjs",
+    "build:web": "npm run build -w @eduverse/shared && npm run build -w @eduverse/game && npm run build -w @eduverse/dashboard -- --outDir ../game/dist/guru --emptyOutDir && npm run build -w @eduverse/ekspedisi -- --outDir ../game/dist/ekspedisi --emptyOutDir && npm run build -w @eduverse/tata-surya -- --outDir ../game/dist/tata-surya --emptyOutDir && node scripts/write-web-config.mjs",
     "ekspedisi": "npm run build -w @eduverse/shared && npm run dev -w @eduverse/ekspedisi",
+    "tata-surya": "npm run build -w @eduverse/shared && npm run dev -w @eduverse/tata-surya",
     "e2e:demo": "node tests/e2e/demo.mjs",
     "e2e:kota": "node tests/e2e/living-city.mjs",
     "e2e:dunia": "node tests/e2e/worlds.mjs",

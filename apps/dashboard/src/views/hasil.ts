@@ -1,4 +1,5 @@
 /** Hasil ujian seperti di aplikasi CBT: nilai 0–100 & capaian, analisis soal, lembar jawaban, Excel, dan PDF untuk orang tua. */
+import { gameTablet } from '@eduverse/shared';
 import { h, api, btn, modal, toast, tabel, formDialog, field, input, download, angka, apiUrl, getToken } from '../lib.js';
 import { me } from '../sesi.js';
 import { linkPantau, namaKelas } from './ujian.js';
@@ -121,8 +122,8 @@ export async function hasilView(id: string): Promise<HTMLElement> {
           'div',
           { class: 'aksi' },
           h('a', { class: 'btn', href: linkPantau(id, u.game) }, 'Pantau'),
-          u.game === 'ekspedisi' ? null : h('a', { class: 'btn', href: `#/sesi/${id}/papan` }, 'Papan Peringkat'),
-          u.game === 'ekspedisi'
+          gameTablet(u.game) ? null : h('a', { class: 'btn', href: `#/sesi/${id}/papan` }, 'Papan Peringkat'),
+          gameTablet(u.game)
             ? null
             : btn(u.tampilNilai ? 'Sembunyikan nilai dari siswa' : 'Tampilkan nilai ke siswa', '', async () => {
                 await api(`/sessions/${id}`, { method: 'PATCH', json: { settings: { tampilNilai: !u.tampilNilai } } });
@@ -150,7 +151,7 @@ export async function hasilView(id: string): Promise<HTMLElement> {
         ),
       ),
       ...(u.status === 'selesai' ? [] : [h('p', { class: 'catatan' }, 'Permainan belum diakhiri, jadi nilai di bawah masih bisa berubah.')]),
-      ...(u.mode === 'kelompok' && u.game === 'ekspedisi' ? [h('p', { class: 'catatan' }, 'Permainan kelompok: semua anggota mendapat nilai timnya, jadi tidak dimasukkan ke Arsip Nilai.')] : []),
+      ...(u.mode === 'kelompok' && gameTablet(u.game) ? [h('p', { class: 'catatan' }, 'Permainan kelompok: semua anggota mendapat nilai timnya, jadi tidak dimasukkan ke Arsip Nilai.')] : []),
       h(
         'section',
         { class: 'card col' },

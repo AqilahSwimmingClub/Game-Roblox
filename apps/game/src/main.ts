@@ -5,7 +5,7 @@
  */
 import './ui/styles.css';
 import * as THREE from 'three';
-import { JETPACK, EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type MisiSisa, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
+import { GAME_NAMA, gameTablet, JETPACK, EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type MisiSisa, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
 import { Engine } from './engine/engine.js';
 import { Input } from './engine/input.js';
 import { FollowCamera } from './engine/camera.js';
@@ -880,9 +880,9 @@ async function boot() {
   let typed = '';
   await masukSesi(params.get('kode') ?? '', async (code) => {
     const r = await net.join(code);
-    if (!r.ok && r.game === 'ekspedisi') {
-      window.location.href = `/ekspedisi/?kode=${code}`;
-      return 'Membuka Ekspedisi Pulau…';
+    if (!r.ok && gameTablet(r.game)) {
+      window.location.href = `/${r.game}/?kode=${code}`;
+      return `Membuka ${GAME_NAMA[r.game]}…`;
     }
     if (!r.ok) return r.error;
     typed = code;

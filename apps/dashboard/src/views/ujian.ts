@@ -1,6 +1,6 @@
-/** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan (EDUVERSE atau Ekspedisi Pulau). Alamat siswa, daftar ujian, dan dialog Buat ujian. */
+/** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan (EDUVERSE, Ekspedisi Pulau, atau Jelajah Tata Surya). Alamat siswa, daftar ujian, dan dialog Buat ujian. */
 import QRCode from 'qrcode';
-import { GAME_NAMA, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
+import { GAME_NAMA, gameTablet, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
 import { h, api, btn, formDialog, field, input, toast } from '../lib.js';
 import { ikon, type NamaIkon } from '../ikon.js';
 import { me } from '../sesi.js';
@@ -24,8 +24,8 @@ interface UjianItem {
   mode: string | null;
 }
 export const STATUS: Record<string, string> = { menunggu: 'Belum dimulai', hitung: 'Hitung mundur', berjalan: 'Sedang dimainkan', jeda: 'Dijeda', selesai: 'Selesai' };
-/** Halaman Pantau: EDUVERSE di dashboard ini, Ekspedisi Pulau di halamannya sendiri (tablet guru menjadi pengatur permainannya). */
-export const linkPantau = (id: string, game?: string) => (game === 'ekspedisi' ? `/ekspedisi/guru.html?ujian=${id}` : `#/sesi/${id}`);
+/** Halaman Pantau: EDUVERSE di dashboard ini, game lain di halamannya sendiri (tablet guru menjadi pengatur permainannya). */
+export const linkPantau = (id: string, game?: string) => (gameTablet(game) ? `/${game}/guru.html?ujian=${id}` : `#/sesi/${id}`);
 export const namaKelas = (k: string) => (/^(kelas|semua)\b/i.test(k) ? k : `Kelas ${k}`);
 
 /** Buka lagi permainan yang sudah diakhiri, dengan waktu tambahan. */
@@ -48,6 +48,7 @@ let saring = 'semua';
 const GAME: { id: GameId; ket: string; href: string }[] = [
   { id: 'eduverse', ket: 'Empat dunia: kota, hutan, laut, angkasa', href: '/eduverse' },
   { id: 'ekspedisi', ket: 'Berburu artefak, sendiri atau bertim', href: '/ekspedisi/' },
+  { id: 'tata-surya', ket: 'Terbang ke empat planet, sendiri atau bertim', href: '/tata-surya/' },
 ];
 const gambar = (nama: string) => `${import.meta.env.BASE_URL}tampilan/${nama}.webp`;
 
@@ -73,25 +74,25 @@ export async function ujianView(): Promise<HTMLElement> {
             const aksi = async (path: string) => {
               await api(`/sessions/${u.id}/${path}`, { method: 'POST', json: {} });
             };
-            const pulau = u.game === 'ekspedisi';
+            const tablet = gameTablet(u.game);
             const ket = [u.subject, u.soal ? `${u.soal} soal` : '', `${u.duration} menit`].filter(Boolean).join(', ');
             return h(
               'div',
               { class: 'baris berujian', 'data-ujian': u.id },
-              h('img', { class: 'cuplik', src: gambar(u.game === 'ekspedisi' ? 'ekspedisi' : 'eduverse'), alt: '', width: 480, height: 270 }),
+              h('img', { class: 'cuplik', src: gambar(u.game), alt: '', width: 480, height: 270 }),
               h(
                 'div',
                 null,
                 h('h2', null, h('a', { href: linkPantau(u.id, u.game) }, u.title)),
                 h('p', { class: 'samar' }, `${ket}. ${namaKelas(u.class_name)}. ${u.kode_kelas ? `${u.students} dari ${u.peserta} siswa sudah masuk.` : `Kode kelas ${u.code}, ${u.students} siswa masuk.`}${u.pemilik ? ` Milik ${u.pemilik}.` : ''}`),
-                h('p', null, h('span', { class: 'game-tag' }, `${GAME_NAMA[u.game]}${pulau ? (u.mode === 'kelompok' ? ', kelompok' : ', individu') : ''}`), h('span', { class: `status ${u.status}` }, STATUS[u.status] ?? u.status)),
+                h('p', null, h('span', { class: 'game-tag' }, `${GAME_NAMA[u.game]}${tablet ? (u.mode === 'kelompok' ? ', kelompok' : ', individu') : ''}`), h('span', { class: `status ${u.status}` }, STATUS[u.status] ?? u.status)),
               ),
               h(
                 'div',
                 { class: 'aksi' },
-                h('a', { class: pulau && u.status !== 'selesai' ? 'btn utama' : 'btn', href: linkPantau(u.id, u.game) }, 'Pantau'),
+                h('a', { class: tablet && u.status !== 'selesai' ? 'btn utama' : 'btn', href: linkPantau(u.id, u.game) }, 'Pantau'),
                 h('a', { class: 'btn', href: `#/sesi/${u.id}/hasil` }, 'Hasil'),
-                pulau
+                tablet
                   ? null
                   : u.status === 'menunggu'
                   ? btn('Mulai permainan', 'utama', async () => {
@@ -174,7 +175,7 @@ async function buatUjian(awal?: PaketKey) {
   const sama = (p: PaketKey) => awal && p.subject === awal.subject && p.grade === awal.grade && p.topic === awal.topic && p.owner === awal.owner;
   const opsi = (p: Paket) => h('option', { value: String(paket.indexOf(p)), selected: !!sama(p) }, `${paketName(p)} (${p.n} soal)${p.ownerName ? ` — ${p.ownerName}` : ''}`);
   const pilih = h('select', { class: 'in', 'data-field': 'paket' }, ...paket.map(opsi));
-  const game = h('select', { class: 'in', 'data-field': 'game' }, h('option', { value: 'eduverse' }, 'EDUVERSE (jelajah dunia, main sendiri-sendiri)'), h('option', { value: 'ekspedisi' }, 'Ekspedisi Pulau (individu atau kelompok)'));
+  const game = h('select', { class: 'in', 'data-field': 'game' }, h('option', { value: 'eduverse' }, 'EDUVERSE (jelajah dunia, main sendiri-sendiri)'), h('option', { value: 'ekspedisi' }, 'Ekspedisi Pulau (individu atau kelompok)'), h('option', { value: 'tata-surya' }, 'Jelajah Tata Surya (individu atau kelompok)'));
   const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu, untuk ulangan'), h('option', { value: 'kelompok' }, 'Kelompok, untuk refleksi bersama'));
   const tim = h('select', { class: 'in', 'data-field': 'tim' }, ...[2, 3, 4].map((n) => h('option', { value: String(n), selected: n === 4 }, `${n} tim`)));
   const penilaian = h('select', { class: 'in', 'data-field': 'penilaian' }, h('option', { value: 'penuh' }, 'Harus benar semua untuk mendapat nilai'), h('option', { value: 'sebagian' }, 'Nilai sebagian sesuai jumlah yang benar'));
@@ -210,16 +211,16 @@ async function buatUjian(awal?: PaketKey) {
     field('Nama kelas', nama),
     setujui.el,
   );
-  const pulau = () => game.value === 'ekspedisi';
+  const tablet = () => gameTablet(game.value);
   const isiMode = h('div', { class: 'kisi' }, field('Cara bermain', mode), field('Jumlah tim', tim));
   const khusus = h('div', null, acakSoal.el, acakOpsi.el, tampilNilai.el, kunci.el, h('p', { class: 'samar' }, 'Siswa yang membuka tab atau aplikasi lain terkunci sampai Anda menekan Buka kunci di Pantau.'));
   const ketMode = h('p', { class: 'samar' });
   const atur = () => {
-    isiMode.hidden = !pulau();
-    ketMode.hidden = !pulau();
+    isiMode.hidden = !tablet();
+    ketMode.hidden = !tablet();
     ketMode.textContent = mode.value === 'kelompok' ? 'Jawaban setiap anggota menjadi nilai timnya. Nilai kelompok tampil di Hasil, tetapi tidak masuk Arsip Nilai.' : 'Setiap siswa mengerjakan semua soal sendiri. Soal isian dan menjodohkan dilewati.';
     tim.parentElement!.hidden = mode.value !== 'kelompok';
-    khusus.hidden = papan.el.hidden = isiDunia.hidden = isiBarang.hidden = setujui.el.hidden = pulau();
+    khusus.hidden = papan.el.hidden = isiDunia.hidden = isiBarang.hidden = setujui.el.hidden = tablet();
     isiKelas.hidden = kodeKelas.i.checked;
     isiKode.hidden = !kodeKelas.i.checked;
   };
@@ -229,7 +230,7 @@ async function buatUjian(awal?: PaketKey) {
   const p = () => paket[Number(pilih.value)]!;
   const hitung = () => {
     const n = Math.min(Number(jumlah.value) || p().n, p().n, MISI_MAX);
-    info.textContent = `${n} soal = ${n} titik misi untuk setiap ${pulau() && mode.value === 'kelompok' ? 'tim' : 'siswa'}.${n < p().n ? ` Diambil acak dari ${p().n} soal.` : ''}`;
+    info.textContent = `${n} soal = ${n} titik misi untuk setiap ${tablet() && mode.value === 'kelompok' ? 'tim' : 'siswa'}.${n < p().n ? ` Diambil acak dari ${p().n} soal.` : ''}`;
   };
   const ganti = () => {
     judul.value = paketName(p()).slice(0, 100);
@@ -292,20 +293,20 @@ async function buatUjian(awal?: PaketKey) {
           settings: {
             questionMode: 'misi',
             game: game.value,
-            ...(pulau() ? { mode: mode.value, tim: Number(tim.value) } : { acakSoal: acakSoal.i.checked, acakOpsi: acakOpsi.i.checked, tampilNilai: tampilNilai.i.checked, kunciKeluar: kunci.i.checked }),
+            ...(tablet() ? { mode: mode.value, tim: Number(tim.value) } : { acakSoal: acakSoal.i.checked, acakOpsi: acakOpsi.i.checked, tampilNilai: tampilNilai.i.checked, kunciKeluar: kunci.i.checked }),
             penilaian: penilaian.value,
             durationMinutes: Math.round(Number(waktu.value)) || pk.duration,
             worlds,
             secondChance: kesempatan.i.checked,
             showLeaderboard: papan.i.checked,
-            requireApproval: !pulau() && kodeKelas.i.checked && setujui.i.checked,
+            requireApproval: !tablet() && kodeKelas.i.checked && setujui.i.checked,
             allowGifts: hadiah.i.checked,
             allowTrades: tukar.i.checked,
           },
         },
       });
       saring = 'semua';
-      if (r.dilewati) alert(`${r.dilewati} soal isian atau menjodohkan dilewati, karena Ekspedisi Pulau memakai pilihan.`);
+      if (r.dilewati) alert(`${r.dilewati} soal isian atau menjodohkan dilewati, karena ${GAME_NAMA[game.value as GameId]} memakai pilihan.`);
       location.href = linkPantau(r.id, game.value);
     },
     '40rem',

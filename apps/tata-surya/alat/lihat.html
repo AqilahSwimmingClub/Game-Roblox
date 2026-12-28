@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>html,body,#p{margin:0;height:100%;overflow:hidden}canvas{width:100%;height:100%;display:block}</style>
+<div id="p"><canvas id="k"></canvas></div>
+<script type="module">
+  // Halaman pemotret planet untuk memeriksa tampilan; tidak ikut dipasang ke server.
+  import { Semesta } from '/src/dunia/semesta.js';
+  import { Rombongan } from '../../ekspedisi/src/dunia/penjelajah.js';
+  import { GAYA } from '/src/dunia/astronot.js';
+  import { Misi3D } from '/src/dunia/misi.js';
+  import { PLANET, tempat, tinggi } from '/src/dunia/tempat.js';
+  const s = new Semesta(document.getElementById('k'), new URLSearchParams(location.search).get('grafis') ?? 'tinggi');
+  const r = new Rombongan(s, 48, GAYA);
+  let misi;
+  window.potret = async (id, kam, fokus = [0, 3], orang = []) => {
+    if (s.id !== id) {
+      const t = performance.now();
+      await s.muat(id);
+      misi?.buang();
+      misi = new Misi3D(s.scene, tempat(id).titik.slice(0, 6).map((t, i) => ({ ...t, id: `q${i}`, jenis: i % 3 })));
+      misi.tandai('q1', 'benar');
+      r.parkir = tempat(id).parkir.map((p) => ({ ...p, y: tinggi(id, p.x, p.z) }));
+      console.log(id, 'dibangun', Math.round(performance.now() - t), 'ms');
+    }
+    for (const u of [...r.orang.keys()]) r.hapus(u);
+    orang.forEach((o, i) => Object.assign(r.atur(`o${i}`, { nama: i && !o.polos ? `Siswa ${i}` : undefined, warna: ['#e5484d', '#2f7fe6', '#2f9e5b', '#f2b01e'][i % 4], utama: !i, karakter: o.k ?? i }), { ...o, y: tinggi(id, o.x, o.z) + (o.n ?? 0) }));
+    const y = (x, z) => Math.max(-4, tinggi(id, x, z));
+    s.kamera.position.set(kam[0], y(kam[0], kam[2]) + kam[1], kam[2]);
+    s.kamera.lookAt(fokus[0], y(fokus[0], fokus[1]) + (fokus[2] ?? 1.5), fokus[1]);
+    for (let i = 0; i < 3; i++) {
+      misi.gambar(3 + i, 0.03, s.kamera);
+      r.gambar(0.02, s.kamera);
+      s.gambar(i ? 0.02 : 1.2, { x: fokus[0], y: y(...fokus), z: fokus[1] });
+    }
+    const n = s.renderer.info.render;
+    return { gambar: n.calls, segitiga: n.triangles, tekstur: s.renderer.info.memory.textures, bentuk: s.renderer.info.memory.geometries };
+  };
+  window.siap = true;
+</script>

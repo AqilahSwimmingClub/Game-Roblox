@@ -7,6 +7,8 @@ export const TIM = {
   hijau: { nama: 'Tim Hijau', warna: '#2f9e5b' },
   kuning: { nama: 'Tim Kuning', warna: '#f2b01e' },
 };
+/** Game lain boleh memberi nama dan warna sendiri; tanda di database tetap sama. */
+export const namaiTim = (baru) => Object.entries(baru).forEach(([id, t]) => Object.assign(TIM[id], t));
 export const MAKS_SISWA = 40;
 export const MAKS_SOAL = 100;
 /** Setiap benar beruntun sebanyak ini memberi bonus separuh poin soal terakhir + lari cepat. */

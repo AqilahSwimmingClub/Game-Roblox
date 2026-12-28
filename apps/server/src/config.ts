@@ -23,6 +23,7 @@ export const config = {
   cfAiToken: process.env.CF_AI_TOKEN ?? '',
   /** Folder build frontend (game di "/", dashboard di "/guru/"). */
   gameDist: process.env.GAME_DIST ?? new URL('../../game/dist', import.meta.url).pathname,
+  tataSuryaDist: process.env.TATA_SURYA_DIST ?? new URL('../../tata-surya/dist', import.meta.url).pathname,
   ekspedisiDist: process.env.EKSPEDISI_DIST ?? new URL('../../ekspedisi/dist', import.meta.url).pathname,
   dashboardDist: process.env.DASHBOARD_DIST ?? new URL('../../dashboard/dist', import.meta.url).pathname,
   /** Jumlah proxy tepercaya di depan server (Render/Nginx = 1). 0 = tidak percaya X-Forwarded-For. */

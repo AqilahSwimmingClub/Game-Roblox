@@ -7,11 +7,12 @@
  *   soal      isi soal tanpa kunci (terbaca siswa setelah permainan dimulai)
  *   kunci     { k: "B", b: "pembahasan" } (siswa hanya bisa membaca kunci soal yang sudah ia selesaikan)
  *   peserta   { nama, absen, tim }          absen   { nomor: uid }     hadir   { uid: true }
- *   pos       "x,z,arah,gerak,y,karakter"   jawab   { uid: { idSoal: { p1, h1, t1, p2, h2, t2 } } }
+ *   pos       "x,z,arah,gerak,y,karakter,planet"   jawab   { uid: { idSoal: { p1, h1, t1, p2, h2, t2 } } }
  *   papan     peringkat ringkas yang dihitung tablet guru
  */
 import { bersihKode, bersihNama, kodeAcak, sisaWaktu, statusMisi } from '../aturan.js';
 import { tulisPosisi } from './karakter.js';
+import { AWALAN } from './nama.js';
 import { TANDA_WAKTU, TokoLokal, bersihkanDemo } from './toko-lokal.js';
 
 const ditolak = (e) => /permission[_ -]?denied/i.test(`${e?.code} ${e?.message}`);
@@ -24,9 +25,9 @@ export async function bukaToko({ demo = false, peran = 'siswa' } = {}) {
   if (!demo && firebaseTerisi()) toko = new (await import('./toko-firebase.js')).TokoFirebase(globalThis.EKSPEDISI_FIREBASE);
   else {
     // tiap tab siswa = satu siswa; tab guru selalu guru yang sama
-    let uid = peran === 'guru' ? 'guru-demo' : sessionStorage.getItem('ekspedisi.uid');
-    if (!uid) sessionStorage.setItem('ekspedisi.uid', (uid = `s${Math.random().toString(36).slice(2, 10)}`));
-    toko = new TokoLokal(localStorage, new BroadcastChannel('ekspedisi.demo'), uid);
+    let uid = peran === 'guru' ? 'guru-demo' : sessionStorage.getItem(`${AWALAN}.uid`);
+    if (!uid) sessionStorage.setItem(`${AWALAN}.uid`, (uid = `s${Math.random().toString(36).slice(2, 10)}`));
+    toko = new TokoLokal(localStorage, new BroadcastChannel(`${AWALAN}.demo`), uid);
   }
   await toko.siap();
   return toko;

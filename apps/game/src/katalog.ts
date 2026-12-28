@@ -1,4 +1,5 @@
 /** Halaman depan Djawas EduPlay: katalog game + satu kotak kode yang membuka game pilihan guru. */
+import { gameTablet } from '@eduverse/shared';
 import { SERVER_URL } from './net/server.js';
 
 const form = document.querySelector<HTMLFormElement>('#masuk')!;
@@ -34,7 +35,7 @@ form.addEventListener('submit', async (e) => {
     pesan.textContent = 'Internet terputus. Periksa Wi-Fi, lalu tekan Masuk lagi.';
     return;
   }
-  location.href = game === 'ekspedisi' ? `/ekspedisi/?kode=${kode}` : `/?kode=${kode}`;
+  location.href = gameTablet(game) ? `/${game}/?kode=${kode}` : `/?kode=${kode}`;
 });
 // kembali dari game lewat tombol Kembali peramban
 addEventListener('pageshow', () => {
