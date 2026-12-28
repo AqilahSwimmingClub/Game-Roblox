@@ -107,6 +107,11 @@ h1, h2, p { margin: 0; }
 @media (max-width: 800px) { .periksa { left: 56%; padding-inline: .8rem; } }
 .kabar { position: absolute; top: 24%; left: 0; right: 0; display: grid; justify-items: center; }
 .kabar-isi { padding: .5rem 1.2rem; border-radius: 14px; background: rgb(12 44 52 / .82); color: #fff; font-weight: 700; text-align: center; max-width: 80vw; animation: muncul .3s ease-out; }
+.kabar:has(.satwa) { top: auto; left: calc(var(--kiri) + 264px); right: calc(var(--kanan) + 168px); bottom: var(--bawah); pointer-events: none; }
+.kabar-isi.satwa { max-width: 24rem; padding: .4rem .8rem; background: #1d6b46; font-size: 1rem; line-height: 1.25; }
+.kabar-isi.satwa p { margin: .1rem 0 0; font-size: .82rem; font-weight: 600; }
+.kabar-isi.satwa small { white-space: nowrap; font-size: .78rem; }
+@media (orientation: portrait) { .kabar:has(.satwa) { inset: 17% 0 auto; } }
 .kabar-isi.besar { font-size: 1.35rem; }
 .kabar-isi.benar { background: linear-gradient(#ffd75e, #ffb91f); color: #3a2600; font-size: 1.4rem; font-weight: 800; }
 @keyframes muncul { from { transform: translateY(14px) scale(.92); opacity: 0; } }

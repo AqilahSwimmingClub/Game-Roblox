@@ -32,9 +32,9 @@ const kualitas = params.get('grafis') ?? ingat.baca('grafis') ?? (lemah ? 'renda
 let mesin; // { dunia, rombongan, … } setelah 3D siap
 const siap3D = (async () => {
   await new Promise((r) => setTimeout(r, 30)); // lobi tampil dulu
-  const [{ Dunia }, { Rombongan }, { Misi3D }, { Pemain, UDARA_DETIK }, { Kendali }, pulau, peta] = await Promise.all([import('../dunia/dunia.js'), import('../dunia/penjelajah.js'), import('../dunia/misi3d.js'), import('./pemain.js'), import('./kendali.js'), import('../dunia/pulau.js'), import('../dunia/peta.js')]);
+  const [{ Dunia }, { Rombongan }, { Misi3D }, { Pemain, UDARA_DETIK }, { Kendali }, pulau, peta, { JUMLAH_SATWA }] = await Promise.all([import('../dunia/dunia.js'), import('../dunia/penjelajah.js'), import('../dunia/misi3d.js'), import('./pemain.js'), import('./kendali.js'), import('../dunia/pulau.js'), import('../dunia/peta.js'), import('../dunia/satwa.js')]);
   const dunia = new Dunia(el('kanvas'), kualitas);
-  mesin = { udaraDetik: UDARA_DETIK, dunia, rombongan: new Rombongan(dunia), Misi3D, Pemain, Kendali, pulau, peta };
+  mesin = { udaraDetik: UDARA_DETIK, JUMLAH_SATWA, dunia, rombongan: new Rombongan(dunia), Misi3D, Pemain, Kendali, pulau, peta };
   putaran();
   return mesin;
 })();
@@ -259,6 +259,17 @@ class Permainan {
     this.pemain.alat = this.saya.alat = !!this.simpanan?.alat;
     rombongan.parkir = this.pemain.kendaraan;
     mesin.dunia.mutiara = new Set(this.simpanan?.mutiara);
+    const { satwa } = mesin.dunia;
+    satwa.dikenal = new Set(this.simpanan?.satwa);
+    satwa.main = this.saya;
+    // penemuan hewan mengalah pada kabar misi: dicoba lagi kalau layar sedang dipakai
+    satwa.temu = (_, j) => {
+      if (!this.boleh || this.dekat || this.e.kabar.childElementCount) return false;
+      this.kabarkan(`${j.nama} ditemukan!`, 'satwa', h('p', null, `${j.fakta[0].toUpperCase()}${j.fakta.slice(1)}. `, h('small', null, `Satwa ${satwa.dikenal.size + 1} dari ${mesin.JUMLAH_SATWA}`)));
+      suara.mutiara();
+      return true;
+    };
+    satwa.bunyi = (jenis, keras) => this.boleh && suara.satwa(jenis, keras);
     this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), lompat: () => this.#lompat() });
 
     sesi.pantau('meta', (m) => this.#meta(m));
@@ -331,8 +342,8 @@ class Permainan {
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => (this.kendali[k] = false));
     }
   }
-  kabarkan(teks, kelas = '') {
-    const x = h('div', { class: `kabar-isi ${kelas}` }, teks);
+  kabarkan(teks, kelas = '', rincian = null) {
+    const x = h('div', { class: `kabar-isi ${kelas}` }, teks, rincian);
     this.e.kabar.replaceChildren(x);
     setTimeout(() => x.remove(), 3600);
   }
@@ -505,7 +516,7 @@ class Permainan {
   #simpan() {
     const o = this.saya;
     if (!o || this.podium) return;
-    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0, alat: this.pemain?.alat, mutiara: [...(mesin.dunia.mutiara ?? [])] });
+    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0, alat: this.pemain?.alat, mutiara: [...(mesin.dunia.mutiara ?? [])], satwa: [...mesin.dunia.satwa.dikenal] });
   }
 
   // ---------- tindakan ----------
@@ -613,6 +624,7 @@ class Permainan {
       sisa -= d;
       if (kejadian) this.#kejadian(kejadian);
     }
+    if (this.boleh && !this.pemain.naik && !this.pemain.air && !this.pemain.luncur) dunia.satwa.halangi(this.saya);
     for (const [uid, o] of rombongan.orang) {
       if (uid === this.sesi.uid || !o.tuju) continue;
       const dx = o.tuju.x - o.x;
@@ -665,6 +677,7 @@ class Permainan {
     } else this.habis = null;
     this.dekat = m.status === 'berjalan' && sisa > 0 ? (this.pemain.luncur ? null : (this.misi?.terdekat(o, this.pemain.naik ? 4.5 : 3) ?? null)) : null;
     this.e.periksa.hidden = !this.dekat || !!this.kuis;
+    if (this.dekat) this.e.kabar.querySelector('.satwa')?.remove();
     const pm = this.pemain;
     const kend = pm.naik ?? pm.dekatKendaraan();
     const luncur = !kend && pm.dekatLuncur();

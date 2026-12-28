@@ -1,6 +1,7 @@
 /** Dunia 3D pulau: cahaya, langit, tanah, laut, tumbuhan, jembatan, candi, gua, dan partikel. */
 import * as THREE from 'three';
 import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, satukan, tabung, teksturBercak, teksturKilau, waktu, warna } from './alat.js';
+import { Satwa } from './satwa.js';
 import { tambahWilayah } from './wilayah.js';
 import { BATU_GUA, CANDI, GUA, GUNUNG, JEMBATAN, LUAS, MULAI, SEMUA_DERMAGA, TANAMAN, TINGKAT, derau, keJalur, kePantai, keSungai, tinggiJembatan, tinggiTanah, zonaDi } from './pulau.js';
 
@@ -48,6 +49,7 @@ export class Dunia {
     this.#candi();
     this.#gua();
     tambahWilayah(this);
+    this.satwa = new Satwa(this);
     if (k.sinar) this.#sinarHutan();
     this.#partikel();
     this.ukur();

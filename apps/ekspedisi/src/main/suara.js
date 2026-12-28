@@ -49,6 +49,20 @@ export const suara = {
   luncur: () => nada(240, 0, 1.4, { tipe: 'sine', keras: 0.12, ke: 720 }),
   juara: () => [[523, 0, 0.22], [523, 0.22, 0.1], [523, 0.36, 0.1], [659, 0.5, 0.3], [784, 0.8, 0.3], [659, 1.1, 0.2], [784, 1.3, 0.9], [1047, 1.3, 1.2]].forEach(([f, t, l]) => (nada(f, t, l, { keras: 0.26 }), nada(f / 2, t, l, { tipe: 'sawtooth', keras: 0.06 }))),
 };
+/** Suara hewan: [frekuensi awal, akhir, mulai, lama, tipe, keras]. */
+const HEWAN = {
+  trex: [[150, 52, 0, 1.5, 'sawtooth', 0.34], [98, 38, 0.05, 1.7, 'square', 0.16], [210, 70, 0.1, 1.1, 'sawtooth', 0.12]],
+  raptor: [[900, 1500, 0, 0.14, 'sawtooth', 0.05], [1100, 700, 0.18, 0.2, 'sawtooth', 0.05]],
+  brakio: [[120, 190, 0, 0.9, 'triangle', 0.3], [190, 95, 0.8, 1.2, 'triangle', 0.26]],
+  triseratops: [[170, 105, 0, 0.6, 'sawtooth', 0.14], [140, 90, 0.7, 0.5, 'sawtooth', 0.1]],
+  pteranodon: [[1500, 850, 0, 0.35, 'sawtooth', 0.045], [1350, 760, 0.42, 0.4, 'sawtooth', 0.035]],
+  gajah: [[330, 720, 0, 0.35, 'sawtooth', 0.12], [720, 480, 0.33, 0.7, 'sawtooth', 0.12]],
+  harimau: [[130, 74, 0, 0.8, 'sawtooth', 0.2], [96, 60, 0.1, 0.8, 'square', 0.07]],
+  ayam: [[620, 780, 0, 0.09, 'triangle', 0.1], [600, 760, 0.17, 0.09, 'triangle', 0.1], [700, 980, 0.36, 0.22, 'triangle', 0.12]],
+  kambing: [[430, 400, 0, 0.1, 'sawtooth', 0.07], [450, 400, 0.12, 0.1, 'sawtooth', 0.07], [450, 390, 0.24, 0.3, 'sawtooth', 0.07]],
+  paus: [[180, 330, 0, 1.4, 'sine', 0.24], [330, 150, 1.3, 1.6, 'sine', 0.22]],
+};
+suara.satwa = (jenis, keras = 1) => HEWAN[jenis]?.forEach(([a, b, t, l, tipe, k]) => nada(a, t, l, { tipe, keras: Math.max(0.001, k * keras), ke: b }));
 /** Debur ombak dan kicau burung; kencangnya mengikuti jarak ke laut (0..1). */
 export function suasana(laut) {
   if (!ctx) return;

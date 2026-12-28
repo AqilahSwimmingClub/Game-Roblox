@@ -124,3 +124,9 @@ npx firebase-tools@13 emulators:start --only auth,database --project demo-eksped
 node tests/ekspedisi/firebase.mjs
 node tests/ekspedisi/firebase-web.mjs   # NYATA=1: ke proyek Firebase yang terpasang
 ```
+
+## Satwa
+
+Setiap wilayah punya penghuni (20 jenis, `src/dunia/satwa.js` dan `satwa-bentuk.js`): rusa, monyet, dan harimau di hutan; gajah, raptor, dan kelelawar di candi dan gua; T-Rex, komodo, dan pteranodon di sekitar gunung api; Brachiosaurus, Triceratops, ayam, dan kambing di arah desa; buaya di sungai; kepiting di pantai; hiu, pari manta, dan paus di laut. Yang kecil kabur bila didekati, yang besar berhenti dan menoleh. Mendekati jenis baru menampilkan satu fakta singkat.
+
+Satwa tidak menyerang, tidak menutupi titik misi, tidak memengaruhi nilai, dan tidak dikirim lewat internet. Setelan Grafis rendah mengurangi jumlah dan kehalusan bentuknya.

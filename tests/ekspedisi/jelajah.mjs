@@ -97,6 +97,22 @@ await s.evaluate(() => {
 });
 cek('mutiara bertambah', await tunggu(() => document.querySelector('.mutiara').textContent.trim() === '1'));
 
+// ---------- satwa ----------
+await s.evaluate(() => {
+  const h = __ekspedisi.mesin.dunia.satwa.darat.trex[0];
+  __ekspedisi.main.pemain.pindah(h.x + 9, h.z);
+});
+cek('T-Rex ditemukan dan diberi keterangan', await kabar('Tyrannosaurus Rex ditemukan!'));
+await foto('3a-satwa');
+cek('keterangan satwa tidak menutupi peta dan tombol', await s.evaluate(() => {
+  const k = document.querySelector('.kabar-isi.satwa')?.getBoundingClientRect();
+  return !k || ['.peta', '.bulat.lari', '.stik'].every((q) => {
+    const r = document.querySelector(q).getBoundingClientRect();
+    return k.right <= r.left + 2 || k.left >= r.right - 2 || k.top >= r.bottom || k.bottom <= r.top;
+  });
+}));
+cek('satwa yang ditemukan tersimpan', await tunggu(() => (JSON.parse(localStorage.getItem('ekspedisi.progres') ?? '{}').satwa ?? []).includes('trex')));
+
 // ---------- perahu ----------
 await pindah(7, 111);
 await s.waitForSelector('.bulat.jip:not([hidden])');
