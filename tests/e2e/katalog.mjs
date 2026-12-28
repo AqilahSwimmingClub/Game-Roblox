@@ -73,10 +73,12 @@ await p.goto(`${WEB}/`);
 await p.getByRole('link', { name: /Ekspedisi Pulau/ }).click();
 await p.getByRole('button', { name: 'MASUK', exact: true }).waitFor();
 cek('kartu Ekspedisi Pulau membuka gamenya', true);
-await p.goto(`${WEB}/`);
-await p.getByRole('link', { name: 'Masuk sebagai Guru' }).click();
-await p.waitForURL(/\/guru\//);
-cek('tautan guru membuka Dashboard', true);
+for (const [alamat, siap] of [['/', 'link'], ['/eduverse', 'button'], ['/ekspedisi/', 'button'], ['/ekspedisi/?kode=ZZZZZZ', 'button']]) {
+  await p.goto(`${WEB}${alamat}`);
+  await p.getByRole(siap).first().waitFor();
+  cek(`${alamat} tidak memberi siswa jalan ke Dashboard Guru`, !(await p.locator('a[href*="guru"]').count()) && !(await p.getByText(/sebagai guru/i).count()));
+}
+cek('datang dengan kode: tanpa tombol demo', !(await p.getByText(/demo/i).count()));
 cek('tanpa galat JavaScript', !galat.length, galat);
 await b.close();
 for (const s of [edu, eks]) await api(`/sessions/${s.id}`, 'DELETE');

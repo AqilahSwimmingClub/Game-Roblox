@@ -103,10 +103,12 @@ function lobi(pesan = '') {
     galat,
     masuk,
   );
+  // halaman ini milik siswa: tanpa jalan ke Dashboard Guru; yang datang membawa kode langsung melihat tombol MASUK saja
+  const aksiLobi = params.has('kode') ? [] : [h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), params.has('demo') ? h('a', { class: 'tbl polos', href: `${import.meta.env.BASE_URL}guru.html?demo` }, 'Buka ruang (demo)') : null)];
   const layar = h(
     'div',
     { class: 'layar-lobi' },
-    h('div', { class: 'judul-game' }, h('img', { class: 'merek-lobi', src: `${import.meta.env.BASE_URL}merek/logo.webp`, alt: 'Djawas EduPlay', width: 614, height: 895 }), h('div', null, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Daki gunung api, naik perahu, menyelam ke kapal karam. Jawab soalnya, temukan artefaknya!'), h('div', { class: 'aksi-lobi' }, h('button', { type: 'button', class: 'tbl hijau', id: 'coba', onclick: () => cobaSendiri(galat) }, 'Coba sendiri (demo)'), h('a', { class: 'tbl polos', href: params.has('demo') ? `${import.meta.env.BASE_URL}guru.html?demo` : '/guru/' }, 'Masuk sebagai Guru')))),
+    h('div', { class: 'judul-game' }, h('img', { class: 'merek-lobi', src: `${import.meta.env.BASE_URL}merek/logo.webp`, alt: 'Djawas EduPlay', width: 614, height: 895 }), h('div', null, h('h1', null, 'EKSPEDISI', h('br'), 'PULAU'), h('p', null, 'Daki gunung api, naik perahu, menyelam ke kapal karam. Jawab soalnya, temukan artefaknya!'), ...aksiLobi)),
     form,
   );
   if (demo) form.prepend(h('p', { class: 'ket-demo' }, 'Mode Demo: kode ruang hanya berlaku di perangkat ini.'));
