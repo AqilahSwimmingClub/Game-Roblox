@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import { io } from 'socket.io-client';
 
-const BACKEND = (process.env.BACKEND_URL ?? 'https://eduverse-aqilah-api-production.up.railway.app').replace(/\/$/, '');
+const BACKEND = (process.env.BACKEND_URL ?? 'https://djawas-eduplay.up.railway.app').replace(/\/$/, '');
 const ORIGINS = (process.env.ORIGINS ?? 'https://eduverse-web-preview.vercel.app').split(',').map((s) => s.trim()).filter(Boolean);
 const DURATION = Number(process.env.DURATION ?? 180) * 1000;
 const out = { backend: BACKEND, at: new Date().toISOString(), health: null, cors: [], soak: [] };

@@ -84,7 +84,7 @@ koneksi backend*) melaporkan heartbeat yang sedang berjalan.
 **Cara tercepat sebelum PR digabung (dashboard Railway, tanpa token):** Railway → project → service
 `eduverse-aqilah-api` → Settings → Source → Branch = `fix/eduverse-responsive-movement` → Deploy. Railway membangun
 `Dockerfile` repo; variabel (DATABASE_URL Supabase, JWT_SECRET, CORS) tidak berubah. Setelah Live, buka
-`https://eduverse-aqilah-api-production.up.railway.app/api/health` → harus memuat `"build"` dengan
+`https://djawas-eduplay.up.railway.app/api/health` → harus memuat `"build"` dengan
 `"fitur":["heartbeat-20-25","rejoin-pulih","podium-sinkron"]`. Rollback: Deployments → deployment sebelumnya → Redeploy
 (atau kembalikan Branch ke semula).
 

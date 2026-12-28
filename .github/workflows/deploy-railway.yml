@@ -21,7 +21,7 @@ on:
         default: 'eduverse-aqilah-api'
       backend_url:
         description: 'Alamat publik backend'
-        default: 'https://eduverse-aqilah-api-production.up.railway.app'
+        default: 'https://djawas-eduplay.up.railway.app'
 
 permissions:
   contents: read

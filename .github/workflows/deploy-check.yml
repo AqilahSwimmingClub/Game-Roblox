@@ -81,7 +81,7 @@ jobs:
       - name: Tahan WebSocket 3 menit dari origin frontend & catat setiap putus
         run: node tests/deploy/socket-soak.mjs
         env:
-          BACKEND_URL: https://eduverse-aqilah-api-production.up.railway.app
+          BACKEND_URL: https://djawas-eduplay.up.railway.app
           ORIGINS: https://eduverse-web-preview.vercel.app,https://eduverse-web-preview-git-de-10d7d3-aqilahswimmingclubs-projects.vercel.app,https://eduverse-web-preview-git-fi-aqilahswimmingclubs-projects.vercel.app
           DURATION: '180'
       - if: always()

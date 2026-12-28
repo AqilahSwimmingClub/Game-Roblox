@@ -22,7 +22,7 @@ on:
     inputs:
       backend_url:
         description: 'Backend yang diuji (Railway produksi)'
-        default: 'https://eduverse-aqilah-api-production.up.railway.app'
+        default: 'https://djawas-eduplay.up.railway.app'
       players:
         description: 'Jumlah siswa simulasi'
         default: '33'
@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      BASE_URL: ${{ inputs.backend_url || 'https://eduverse-aqilah-api-production.up.railway.app' }}
+      BASE_URL: ${{ inputs.backend_url || 'https://djawas-eduplay.up.railway.app' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

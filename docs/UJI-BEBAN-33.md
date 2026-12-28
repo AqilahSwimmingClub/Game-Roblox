@@ -18,7 +18,7 @@ aktif ke hosting gratis.
 
 | Input | Bawaan |
 |---|---|
-| `backend_url` | `https://eduverse-aqilah-api-production.up.railway.app` |
+| `backend_url` | `https://djawas-eduplay.up.railway.app` |
 | `players` | 33 |
 | `duration_minutes` | 40 |
 | `session_minutes` | 45 |
