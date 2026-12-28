@@ -1,7 +1,7 @@
 {
   "id": "/guru/",
-  "name": "Djawas EduPlay — Dashboard Guru",
-  "short_name": "EduPlay Guru",
+  "name": "Djawas EduPlay",
+  "short_name": "Djawas EduPlay",
   "description": "Dashboard Guru Djawas EduPlay: ujian, bank soal, peserta, dan nilai untuk semua game.",
   "lang": "id",
   "start_url": "/guru/",
@@ -11,8 +11,8 @@
     "standalone",
     "minimal-ui"
   ],
-  "background_color": "#F1F7FF",
-  "theme_color": "#1E2A4A",
+  "background_color": "#e4e5f1",
+  "theme_color": "#e4e5f1",
   "orientation": "any",
   "icons": [
     {
