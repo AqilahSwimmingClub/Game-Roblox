@@ -3,6 +3,7 @@
  *
  * sesi/{KODE}/
  *   meta      judul, mode, tim, durasi, ulang, status, mulai, berakhir, sisaMs, jumlah, guru
+ *             kelompok: milik { tim: { idSoal: hasil } } dan skorTim { tim: poin }, ditulis tablet guru
  *   soal      isi soal tanpa kunci (terbaca siswa setelah permainan dimulai)
  *   kunci     { k: "B", b: "pembahasan" } (siswa hanya bisa membaca kunci soal yang sudah ia selesaikan)
  *   peserta   { nama, absen, tim }          absen   { nomor: uid }     hadir   { uid: true }

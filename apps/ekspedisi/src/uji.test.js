@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { hitungSkor, kodeAcak, sisaWaktu, statusMisi, urutkan, urutkanTim, zonaDari } from './aturan.js';
+import { hitungSkor, jawabDari, kodeAcak, milikTim, sisaWaktu, statusMisi, urutkan, urutkanTim, zonaDari } from './aturan.js';
 import { TokoLokal } from './data/toko-lokal.js';
 import { Sesi } from './data/sesi.js';
+import { Wasit } from './data/wasit.js';
 import { majukan, rute } from './data/bot.js';
 import { BATAS, JAMUR, JEMBATAN, LUNCUR, MULAI, MUTIARA, PARKIR, RAK_SELAM, SEMUA_DERMAGA, TAMBAT, TITIK, diPulauKecil, diSungai, gerakkan, kePantai, letakMisi, penghalang, pijakan, tinggiTanah } from './dunia/pulau.js';
 import { Pemain } from './main/pemain.js';
@@ -292,6 +293,46 @@ describe('siswa simulasi', () => {
       expect(j.length).toBeGreaterThan(2);
       for (let i = 1; i < j.length - 1; i++) expect(Math.hypot(j[i].x - j[i - 1].x, j[i].z - j[i - 1].z)).toBeLessThan(9);
     }
+  });
+});
+
+describe('mode kelompok', () => {
+  const poin = { q1: 10, q2: 10, q3: 10, q4: 10 };
+  const benar = (t) => ({ p1: 'B', h1: true, t1: t });
+  it('soal selesai sekali untuk satu tim; poin masuk ke penjawab yang menutupnya', () => {
+    const m = milikTim({ a: { q1: benar(5), q2: salah(1) }, b: { q1: benar(9), q2: benar(4) }, lain: { q3: benar(1) } }, ['a', 'b'], true);
+    expect(m).toEqual({ q1: { u: 'a', b: true, k: 1, t: 5 }, q2: { u: 'b', b: true, k: 2, t: 4 } });
+    expect(hitungSkor(jawabDari(m, 'a'), poin).skor).toBe(10);
+    expect(hitungSkor(jawabDari(m, 'b'), poin).skor).toBe(5);
+  });
+  it('salah sekali: teman boleh membantu; jatah salah tim habis: soal tertutup', () => {
+    expect(milikTim({ a: { q1: salah(1) } }, ['a', 'b'], true)).toEqual({ q1: { u: 'a', p: 'A', t: 1 } });
+    expect(milikTim({ a: { q1: salah(1) }, b: { q1: salah(3) } }, ['a', 'b'], true)).toEqual({ q1: { u: 'b', b: false, k: 2, t: 3 } });
+    expect(milikTim({ a: { q1: salah(1) } }, ['a', 'b'], false)).toEqual({ q1: { u: 'a', b: false, k: 1, t: 1 } });
+  });
+  it('wasit menulis hasil tim, dan melepas siswa membuka lagi soalnya', async () => {
+    const guru = new TokoLokal({ getItem: () => null, setItem() {} }, null, 'guru');
+    const s = await Sesi.buat(guru, { judul: 'Uji', mode: 'kelompok', tim: ['merah', 'biru'], durasi: 10, ulang: true, soal: SOAL_CONTOH });
+    for (const [uid, absen, tim] of [['ani', 1, 'merah'], ['budi', 2, 'merah'], ['cici', 3, 'biru']]) {
+      guru.uid = uid;
+      await s.gabung({ nama: uid, absen, tim });
+    }
+    const w = new Wasit(s, await guru.baca(`${s.akar}/soal`));
+    await s.mulai(await s.meta());
+    guru.uid = 'ani';
+    await s.jawab('q1', 'B', true);
+    guru.uid = 'budi';
+    await s.jawab('q2', 'A', true);
+    await new Promise((r) => setTimeout(r, 30));
+    const m = await s.meta();
+    expect(m.milik).toMatchObject({ merah: { q1: { u: 'ani', b: true, k: 1 }, q2: { u: 'budi', p: 'A' } } });
+    expect(m.milik.biru).toBeUndefined();
+    expect(m.skorTim).toEqual({ merah: 10 });
+    await s.keluarkan('ani', 1);
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await s.meta()).milik.merah.q1).toBeUndefined();
+    expect((await s.meta()).skorTim.merah).toBe(0);
+    w.henti();
   });
 });
 

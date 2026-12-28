@@ -1,6 +1,6 @@
 /** Halaman siswa: lobi → menjelajah → podium. */
 import './gaya.css';
-import { LARI_CEPAT_DETIK, NAMA_ZONA, STREAK, TIM, bersihKode, bersihNama, hitungSkor, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
+import { LARI_CEPAT_DETIK, NAMA_ZONA, STREAK, TIM, bersihKode, bersihNama, hitungSkor, jawabDari, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
 import { warnaPeserta } from '../data/bot.js';
 import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
 import { el, h, ikon, konfeti } from '../ui.js';
@@ -142,7 +142,7 @@ function lobi(pesan = '') {
       if (meta.mode === 'kelompok' && !tim) return (galat.textContent = 'Pilih timmu dulu.');
       ingat.tulis('siswa', { nama: n, absen: a });
       layarPenuh();
-      await masukRuang(await tokoSiswa(), kode.value, { nama: n, absen: a, tim });
+      await masukRuang(await tokoSiswa(), kode.value, { nama: n, absen: a, tim: meta.mode === 'kelompok' ? tim : null });
     } catch (x) {
       console.error(x);
       galat.textContent = pesanGalat(x);
@@ -205,6 +205,8 @@ class Permainan {
     this.jawab = {};
     this.poin = {};
     this.papan = [];
+    this.tim = siapa.tim ? TIM[siapa.tim].nama : null;
+    this.milik = null;
     this.peserta = {};
     this.posisi = {};
     const simpanan = ingat.baca('progres');
@@ -364,6 +366,7 @@ class Permainan {
       this.e.petunjuk.hidden = false;
       this.e.petunjuk.textContent = tutupan;
     }
+    this.#milik(m.milik?.[this.siapa.tim] ?? {});
     this.#skor();
   }
   async #pasangSoal() {
@@ -381,6 +384,36 @@ class Permainan {
     this.misi = new mesin.Misi3D(mesin.dunia, mesin.pulau.letakMisi(this.soal));
     this.#tandai();
   }
+  /** Mode kelompok: hasil tiap soal untuk tim ini. Beri tahu siswa apa yang dikerjakan temannya. */
+  #milik(baru) {
+    if (!this.tim) return;
+    const lama = this.milik;
+    this.milik = baru;
+    this.#tandai();
+    if (!lama || !this.misi) return;
+    for (const [id, m] of Object.entries(baru)) {
+      if (m.u === this.sesi.uid || (lama[id]?.t === m.t && lama[id]?.u === m.u)) continue;
+      const nama = this.peserta[m.u]?.nama?.split(' ')[0] ?? 'Temanmu';
+      const no = this.soal[id]?.no;
+      const usai = typeof m.b === 'boolean';
+      if (usai && this.kuis?.id === id) this.kuis.batal();
+      if (m.b) this.kabarkan(`${nama} menyelesaikan misi ${no}! +${m.k === 2 ? Math.round(this.poin[id] / 2) : this.poin[id]} untuk ${this.tim}`, 'benar');
+      else if (usai) this.kabarkan(`Misi ${no} belum berhasil. Ayo cari misi lain!`);
+      else this.kabarkan(`${nama} butuh bantuan di misi ${no}, ${NAMA_ZONA[this.misi.daftar.find((x) => x.id === id)?.zona]}!`);
+    }
+    if (this.#sisa() === 0 && Object.values(lama).filter((m) => typeof m.b === 'boolean').length < this.meta.jumlah) setTimeout(() => this.kabarkan(`Semua misi ${this.tim} selesai! Kamu bebas menjelajah sampai waktu habis.`, 'besar'), 2500);
+  }
+  #sisa() {
+    return this.misi ? this.misi.daftar.filter((m) => m.status === 'aktif').length : Infinity;
+  }
+  /** Hasil satu misi: milik tim didahulukan; jawaban sendiri dipakai sampai hasil tim tiba. */
+  #status(id) {
+    const m = this.milik?.[id];
+    if (typeof m?.b === 'boolean') return { selesai: true, benar: m.b };
+    const s = statusMisi(this.jawab[id], this.meta.ulang);
+    if (!s.selesai && s.ke === 1 && m) return { selesai: false, ke: 2, dicoba: m.p, oleh: m.u };
+    return { ...s, dicoba: this.jawab[id]?.p1 };
+  }
   #jawabMasuk(v) {
     this.jawab = v;
     this.#tandai();
@@ -390,8 +423,8 @@ class Permainan {
   #tandai() {
     if (!this.misi) return;
     for (const id of Object.keys(this.soal)) {
-      const s = statusMisi(this.jawab[id], this.meta.ulang);
-      if (s.selesai) this.misi.tandai(id, s.benar ? 'benar' : 'salah');
+      const s = this.#status(id);
+      this.misi.tandai(id, !s.selesai ? 'aktif' : s.benar ? 'benar' : 'salah');
     }
   }
   #peserta(v) {
@@ -418,11 +451,11 @@ class Permainan {
     for (const uid of [...rombongan.orang.keys()]) if (!ada.has(uid)) rombongan.hapus(uid);
   }
   #skor() {
-    const s = (this.nilai = hitungSkor(this.jawab, this.poin, this.meta?.ulang));
+    const s = (this.nilai = hitungSkor(this.tim ? jawabDari(this.milik, this.sesi.uid) : this.jawab, this.poin, this.meta?.ulang));
     const e = this.e;
-    e.skor.textContent = s.skor;
+    e.skor.textContent = this.tim ? (this.meta?.skorTim?.[this.siapa.tim] ?? 0) : s.skor;
     e.permata.textContent = s.permata;
-    e.artefak.textContent = `${s.selesai}/${this.meta?.jumlah ?? 0}`;
+    e.artefak.textContent = `${this.tim && this.misi ? this.meta.jumlah - this.#sisa() : s.selesai}/${this.meta?.jumlah ?? 0}`;
     const i = this.papan.findIndex((b) => b.uid === this.sesi.uid);
     if (this.siapa.tim && this.papan.length) {
       const t = urutkanTim(this.papan, this.meta.tim).find((x) => x.uid === this.siapa.tim);
@@ -488,30 +521,42 @@ class Permainan {
     if (!m || !this.boleh || this.meta.status !== 'berjalan') return;
     siapkanSuara();
     const soal = this.soal[m.id];
-    const st = statusMisi(this.jawab[m.id], this.meta.ulang);
-    const sebelum = hitungSkor(this.jawab, this.poin, this.meta.ulang);
+    const st = this.#status(m.id);
+    if (st.selesai) return;
+    const catatan = () => (this.tim ? jawabDari(this.milik, this.sesi.uid) : this.jawab);
+    const sebelum = hitungSkor(catatan(), this.poin, this.meta.ulang);
     this.kendali.sx = this.kendali.sy = 0;
     const k = (this.kuis = bukaKuis(this.e.atas, soal, {
       ke: st.ke,
-      dicoba: st.ke === 2 ? this.jawab[m.id].p1 : undefined,
+      dicoba: st.ke === 2 ? st.dicoba : undefined,
+      catatan: st.oleh ? `${this.peserta[st.oleh]?.nama?.split(' ')[0] ?? 'Temanmu'} sudah mencoba. Ini kesempatan terakhir tim, separuh poin.` : undefined,
       kirim: async (v) => {
+        // dicatat sebelum mengirim: hasil tim bisa tiba lebih dulu daripada balasannya
+        const dulu = this.#status(m.id);
         const r = await this.sesi.jawab(m.id, v, this.meta.ulang);
-        const kini = hitungSkor({ ...this.jawab, [m.id]: r.catatan }, this.poin, this.meta.ulang);
+        let j = r.catatan;
+        // teman setim sudah pernah salah di soal ini: jatah salah tim tinggal ini
+        if (dulu.oleh) {
+          Object.assign(r, { selesai: true, ke: 2 });
+          j = { h1: false, t1: j.t1, h2: r.benar, t2: j.t1 };
+        }
+        const kini = hitungSkor({ ...catatan(), [m.id]: j }, this.poin, this.meta.ulang);
         const bonus = kini.bonus - sebelum.bonus;
-        return { ...r, bonus, tambah: r.benar ? (r.ke === 1 ? soal.poin : Math.round(soal.poin / 2)) : 0 };
+        return { ...r, bonus, untuk: this.tim ? ` UNTUK ${this.tim.toUpperCase()}` : '', tambah: r.benar ? (r.ke === 1 ? soal.poin : Math.round(soal.poin / 2)) : 0 };
       },
     }));
+    k.id = m.id;
     const r = await k.janji;
     this.kuis = null;
     if (!r) return;
     if (r.benar) {
-      this.kabarkan(`ARTEFAK DITEMUKAN! +${r.tambah + r.bonus} POIN`, 'benar');
+      this.kabarkan(`ARTEFAK DITEMUKAN! +${r.tambah + r.bonus} POIN${r.untuk}`, 'benar');
       if (r.bonus) {
         this.pemain.cepat = LARI_CEPAT_DETIK;
         suara.streak();
       } else if (this.nilai.streak % STREAK === STREAK - 1) setTimeout(() => this.kabarkan('Satu jawaban benar lagi untuk bonus!'), 1800);
     }
-    if (this.nilai.selesai === this.meta.jumlah) setTimeout(() => this.kabarkan('Semua artefak selesai! Kamu bebas menjelajah sampai waktu habis.', 'besar'), 2500);
+    if (!this.tim && this.nilai.selesai === this.meta.jumlah) setTimeout(() => this.kabarkan('Semua artefak selesai! Kamu bebas menjelajah sampai waktu habis.', 'besar'), 2500);
   }
 
   // ---------- putaran ----------
@@ -670,7 +715,7 @@ class Permainan {
         { class: 'akhir' },
         h('h2', null, 'EKSPEDISI SELESAI!'),
         h('div', { class: 'juara' }, ...juara.map((j, i) => h('div', { class: `kartu-juara j${i + 1}` }, h('span', null, `Juara ${i + 1}`), h('b', null, j.nama), h('span', null, `${j.skor} poin`)))),
-        h('div', { class: 'ringkas kaca' }, h('span', null, saya >= 0 ? `Kamu peringkat ${saya + 1} dari ${papan.length}` : 'Terima kasih sudah bermain'), h('b', null, `${this.nilai.skor} poin · ${this.nilai.benar} benar dari ${this.meta.jumlah}`), ...(kelompok ? [h('span', null, `${TIM[this.siapa.tim]?.nama ?? 'Timmu'} peringkat ${tim.find((t) => t.tim === this.siapa.tim)?.peringkat ?? '-'} dari ${tim.length}`)] : []), h('button', { type: 'button', class: 'tbl kuning', onclick: () => keluar() }, 'Selesai')),
+        h('div', { class: 'ringkas kaca' }, h('span', null, kelompok ? `${this.tim} peringkat ${tim.find((t) => t.tim === this.siapa.tim)?.peringkat ?? '-'} dari ${tim.length}` : saya >= 0 ? `Kamu peringkat ${saya + 1} dari ${papan.length}` : 'Terima kasih sudah bermain'), h('b', null, kelompok ? `Sumbanganmu ${papan[saya]?.skor ?? 0} poin dari ${papan[saya]?.benar ?? 0} jawaban benar` : `${this.nilai.skor} poin · ${this.nilai.benar} benar dari ${this.meta.jumlah}`), h('button', { type: 'button', class: 'tbl kuning', onclick: () => keluar() }, 'Selesai')),
       ),
     );
     suara.juara();

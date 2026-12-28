@@ -1,5 +1,5 @@
 /**
- * Alur lengkap Mode Demo di browser: guru mengunggah CSV → sesi kelompok → siswa masuk (layar HP) + 32 siswa simulasi →
+ * Alur lengkap Mode Demo di browser: guru mengunggah CSV → sesi individu → siswa masuk (layar HP) + 32 siswa simulasi →
  * kendali, kuis benar/salah, jeda, muat ulang, akhir & podium. BASE bawaan http://localhost:4180/ekspedisi/ (npx vite preview --port 4180).
  */
 import { createRequire } from 'node:module';
@@ -61,9 +61,8 @@ cek('perintah AI memuat materi dan kelas', /rantai makanan/.test(await g.inputVa
 await foto(g, 'guru-2-ai');
 await g.getByRole('button', { name: 'Kembali' }).click();
 
-// ---------- sesi kelompok ----------
+// ---------- sesi individu (kelompok: lihat kelompok.mjs) ----------
 await g.locator('.baris', { hasText: 'ulangan ipas' }).getByRole('button', { name: 'Mainkan' }).click();
-await g.selectOption('[data-field=mode]', 'kelompok');
 await g.fill('[data-field=durasi]', '5');
 await foto(g, 'guru-3-sesi');
 await g.getByRole('button', { name: 'Buat sesi' }).click();
@@ -73,21 +72,14 @@ cek('kode ruang otomatis', /^[A-Z2-9]{6}$/.test(kode), kode);
 const s = await halaman('siswa', { width: 740, height: 360 });
 const alamat = await g.getAttribute('.undang a', 'href');
 await s.goto(`${alamat}&uji&grafis=rendah`);
-await s.waitForSelector('.pilih-tim button');
-cek('4 tim bisa dipilih', (await s.locator('.pilih-tim button').count()) === 4);
 await s.fill('#nama', 'Sinta Dewi');
 await s.fill('#absen', '33');
-await s.getByRole('button', { name: 'MASUK', exact: true }).click();
-await s.waitForFunction(() => /Pilih timmu/.test(document.querySelector('.galat')?.textContent));
-await foto(s, 'siswa-1-lobi');
-await s.getByRole('radio', { name: 'Tim Hijau' }).click();
 await s.getByRole('button', { name: 'MASUK', exact: true }).click();
 await s.waitForFunction(() => window.__ekspedisi?.main?.meta, null, { timeout: 40000 });
 cek('menunggu guru', /Menunggu guru/.test(await s.textContent('.petunjuk')));
 await g.getByRole('button', { name: 'Tambah 32 siswa simulasi' }).click();
-await g.waitForFunction(() => document.querySelectorAll('#peringkat [data-uid]').length === 4 || document.querySelector('#jumlah').textContent.startsWith('33'));
+await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('33'));
 cek('33 siswa masuk', (await g.textContent('#jumlah')).startsWith('33 siswa'), await g.textContent('#jumlah'));
-await g.getByRole('tab', { name: 'Individu' }).click();
 await foto(g, 'guru-4-lobi');
 await g.getByRole('button', { name: 'Mulai permainan' }).click();
 await s.waitForFunction(() => window.__ekspedisi.main.misi, null, { timeout: 15000 });
@@ -183,10 +175,9 @@ await g.reload();
 await g.waitForSelector('#kode');
 cek('guru memuat ulang: sesi berlanjut', (await g.textContent('#kode')).trim() === kode && (await g.textContent('#status')) === 'Sedang bermain');
 await g.waitForTimeout(6000);
-await g.getByRole('tab', { name: 'Kelompok' }).click();
 await foto(g, 'guru-5-main');
 const n1 = await g.locator('#peringkat').textContent();
-cek('peringkat tim tampil', /Tim Hijau/.test(n1) && /Tim Merah/.test(n1), n1);
+cek('peringkat berisi siswa simulasi juga', /Sinta Dewi/.test(n1) && /Aisyah/.test(n1), n1);
 
 // ---------- akhir ----------
 await g.getByRole('button', { name: 'Akhiri sesi' }).click();

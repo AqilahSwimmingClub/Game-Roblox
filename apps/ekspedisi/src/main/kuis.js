@@ -6,7 +6,7 @@ const SEMANGAT = ['Tidak apa-apa, penjelajah hebat belajar dari setiap langkah!'
 const PUJIAN = ['Hebat sekali!', 'Luar biasa!', 'Keren, penjelajah!', 'Tepat sekali!'];
 
 /** kirim(pilihan) → { selesai, benar, ke, kunci, tambah, bonus }. Mengembalikan { tutup } dan janji `selesai`. */
-export function bukaKuis(induk, soal, { ke = 1, dicoba, kirim }) {
+export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim }) {
   let selesai;
   const janji = new Promise((r) => (selesai = r));
   const pilih = soal.tipe === 'bs' ? soal.opsi.map(() => null) : new Set();
@@ -49,7 +49,7 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, kirim }) {
     daftar.append(b);
   });
   isi.append(...[soal.bacaan ? h('div', { class: 'bacaan' }, rich(soal.bacaan)) : null, soal.gambar ? h('img', { class: 'gambar-soal', src: soal.gambar, alt: 'Gambar soal' }) : null, h('div', { class: 'tanya' }, rich(soal.teks)), daftar].filter(Boolean));
-  if (ke === 2) pesan.textContent = 'Kesempatan kedua, separuh poin.';
+  if (ke === 2) pesan.textContent = catatan ?? 'Kesempatan kedua, separuh poin.';
 
   nanti.addEventListener('click', () => tutup());
   jawab.addEventListener('click', async () => {
@@ -95,7 +95,7 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, kirim }) {
         'div',
         { class: 'hasil' },
         h('div', { class: 'cap-hasil' }, r.benar ? '★' : '♥'),
-        h('h2', null, r.benar ? `ARTEFAK DITEMUKAN! +${r.tambah} POIN` : 'Belum tepat'),
+        h('h2', null, r.benar ? `ARTEFAK DITEMUKAN! +${r.tambah} POIN${r.untuk ?? ''}` : 'Belum tepat'),
         h('p', null, r.benar ? acak(PUJIAN) : acak(SEMANGAT)),
         r.bonus ? h('p', { class: 'bonus' }, `3 kali benar beruntun! Bonus +${r.bonus} poin dan lari cepat 12 detik.`) : null,
         r.kunci && (!r.benar || r.kunci.b) ? h('div', { class: 'jelas' }, r.benar ? null : h('div', { class: 'kunci' }, h('b', null, 'Jawaban yang benar: '), rich(bacaKunci(soal, r.kunci.k))), r.kunci.b ? rich(r.kunci.b) : null) : null,
@@ -106,5 +106,7 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, kirim }) {
   });
   induk.append(tirai);
   suara.buka();
-  return { tutup, janji };
+  /** Tutup hanya bila siswa belum menekan JAWAB (soalnya sudah ditutup teman setim). */
+  const batal = () => tirai.isConnected && !kotak.matches('.periksa, .benar, .salah') && (tutup(), true);
+  return { tutup, batal, janji };
 }

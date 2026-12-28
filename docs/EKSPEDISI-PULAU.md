@@ -49,6 +49,13 @@ id_soal,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,jawaban_benar,poin,zona
 - Bentuk yang dimainkan: pilihan ganda, PG kompleks (kunci `A,C`), dan benar/salah (kunci `B,S,B`). Isian dan uraian tidak dipakai.
 - Paling banyak 100 soal per paket. Paket disimpan di browser tablet; unduh Excel/CSV-nya untuk cadangan.
 
+## Individu atau kelompok
+
+- **Individu** (untuk ulangan): setiap siswa mengerjakan semua soal; nilai 0–100 dihitung per siswa.
+- **Kelompok** (untuk refleksi/permainan): soal yang sudah dijawab seorang anggota selesai untuk seluruh timnya, dan poinnya langsung masuk ke tim. Tidak ada pembagian tugas; siswa bebas berpencar.
+  - Jawaban salah pertama memberi tahu teman setim ("butuh bantuan di misi 5"). Siapa pun di tim boleh memakai kesempatan terakhir, separuh poin. Salah lagi: soal tertutup untuk tim itu.
+  - Unduhan nilai memuat sumbangan poin tiap siswa, poin tim, dan nilai tim 0–100.
+
 ## Main bersama dari 33 HP (Firebase)
 
 Sudah terpasang ke proyek Firebase `ekspedisi-pulau`. Langkah di bawah hanya perlu bila pindah ke proyek lain (gratis, paket Spark, tanpa kartu kredit):
@@ -100,6 +107,7 @@ benar/salah diputuskan oleh aturan database, jadi skor tidak bisa diubah dari HP
 npm test -w @eduverse/ekspedisi
 npm run build -w @eduverse/ekspedisi && (cd apps/ekspedisi && npx vite preview --port 4180)
 node tests/ekspedisi/demo.mjs
+node tests/ekspedisi/kelompok.mjs  # misi bersama satu tim
 node tests/ekspedisi/jelajah.mjs   # menyelam, perahu, tali luncur, peta di layar HP kecil
 # Firebase memakai emulator resmi (butuh Java):
 npx firebase-tools@13 emulators:start --only auth,database --project demo-ekspedisi --config apps/ekspedisi/firebase/firebase.json

@@ -83,7 +83,7 @@ async function halamanMain() {
       h('section', { class: 'card col' }, h('h1', null, 'Siapkan soalnya dulu'), h('p', null, 'Setiap soal akan menjadi satu titik misi di pulau.'), h('div', { class: 'aksi' }, h('a', { class: 'btn utama', href: '#soal' }, 'Buka Paket soal'))),
     );
   const pilihPaket = h('select', { class: 'in', 'data-field': 'paket' }, ...paket.map((p) => h('option', { value: p.id, selected: p.id === terpilih }, `${p.nama} (${p.soal.length} soal)`)));
-  const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu'), h('option', { value: 'kelompok' }, 'Kelompok (poin tim digabung)'));
+  const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu'), h('option', { value: 'kelompok' }, 'Kelompok (misi dikerjakan bersama satu tim)'));
   const tim = h('select', { class: 'in', 'data-field': 'tim' }, ...[[2, 'Merah, Biru'], [3, 'Merah, Biru, Hijau'], [4, 'Merah, Biru, Hijau, Kuning']].map(([n, t]) => h('option', { value: String(n), selected: n === 4 }, `${n} tim: ${t}`)));
   const fTim = field('Tim', tim);
   const segar = () => (fTim.hidden = mode.value !== 'kelompok');
@@ -194,7 +194,10 @@ async function ruang() {
     await halaman();
   }
   function unduhNilai() {
-    const b = [['peringkat', 'absen', 'nama', 'tim', 'skor', 'nilai_0_100', 'benar', 'selesai', 'jumlah_soal'], ...wasit.baris.map((x) => [x.peringkat, x.absen, /^[=+\-@]/.test(x.nama) ? `'${x.nama}` : x.nama, x.tim ? TIM[x.tim].nama : '', x.skor, x.nilai, x.benar, x.selesai, meta.jumlah])];
+    const tim = meta.mode === 'kelompok' ? Object.fromEntries(urutkanTim(wasit.baris, meta.tim).map((t) => [t.tim, t])) : null;
+    const total = Object.values(soal).reduce((n, q) => n + q.poin, 0);
+    const nilai = (x) => (tim ? Math.round(((tim[x.tim]?.dasar ?? 0) / Math.max(1, total)) * 100) : x.nilai);
+    const b = [['peringkat', 'absen', 'nama', 'tim', tim ? 'sumbangan_poin' : 'skor', ...(tim ? ['skor_tim'] : []), tim ? 'nilai_tim_0_100' : 'nilai_0_100', 'benar', 'selesai', 'jumlah_soal'], ...wasit.baris.map((x) => [x.peringkat, x.absen, /^[=+\-@]/.test(x.nama) ? `'${x.nama}` : x.nama, x.tim ? TIM[x.tim].nama : '', x.skor, ...(tim ? [tim[x.tim]?.skor ?? 0] : []), nilai(x), x.benar, x.selesai, meta.jumlah])];
     unduh(`nilai-ekspedisi-${s.kode}.csv`, `\ufeff${b.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\r\n')}`, 'text/csv');
   }
 
@@ -210,7 +213,7 @@ async function ruang() {
           { class: `${b.selesai && b.peringkat <= 3 ? `atas-${b.peringkat}` : ''}${b.anggota === undefined && !hadir[b.uid] ? ' putus' : ''}`, 'data-uid': b.uid },
           h('span', { class: 'no' }, b.peringkat),
           h('span', { class: 'siapa' }, h('strong', null, b.nama), h('small', null, b.anggota === undefined ? `Absen ${b.absen}${b.tim ? ` · ${TIM[b.tim].nama}` : ''}${hadir[b.uid] ? '' : ' · terputus'}` : `${b.anggota} siswa`)),
-          h('span', { class: 'maju' }, h('i', { style: `width:${Math.round((b.selesai / Math.max(1, meta.jumlah * (b.anggota ?? 1))) * 100)}%;background:${b.tim ? TIM[b.tim].warna : '#1568bd'}` }), h('small', null, b.anggota === undefined ? `${b.selesai}/${meta.jumlah}` : `${b.selesai} misi`)),
+          h('span', { class: 'maju' }, h('i', { style: `width:${Math.round((b.selesai / Math.max(1, meta.jumlah)) * 100)}%;background:${b.tim ? TIM[b.tim].warna : '#1568bd'}` }), h('small', null, b.anggota === undefined ? `${b.selesai}/${meta.jumlah}` : `${b.selesai}/${meta.jumlah}`)),
           h('b', { class: 'nilai' }, b.skor),
           b.anggota === undefined && meta.status !== 'selesai' ? btn('Lepas', 'kecil', () => yakin(`Lepas ${b.nama}?`, 'Jawabannya dihapus dan nomor absennya bisa dipakai lagi.', 'Lepas', () => s.keluarkan(b.uid, b.absen))) : h('span'),
         ),
@@ -221,7 +224,7 @@ async function ruang() {
     const jawab = wasit?.jawab ?? {};
     const st = Object.entries(soal)
       .map(([id, q]) => {
-        const x = Object.values(jawab).map((j) => statusMisi(j[id], meta.ulang)).filter((v) => v.selesai);
+        const x = Object.values(jawab).map((j) => statusMisi(j[id], meta.mode !== 'kelompok' && meta.ulang)).filter((v) => v.selesai);
         return { q, n: x.length, salah: x.filter((v) => !v.benar).length };
       })
       .filter((x) => x.salah)
@@ -334,6 +337,9 @@ function caraMain() {
       h('ol', { class: 'langkah' }, ...['Buka Paket soal, lalu unggah berkas soalmu (Excel, CSV, JSON, atau Word).', 'Di Permainan, pilih paket, mode, dan waktunya, lalu tekan Buat sesi.', 'Siswa memindai QR atau mengetik kode ruang, lalu mengisi nama dan nomor absen.', 'Tekan Mulai permainan. Jeda dan Akhiri sesi ada di kanan atas.', 'Jangan tutup halaman ini selama bermain: tablet guru yang menghitung peringkat dan menghentikan waktu.'].map((t) => h('li', null, t))),
       h('h2', null, 'Penilaian'),
       h('p', null, 'Benar di percobaan pertama mendapat poin penuh, percobaan kedua separuh. Tiga jawaban benar beruntun memberi bonus separuh poin soal itu dan lari cepat 12 detik. Skor sama diurutkan dari yang lebih dulu menyelesaikan misi terakhirnya.'),
+      h('h2', null, 'Individu atau kelompok'),
+      h('p', null, 'Individu: setiap siswa mengerjakan semua soal. Pakai ini untuk ulangan.'),
+      h('p', null, 'Kelompok: soal yang sudah dijawab seorang anggota selesai untuk seluruh timnya, dan poinnya langsung masuk ke tim. Siswa bebas berpencar. Bila seorang anggota salah, teman setimnya diberi tahu dan boleh membantu dengan kesempatan terakhir, separuh poin.'),
     ),
     ...(demo ? [infoDemo()] : []),
   );

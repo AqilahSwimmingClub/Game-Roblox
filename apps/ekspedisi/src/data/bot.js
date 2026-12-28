@@ -95,7 +95,7 @@ export class KelasSimulasi {
       if (!uid.startsWith('bot-') || this.bot.some((b) => b.uid === uid)) continue;
       const i = this.bot.length;
       const [x, z] = pos?.[uid]?.split(',').map(Number) ?? [MULAI.x + Math.cos(i * 2.4) * (2 + (i % 5)), MULAI.z + Math.sin(i * 2.4) * (2 + (i % 5))];
-      this.bot.push({ uid, x, z, arah: i, pintar: 0.45 + ((i * 7) % 10) / 20, laju: 4.4 + ((i * 3) % 7) * 0.35, sisa: new Set(this.misi.filter((m) => !statusMisi(jawab?.[uid]?.[m.id], true).selesai).map((m) => m.id)), pikir: 0 });
+      this.bot.push({ uid, tim: peserta[uid].tim, x, z, arah: i, pintar: 0.45 + ((i * 7) % 10) / 20, laju: 4.4 + ((i * 3) % 7) * 0.35, sisa: new Set(this.misi.filter((m) => !statusMisi(jawab?.[uid]?.[m.id], true).selesai).map((m) => m.id)), pikir: 0 });
     }
     this.stopMeta ??= s.pantau('meta', (m) => (this.meta = m));
     this.jam ??= setInterval(() => this.#langkah(), 1000);
@@ -115,6 +115,10 @@ export class KelasSimulasi {
         if (Math.random() < 0.12) [b.x, b.z, b.arah, gerak] = [MULAI.x + (Math.random() - 0.5) * 12, MULAI.z + (Math.random() - 0.5) * 9, Math.random() * 6, 'j'];
         else if (b.pernah) continue;
       } else if (st === 'berjalan') {
+        // mode kelompok: soal yang sudah ditutup teman setim dilewati
+        const milik = this.meta.milik?.[b.tim];
+        if (milik) for (const id of b.sisa) if (typeof milik[id]?.b === 'boolean') b.sisa.delete(id);
+        if (b.tuju && !b.sisa.has(b.tuju.id)) [b.tuju, b.jalan, b.pikir] = [null, null, 0];
         if (b.pikir > 0) {
           if (--b.pikir === 0) this.#jawab(b);
           continue;

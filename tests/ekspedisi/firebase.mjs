@@ -47,7 +47,10 @@ const ses = murid.map((t) => new Sesi(t, s.kode));
 const [a, b] = ses;
 await ditolak('membaca soal sebelum bergabung', () => a.toko.baca(`${s.akar}/soal`));
 await Promise.all(ses.map((x, i) => x.gabung({ nama: `Siswa ${i + 1}`, absen: i + 1, tim: i % 2 ? 'biru' : 'merah' })));
-cek(`${N} siswa bergabung`, Object.keys(await guru.baca(`${s.akar}/peserta`)).length === N);
+// tablet guru menerima data siswa lewat sambungannya sendiri, jadi yang terakhir bisa tiba sesaat kemudian
+let masuk = 0;
+for (let i = 0; i < 20 && (masuk = Object.keys((await guru.baca(`${s.akar}/peserta`)) ?? {}).length) < N; i++) await tunggu(100);
+cek(`${N} siswa bergabung`, masuk === N, masuk);
 await ditolak('membaca soal sebelum guru memulai', () => a.toko.baca(`${s.akar}/soal`));
 await ditolak('menjawab sebelum mulai', () => a.toko.perbarui({ [`${s.akar}/jawab/${a.uid}/q1/p1`]: 'B' }));
 await ditolak('membuat diri menjadi guru', () => a.toko.tulis(`${s.akar}/meta/guru`, a.uid));
@@ -105,7 +108,12 @@ await Promise.all(
 console.log(`  ${(N - 1) * 10} misi dijawab dalam ${((Date.now() - t0) / 1000).toFixed(1)} dtk`);
 await tunggu(600);
 cek('semua posisi sampai ke HP lain', pos.size === N - 1, pos.size);
-cek('wasit menghitung semua siswa', wasit.baris.length === N && wasit.baris.filter((x) => x.selesai === 10).length === N - 1, wasit.baris.map((x) => x.selesai));
+const jumlahTim = (tim, k) => wasit.baris.filter((x) => x.tim === tim).reduce((n, x) => n + x[k], 0);
+cek('kelompok: tiap soal dihitung sekali per tim walau semua menjawab bersamaan', wasit.baris.length === N && ['merah', 'biru'].every((t) => jumlahTim(t, 'selesai') === 10), wasit.baris.map((x) => [x.tim, x.selesai]));
+const mt = await a.meta();
+cek('hasil tim terbaca siswa dan cocok dengan papan', ['merah', 'biru'].every((t) => mt.skorTim[t] === jumlahTim(t, 'skor') && Object.keys(mt.milik[t]).length === 10), mt.skorTim);
+await ditolak('siswa mengubah poin timnya', () => a.toko.tulis(`${s.akar}/meta/skorTim/merah`, 999));
+await ditolak('siswa mengubah hasil soal timnya', () => a.toko.tulis(`${s.akar}/meta/milik/merah/q1/b`, true));
 await tunggu(3200);
 const papanSiswa = await a.toko.baca(`${s.akar}/papan`);
 cek('papan peringkat terbaca siswa dan urut', papanSiswa?.length === N && papanSiswa.every((x, i, l) => !i || l[i - 1].skor >= x.skor), papanSiswa?.length);

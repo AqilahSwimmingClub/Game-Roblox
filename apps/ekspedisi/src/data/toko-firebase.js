@@ -17,12 +17,13 @@ export class TokoFirebase {
       connectDatabaseEmulator(this.db, emulator.host, emulator.database);
     }
     this.selisih = 0;
-    onValue(ref(this.db, '.info/serverTimeOffset'), (s) => (this.selisih = s.val() ?? 0));
   }
   /** Masuk tanpa akun: tiap HP mendapat tanda pengenal sendiri yang bertahan setelah halaman dimuat ulang. */
   async siap() {
     await this.auth.authStateReady();
     this.uid = (this.auth.currentUser ?? (await signInAnonymously(this.auth)).user).uid;
+    // Sambungan database baru dibuka setelah masuk. Bila dibuka lebih dulu, tanda masuknya kadang tidak terkirim dan semua permintaan ditolak.
+    onValue(ref(this.db, '.info/serverTimeOffset'), (s) => (this.selisih = s.val() ?? 0));
     return this.uid;
   }
   sekarang() {

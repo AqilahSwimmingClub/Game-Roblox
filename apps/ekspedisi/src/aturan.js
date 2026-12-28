@@ -68,6 +68,36 @@ export function hitungSkor(jawab, poin, ulang = true) {
   return { skor: dasar + bonus, dasar, bonus, benar, selesai: jadi.length, streak, permata: benar * 5 + (bonus ? Math.floor(bonus / 5) : 0), terakhir: jadi.at(-1)?.t ?? null, nilai: total ? Math.round((dasar / total) * 100) : 0 };
 }
 
+/**
+ * Mode kelompok: setiap soal milik satu tim, bukan satu siswa. Dari semua percobaan anggota tim (urut waktu):
+ * jawaban benar pertama menutup soal (separuh poin bila tim sudah pernah salah), dan jatah salah tim sama dengan jatah siswa di mode individu.
+ * Hasil per soal: selesai { u, b, k, t } (penjawab, benar, percobaan ke-, waktu) atau baru salah sekali { u, p, t }.
+ */
+export function milikTim(jawab, anggota, ulang) {
+  const coba = {};
+  for (const u of anggota)
+    for (const [q, j] of Object.entries(jawab?.[u] ?? {}))
+      for (const n of [1, 2]) if (typeof j[`h${n}`] === 'boolean') (coba[q] ??= []).push({ u, b: j[`h${n}`], t: j[`t${n}`] ?? 0, p: j[`p${n}`] });
+  const jatah = ulang ? 2 : 1;
+  return Object.fromEntries(
+    Object.entries(coba).map(([q, l]) => {
+      l.sort((a, b) => a.t - b.t || (a.u < b.u ? -1 : 1));
+      const i = l.findIndex((x) => x.b);
+      if (i >= 0) return [q, { u: l[i].u, b: true, k: Math.min(i + 1, jatah), t: l[i].t }];
+      const x = l[Math.min(l.length, jatah) - 1];
+      return [q, l.length >= jatah ? { u: x.u, b: false, k: jatah, t: x.t } : { u: x.u, p: x.p, t: x.t }];
+    }),
+  );
+}
+/** Catatan jawaban seorang siswa menurut hasil timnya: hanya soal yang ia tutup sendiri, supaya tidak ada poin ganda. */
+export function jawabDari(milik, uid) {
+  return Object.fromEntries(
+    Object.entries(milik ?? {})
+      .filter(([, m]) => m.u === uid && typeof m.b === 'boolean')
+      .map(([q, m]) => [q, m.k === 2 ? { h1: false, t1: m.t, h2: m.b, t2: m.t } : { h1: m.b, t1: m.t }]),
+  );
+}
+
 /** Peringkat: skor tertinggi; bila sama, yang lebih dulu menyelesaikan misi terakhirnya; lalu nomor absen. */
 export function urutkan(baris) {
   return [...baris].sort((a, b) => b.skor - a.skor || (a.terakhir ?? Infinity) - (b.terakhir ?? Infinity) || (a.absen ?? 999) - (b.absen ?? 999)).map((b, i) => ({ ...b, peringkat: i + 1 }));
@@ -78,7 +108,7 @@ export function urutkanTim(baris, tim) {
     tim.map((id) => {
       const a = baris.filter((b) => b.tim === id);
       const t = a.map((b) => b.terakhir).filter((x) => x);
-      return { uid: id, tim: id, nama: TIM[id].nama, skor: a.reduce((n, b) => n + b.skor, 0), selesai: a.reduce((n, b) => n + b.selesai, 0), anggota: a.length, terakhir: t.length ? Math.max(...t) : null };
+      return { uid: id, tim: id, nama: TIM[id].nama, skor: a.reduce((n, b) => n + b.skor, 0), dasar: a.reduce((n, b) => n + (b.dasar ?? 0), 0), selesai: a.reduce((n, b) => n + b.selesai, 0), anggota: a.length, terakhir: t.length ? Math.max(...t) : null };
     }),
   );
 }
