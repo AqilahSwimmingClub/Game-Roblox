@@ -5,49 +5,100 @@ import { TIM, urutkanTim } from '../aturan.js';
 import { warnaPeserta } from '../data/bot.js';
 import { MULAI, tinggiTanah } from './pulau.js';
 
-const TEMPAT = [[0, 1.9, 0xf4bd3a], [-2.5, 1.35, 0xc3cedb], [2.5, 0.95, 0xd98f58]];
-/** Tiga juara dari papan. Untuk tim, yang naik panggung adalah penyumbang poin terbanyak dari tiap tim. */
+const WARNA = [0xf4bd3a, 0xc3cedb, 0xd98f58]; // emas, perak, perunggu
+/** Tiga juara dari papan. Untuk tim, `anggota` berisi seluruh anggotanya, penyumbang poin terbanyak lebih dulu. */
 export function juaraDari(papan, tim) {
   if (!tim) return papan.filter((b) => b.selesai).slice(0, 3).map((b) => ({ ...b, warna: warnaPeserta(b, b.uid) }));
-  return urutkanTim(papan, tim).filter((t) => t.selesai).slice(0, 3).map((t) => ({ uid: papan.find((b) => b.tim === t.tim).uid, nama: t.nama, skor: t.skor, warna: TIM[t.tim].warna }));
+  return urutkanTim(papan, tim).filter((t) => t.selesai).slice(0, 3).map((t) => ({ tim: t.tim, nama: t.nama, skor: t.skor, warna: TIM[t.tim].warna, anggota: papan.filter((b) => b.tim === t.tim) }));
 }
-/** juara: hasil juaraDari(). Mengembalikan fungsi kamera per bingkai; panggil .buang() sebelum memasang susunan lain. */
-export function pasangPodium(dunia, rombongan, juara) {
-  const x = MULAI.x;
+/** Letak anggota di undakan: penyumbang terbanyak di tengah depan, barisan belakang makin tinggi supaya semua wajah terlihat. */
+export function barisan(n) {
+  const kolom = n <= 3 ? n : n <= 6 ? 3 : n <= 12 ? 4 : n <= 20 ? 5 : 7;
+  const tempat = [];
+  for (let i = 0; i < n; i++) {
+    const baris = Math.floor(i / kolom);
+    const isi = Math.min(kolom, n - baris * kolom);
+    const k = i % kolom;
+    // urutan 0, -1, 1, -2, 2 … dari tengah; barisan genap digeser setengah langkah
+    const geser = (k % 2 ? -1 : 1) * Math.ceil(k / 2) + (isi % 2 ? 0 : 0.5);
+    tempat.push({ x: geser * 0.95, y: baris * 0.5, z: -baris * 0.85 });
+  }
+  return { tempat, kolom, baris: Math.ceil(n / kolom) };
+}
+/**
+ * juara: hasil juaraDari(); rupa(uid) = nomor karakter (kosong = yang sudah terpasang).
+ * Mengembalikan fungsi kamera per bingkai; panggil .buang() sebelum memasang susunan lain.
+ */
+export function pasangPodium(dunia, rombongan, juara, rupa = () => undefined) {
+  const cx = MULAI.x;
   const z = MULAI.z - 3;
-  const y = tinggiTanah(x, z);
-  const b = [bagian(tabung(6.4, 6.8, 0.3, 32), 0xe9dcb6, { p: [x, y + 0.1, z] }), bagian(tabung(6, 6.1, 0.12, 32), 0x1c7f86, { p: [x, y + 0.28, z] })];
-  TEMPAT.forEach(([dx, t, w], i) => {
-    b.push(bagian(kotakHalus(2.3, t, 2, 0.1), 0xf7f1df, { p: [x + dx, y + 0.3 + t / 2, z] }), bagian(kotakHalus(2.4, 0.2, 2.1, 0.07), w, { p: [x + dx, y + 0.3 + t, z] }));
-    for (let k = 0; k <= i; k++) b.push(bagian(kotakHalus(0.16, 0.6, 0.08, 0.03), w, { p: [x + dx + (k - i / 2) * 0.32, y + 0.35 + t / 2, z + 1.02] })); // I, II, III
+  const y = tinggiTanah(cx, z);
+  const beregu = juara.some((j) => j.anggota);
+  const panggung = juara.map((j, i) => {
+    const orang = j.anggota ?? [j];
+    const s = barisan(orang.length);
+    return { ...s, j, i, orang, lebar: beregu ? Math.max(2.3, s.kolom * 0.95 + 0.6) : 2.3, dalam: s.baris * 0.85 + (beregu ? 0.65 : 1.15), tinggi: (beregu ? [1.5, 0.95, 0.5] : [1.9, 1.35, 0.95])[i] };
   });
-  for (const s of [-1, 1]) for (const dz of [-2, 2]) b.push(bagian(tabung(0.08, 0.1, 3.6, 8), 0x7a5230, { p: [x + s * 5.4, y + 1.8, z + dz] }), bagian(kotakHalus(0.9, 1.5, 0.06, 0.02), dz > 0 ? 0xe5533d : 0xf4bd3a, { p: [x + s * 5.4 - s * 0.5, y + 2.8, z + dz] }));
+  // kiri ke kanan: juara 2, 1, 3
+  const jajar = [1, 0, 2].map((i) => panggung[i]).filter(Boolean);
+  const total = jajar.reduce((a, p) => a + p.lebar + 0.2, -0.2);
+  let kiri = beregu ? -total / 2 : -3.65; // perorangan: juara 1 selalu tepat di tengah
+  if (!beregu && !panggung[1]) kiri = -1.15;
+  for (const p of jajar) {
+    p.x = cx + kiri + p.lebar / 2;
+    kiri += p.lebar + 0.2;
+  }
+  const R = Math.max(6, total / 2 + 1.1);
+  const b = [bagian(tabung(R + 0.4, R + 0.8, 0.9, 32), 0xe9dcb6, { p: [cx, y - 0.2, z] }), bagian(tabung(R, R + 0.1, 0.12, 32), 0x1c7f86, { p: [cx, y + 0.28, z] })];
+  const depan = z + 1; // sisi depan semua undakan sejajar
+  for (const p of panggung) {
+    const w = WARNA[p.i];
+    for (let k = 0; k < p.baris; k++) {
+      const dalam = p.dalam - k * 0.85;
+      const t = p.tinggi + k * 0.5;
+      const zz = depan - k * 0.85 - dalam / 2;
+      b.push(bagian(kotakHalus(p.lebar, t, dalam, 0.1), 0xf7f1df, { p: [p.x, y + 0.3 + t / 2, zz] }), bagian(kotakHalus(p.lebar + 0.1, 0.2, dalam + 0.1, 0.07), w, { p: [p.x, y + 0.3 + t, zz] }));
+    }
+    const angka = Math.min(0.6, p.tinggi * 0.6);
+    for (let k = 0; k <= p.i; k++) b.push(bagian(kotakHalus(0.16, angka, 0.08, 0.03), w, { p: [p.x + (k - p.i / 2) * 0.32, y + 0.3 + p.tinggi / 2, depan + 0.02] })); // I, II, III
+    if (beregu) {
+      const zb = depan - p.dalam + 0.1;
+      const tb = p.tinggi + p.baris * 0.5 + 3;
+      b.push(bagian(tabung(0.06, 0.08, tb, 8), 0x7a5230, { p: [p.x, y + tb / 2, zb - 0.2] }), bagian(kotakHalus(1.7, 0.75, 0.06, 0.02), p.j.warna, { p: [p.x, y + tb - 0.4, zb - 0.12] }));
+    }
+  }
+  for (const s of [-1, 1]) for (const dz of [-2, 2]) b.push(bagian(tabung(0.08, 0.1, 3.6, 8), 0x7a5230, { p: [cx + s * (R - 0.6), y + 1.8, z + dz] }), bagian(kotakHalus(0.9, 1.5, 0.06, 0.02), dz > 0 ? 0xe5533d : 0xf4bd3a, { p: [cx + s * (R - 1.1), y + 2.8, z + dz] }));
   const m = new THREE.Mesh(satukan(b), bahan({ roughness: 0.6 }));
   m.castShadow = m.receiveShadow = true;
   dunia.scene.add(m);
   // peserta lain menonton dari belakang panggung supaya tidak menutupi juara
+  const naik = new Set(panggung.flatMap((p) => p.orang.map((o) => o.uid)));
   let n = 0;
   for (const [uid, o] of rombongan.orang) {
-    const i = juara.findIndex((j) => j.uid === uid);
-    if (i >= 0) continue;
+    if (naik.has(uid)) continue;
     const a = Math.PI * 1.12 + ((n % 11) / 10) * Math.PI * 0.76;
-    const r = 9 + Math.floor(n / 11) * 1.6;
+    const r = R + 3 + Math.floor(n / 11) * 1.6;
     n++;
-    Object.assign(o, { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, gerak: 'm', skala: 1, sorot: false, sembunyi: false, tuju: null });
+    Object.assign(o, { x: cx + Math.cos(a) * r, z: z + Math.sin(a) * r, gerak: 'm', skala: 1, sorot: false, tanpaNama: false, sembunyi: false, tuju: null });
     o.y = tinggiTanah(o.x, o.z);
-    o.arah = Math.atan2(x - o.x, z - o.z);
+    o.arah = Math.atan2(cx - o.x, z - o.z);
   }
-  juara.slice(0, 3).forEach((j, i) => {
-    const o = rombongan.atur(j.uid, { nama: j.nama, warna: j.warna, karakter: j.karakter });
-    Object.assign(o, { x: x + TEMPAT[i][0], y: y + 0.4 + TEMPAT[i][1], z, arah: 0, gerak: 'm', skala: 1.25, sorot: true, sembunyi: false, tuju: null });
-  });
+  for (const p of panggung)
+    p.orang.forEach((a, i) => {
+      const o = rombongan.atur(a.uid, { nama: a.nama, warna: p.j.warna, karakter: rupa(a.uid) });
+      const t = p.tempat[i];
+      // tim yang berbaris berlapis tampil tanpa papan nama, supaya wajah di belakangnya tidak tertutup
+      Object.assign(o, { x: p.x + t.x, y: y + 0.4 + p.tinggi + t.y, z: depan - (beregu ? 0.55 : 1) + t.z, arah: 0, gerak: 'm', fase: i * 0.7, skala: beregu ? 1 : 1.25, sorot: true, tanpaNama: beregu && (i > 0 || p.baris > 1), sembunyi: false, tuju: null });
+    });
   let t = 0;
   const kamera = (dt, kam) => {
     t += dt;
     const a = Math.sin(t * 0.22) * 0.42;
-    const r = 11.5 - Math.min(2.2, t * 0.5);
-    kam.position.set(x + Math.sin(a) * r, y + 3.7, z + Math.cos(a) * r);
-    kam.lookAt(x, y + 1.75, z);
+    // mundur secukupnya supaya undakan paling lebar pun muat di layar
+    const muat = (total / 2 + 0.8) / (Math.tan((kam.fov * Math.PI) / 360) * kam.aspect) + 2.2;
+    const r = Math.max(9.3, muat) + Math.max(0, 2.2 - t * 0.5);
+    kam.position.set(cx + Math.sin(a) * r, y + (beregu ? 4.6 : 3.7), z + Math.cos(a) * r);
+    kam.lookAt(cx, y + (beregu ? 1.6 : 1.75), z);
   };
   kamera.buang = () => {
     dunia.scene.remove(m);

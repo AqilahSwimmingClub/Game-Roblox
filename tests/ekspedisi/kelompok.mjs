@@ -150,6 +150,15 @@ await g.getByRole('button', { name: 'Akhiri sesi' }).click();
 await g.getByRole('button', { name: 'Akhiri', exact: true }).click();
 await g.waitForSelector('.podium-layar');
 await ana.waitForSelector('.akhir', { timeout: 20_000 });
+cek('seluruh anggota tim juara naik podium, sekali saja, tanpa bertumpuk', await ana.waitForFunction(() => {
+  const { mesin, main } = __ekspedisi;
+  if (!main.podium) return false;
+  const tim = [...new Set(main.papan.filter((b) => b.selesai).map((b) => b.tim))];
+  const anggota = main.papan.filter((b) => tim.includes(b.tim)).map((b) => mesin.rombongan.orang.get(b.uid));
+  return anggota.length > 25 && anggota.every((o) => o?.sorot && o.gerak === 'm') && new Set(anggota.map((o) => `${o.x.toFixed(2)},${o.z.toFixed(2)}`)).size === anggota.length;
+}, null, { timeout: 15_000 }).then(() => true, () => false));
+await g.waitForTimeout(6000);
+await foto(g, 'kelompok-5-podium');
 cek('Ana melihat hasil tim dan sumbangannya', /Tim Merah peringkat [12] dari 2/.test(await ana.textContent('.ringkas')) && /Sumbanganmu 15 poin dari 2/.test(await ana.textContent('.ringkas')), await ana.textContent('.ringkas'));
 await foto(ana, 'kelompok-4-akhir');
 await g.locator('.podium-layar').getByRole('button', { name: 'Tutup' }).click();

@@ -375,7 +375,7 @@ async function ruang() {
       susun();
       teks.replaceChildren(
         h('h1', null, 'JUARA EKSPEDISI'),
-        h('div', { class: 'podium-juara' }, ...data.filter((b) => b.selesai).slice(0, 3).map((b, i) => h('div', { class: `pj p${i + 1}` }, h('span', null, `Juara ${i + 1}`), h('b', null, b.nama), h('span', null, `${b.skor} poin`)))),
+        h('div', { class: 'podium-juara' }, ...data.filter((b) => b.selesai).slice(0, 3).map((b, i) => h('div', { class: `pj p${i + 1}` }, h('span', null, `Juara ${i + 1}`), h('b', null, b.nama), h('span', null, `${b.skor} poin`), lihat === 'kelompok' ? h('small', null, wasit.baris.filter((o) => o.tim === b.tim).map((o) => o.nama.split(' ')[0]).join(', ')) : null))),
         h('div', { class: 'aksi' }, meta.mode === 'kelompok' ? btn(lihat === 'kelompok' ? 'Lihat individu' : 'Lihat tim', '', () => ((lihat = lihat === 'kelompok' ? 'individu' : 'kelompok'), isi())) : null, btn('Tutup', 'kuning', () => (berhenti(), layar.remove(), document.fullscreenElement && document.exitFullscreen()))),
       );
     };
@@ -437,7 +437,7 @@ function caraMain() {
       h('p', null, 'Benar di percobaan pertama mendapat poin penuh, percobaan kedua separuh. Tiga jawaban benar beruntun memberi bonus separuh poin soal itu dan lari cepat 12 detik. Skor sama diurutkan dari yang lebih dulu menyelesaikan misi terakhirnya.'),
       h('h2', null, 'Individu atau kelompok'),
       h('p', null, 'Individu: setiap siswa mengerjakan semua soal. Pakai ini untuk ulangan.'),
-      h('p', null, 'Kelompok: soal yang sudah dijawab seorang anggota selesai untuk seluruh timnya, dan poinnya langsung masuk ke tim. Siswa bebas berpencar. Bila seorang anggota salah, teman setimnya diberi tahu dan boleh membantu dengan kesempatan terakhir, separuh poin.'),
+      h('p', null, 'Kelompok: soal yang sudah dijawab seorang anggota selesai untuk seluruh timnya, dan poinnya langsung masuk ke tim. Siswa bebas berpencar. Bila seorang anggota salah, teman setimnya diberi tahu dan boleh membantu dengan kesempatan terakhir, separuh poin. Di akhir, seluruh anggota tim juara naik podium bersama.'),
     ),
     ...(demo ? [infoDemo()] : []),
   );

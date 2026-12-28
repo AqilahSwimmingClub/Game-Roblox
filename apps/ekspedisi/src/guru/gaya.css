@@ -48,3 +48,4 @@ main p { margin: 0; }
 .pj.p2 { background: #dfe7ef; order: 1; }
 .pj.p3 { background: #f0b98d; order: 3; }
 .konfeti { position: fixed; inset: 0; pointer-events: none; z-index: 70; }
+.pj small { max-width: 15rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

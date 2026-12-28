@@ -285,7 +285,7 @@ export class Rombongan {
       this.bayang?.setMatrixAt(n, letak(B, X, (o.tanah ?? o.y) + 0.04, Z));
       if (o.label) {
         const d = kamera.position.distanceTo(v.set(X, o.y, Z));
-        o.label.visible = d < 38 || !!o.sorot;
+        o.label.visible = !o.tanpaNama && (d < 38 || !!o.sorot);
         o.label.position.set(X, o.y + (g === 'k' ? 2.6 : 2.25) * (o.skala ?? 1), Z);
       }
       n++;

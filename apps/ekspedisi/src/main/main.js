@@ -773,9 +773,9 @@ class Permainan {
     if (this.pemain.naik) this.pemain.naikTurun();
     rombongan.parkir = [];
     const kelompok = this.meta.mode === 'kelompok';
-    const juara = juaraDari(papan, kelompok && this.meta.tim).map((j) => ({ ...j, karakter: j.uid === this.sesi.uid ? this.siapa.karakter : (this.rupa[j.uid] ?? karakterPeserta(this.peserta[j.uid])) }));
+    const juara = juaraDari(papan, kelompok && this.meta.tim);
     app.querySelector('.hud').hidden = true;
-    this.podium = pasangPodium(dunia, rombongan, juara);
+    this.podium = pasangPodium(dunia, rombongan, juara, (u) => (u === this.sesi.uid ? this.siapa.karakter : (this.rupa[u] ?? karakterPeserta(this.peserta[u]))));
     this.wasit?.henti();
     this.kelas?.henti();
     const saya = papan.findIndex((b) => b.uid === this.sesi.uid);
@@ -787,7 +787,7 @@ class Permainan {
         'div',
         { class: 'akhir' },
         h('h2', null, 'EKSPEDISI SELESAI!'),
-        h('div', { class: 'juara' }, ...juara.map((j, i) => h('div', { class: `kartu-juara j${i + 1}` }, h('span', null, `Juara ${i + 1}`), h('b', null, j.nama), h('span', null, `${j.skor} poin`)))),
+        h('div', { class: 'juara' }, ...juara.map((j, i) => h('div', { class: `kartu-juara j${i + 1}` }, h('span', null, `Juara ${i + 1}`), h('b', null, j.nama), h('span', null, j.anggota ? `${j.skor} poin · ${j.anggota.length} anggota` : `${j.skor} poin`)))),
         h('div', { class: 'ringkas kaca' }, h('span', null, kelompok ? `${this.tim} peringkat ${tim.find((t) => t.tim === this.siapa.tim)?.peringkat ?? '-'} dari ${tim.length}` : saya >= 0 ? `Kamu peringkat ${saya + 1} dari ${papan.length}` : 'Terima kasih sudah bermain'), h('b', null, kelompok ? `Sumbanganmu ${papan[saya]?.skor ?? 0} poin dari ${papan[saya]?.benar ?? 0} jawaban benar` : `${this.nilai.skor} poin · ${this.nilai.benar} benar dari ${this.meta.jumlah}`), h('button', { type: 'button', class: 'tbl kuning', onclick: () => keluar() }, 'Selesai')),
       ),
     );
