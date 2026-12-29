@@ -51,6 +51,7 @@ const lompat = () => s.evaluate(async () => {
   }
   return y;
 });
+await s.evaluate(() => __tatasurya.main.pemain.pindah(0, 6)); // jauh dari bantalan loncat
 const tinggi = { bulan: await lompat() };
 const kendarai = async (gerak) => {
   await s.evaluate(() => { const p = __tatasurya.main.pemain; const j = p.kendaraan[0]; p.pindah(j.x + Math.cos(j.arah) * 2, j.z - Math.sin(j.arah) * 2); });
@@ -70,6 +71,36 @@ const kendarai = async (gerak) => {
 };
 let r = await kendarai('k');
 cek('rover dikendarai dan turun lagi', r === true, r);
+
+// ---------- menjelajah ----------
+await s.evaluate(() => { const p = __tatasurya.main.pemain; p.pindah(0, 3); for (const j of p.kendaraan) if (Math.hypot(j.x, j.z - 3) < 30) j.x += 60; });
+await s.waitForFunction(() => document.querySelector('.bulat.jip small').textContent === 'Panggil');
+await s.locator('.bulat.jip').dispatchEvent('pointerdown');
+cek('kendaraan bisa dipanggil dari mana saja', await s.waitForFunction(() => document.querySelector('.bulat.jip small').textContent === 'Naik').then(() => true, () => false));
+const lontar = await s.evaluate(async () => {
+  const { main } = __tatasurya;
+  const { tempat } = main.uji;
+  const b = tempat('bulan').bantal.at(-1); // jauh dari tempat bernama
+  main.pemain.pindah(b.x, b.z);
+  let y = 0;
+  for (const t = performance.now(); performance.now() - t < 15000 && !(y > 5 && main.saya.y - b.y < y - 1); ) {
+    await new Promise(requestAnimationFrame);
+    y = Math.max(y, main.saya.y - b.y);
+  }
+  return y;
+});
+cek('bantalan melontarkan pemain tinggi', lontar > 10 && lontar < 16, lontar);
+await s.locator('.peta.radar').click();
+await s.waitForSelector('.peta-planet li');
+cek('peta planet memuat enam tempat misterius', (await s.locator('.peta-planet li').count()) === 6 && (await s.locator('.peta-planet li', { hasText: 'Belum ditemukan' }).count()) === 6);
+await foto(s, 'siswa-2-peta');
+await s.locator('.peta-planet li button').first().click();
+cek('petunjuk menuju tempat yang dipilih', await s.waitForFunction(() => /Tempat misterius 1 ·/.test(document.querySelector('.petunjuk').textContent)).then(() => true, () => false));
+await foto(s, 'siswa-2-tuju');
+await s.evaluate(() => { const l = __tatasurya.main.uji.tempat('bulan').lokasi[0]; __tatasurya.main.pemain.pindah(l.x + 6, l.z + 10); });
+cek('tempat baru ditemukan', await s.waitForFunction(() => /Kota Bulan/.test(document.querySelector('.kabar').textContent) && document.querySelector('#temu').textContent === '1/6').then(() => true, () => false));
+await foto(s, 'siswa-2-temu');
+cek('petunjuk kembali ke misi', await s.waitForFunction(() => !/misterius|Kota/.test(document.querySelector('.petunjuk').textContent)).then(() => true, () => false));
 
 // ---------- Bulan: kuis ----------
 await s.evaluate(() => __tatasurya.main.pemain.pindah(0, -19));
@@ -112,6 +143,7 @@ await lanjut(s);
 await s.waitForTimeout(3400);
 await s.reload();
 await s.waitForFunction(() => window.__tatasurya?.main?.misi && document.querySelector('#planet')?.textContent === 'MARS', null, { timeout: 40000 });
+cek('muat ulang: tempat yang ditemukan tetap tercatat', await s.evaluate(() => __tatasurya.mesin.semesta.temu.bulan.size) >= 1);
 cek('muat ulang: tetap di Mars, skor dan misi kembali', await s.waitForFunction(() => document.querySelector('#misi-planet').textContent === 'Mars: 1/2').then(() => true, () => false), await s.textContent('#misi-planet'));
 await keMisi(s, 4);
 await jawab(s, 'B');
@@ -148,7 +180,7 @@ ingatan.push(await memori());
 tinggi.saturnus = await lompat();
 await foto(s, 'siswa-8-saturnus');
 cek('lompatan mengikuti gravitasi: Bulan paling tinggi, Jupiter paling rendah', tinggi.bulan > tinggi.mars && tinggi.mars > tinggi.jupiter && tinggi.saturnus > tinggi.jupiter, tinggi);
-cek('planet lama dibuang dari memori', ingatan.every(([a, t]) => a < 90 && t < 60), ingatan);
+cek('planet lama dibuang dari memori', ingatan.every(([a, t]) => a < 150 && t < 60), ingatan);
 await foto(g, 'guru-2-main');
 cek('papan guru menampilkan planet tiap siswa', /Saturnus/.test(await g.locator('#peringkat li', { hasText: 'Sinta Dewi' }).textContent()), await g.locator('#peringkat li', { hasText: 'Sinta Dewi' }).textContent());
 for (const n of [7, 8]) {

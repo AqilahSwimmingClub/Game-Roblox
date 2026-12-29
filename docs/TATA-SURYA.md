@@ -11,6 +11,19 @@ Game 3D ketiga di Djawas EduPlay (`/tata-surya/`, halaman guru `/tata-surya/guru
 5. Kelompok: misi yang ditutup seorang anggota dihitung untuk timnya, jadi roket tim menyala bersama.
 6. Guru mengakhiri sesi → podium di Bulan dengan peluncuran roket → nilai tersimpan di Dashboard.
 
+## Menjelajah
+
+Lebar tiap planet 500 m (garis tengah), cukup untuk 33 siswa atau lebih. Di setiap planet ada:
+
+- **Enam tempat bernama** yang ditandai tiang cahaya biru, misalnya Teleskop Kawah, Gunung Olympus, Menara Petir, Hutan Kristal. Yang pertama kali datang mendapat fakta singkat dan Overdrive 8 detik.
+- **20 kristal angkasa** yang tersebar.
+- **Bantalan loncat** (dan geiser di Saturnus) yang melontarkan pemain tinggi.
+- Robot, drone, kapal, dan kincir yang bergerak.
+- Tombol **Panggil**: rover atau hover-bike datang ke samping pemain dari mana saja.
+- Radar ditekan → peta planet. Nama tempat ditekan → panah menunjuk ke sana.
+
+Tempat dan kristal tidak memengaruhi nilai. Panah misi berbeda untuk tiap siswa supaya sekelas menyebar; siswa tetap bebas memilih misi mana pun.
+
 Aturan nilai (kesempatan kedua separuh poin, bonus tiga benar berturut-turut, seri ditentukan waktu tercepat) sama dengan Ekspedisi Pulau. Bonus hanya untuk peringkat, tidak masuk nilai 0–100.
 
 ## Kode
@@ -18,6 +31,7 @@ Aturan nilai (kesempatan kedua separuh poin, bonus tiga benar berturut-turut, se
 | Berkas | Isi |
 | --- | --- |
 | `src/dunia/tempat.js` | Angka murni: tinggi tanah, bangunan, titik misi, rute. Diuji di `src/tempat.test.js` |
+| `src/dunia/landmark.js`, `hidup.js` | Bangunan khas tiap tempat; robot, drone, kapal, suar |
 | `src/dunia/planet.js` | Langit, cahaya, dan ciri tiap planet |
 | `src/dunia/semesta.js` | Mesin 3D; `muat(id)` membuang planet lama lalu membangun yang baru |
 | `src/dunia/astronot.js` | Baju astronot, rover, hover-bike |
@@ -31,7 +45,7 @@ Lobi, halaman guru, kuis, sesi, wasit, dan 33 karakter dipakai bersama dari `app
 
 ```bash
 npm run tata-surya                                   # mode pengembangan
-node apps/tata-surya/alat/lihat.mjs <folder>         # memotret keempat planet
+node apps/tata-surya/alat/lihat.mjs <folder>         # memotret keempat planet; tambah `mars tempat` untuk tempat bernamanya
 npm test -w @eduverse/tata-surya
 node tests/tata-surya/demo.mjs                       # satu siswa sampai podium (vite preview port 4181)
 node tests/tata-surya/kelompok.mjs

@@ -95,3 +95,18 @@ html, body { background: #03060f; }
 @media (max-width: 760px) { .isi-roket > span { width: 34px; } .kartu-misi { gap: .6rem; } }
 @media (max-width: 560px) { .jajaran { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .kartu-planet.usul, .cepat, .tiba { animation: none; } }
+
+/* peta planet */
+.peta-planet > div { display: grid; grid-template-columns: auto minmax(15rem, 22rem); gap: 1rem; max-height: calc(100dvh - 16px); padding: .7rem; border-radius: 22px; color: #fff; background: radial-gradient(circle at 70% 0, #1c3a78, #070d20 70%); border: 1px solid rgb(122 220 255 / .45); }
+.peta-planet canvas { height: min(calc(100dvh - 40px), 34rem); width: auto; aspect-ratio: 1; border-radius: 16px; }
+.peta-planet section { display: flex; flex-direction: column; gap: .5rem; min-height: 0; max-height: min(calc(100dvh - 40px), 34rem); }
+.peta-planet header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.peta-planet p { font-weight: 600; font-size: .92rem; }
+.peta-planet ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; overflow: auto; flex: 1; align-content: start; }
+.peta-planet li button { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 44px; padding: .3rem .6rem; border-radius: 12px; border: 1.5px solid rgb(140 200 255 / .28); background: rgb(255 255 255 / .07); color: #fff; font: inherit; text-align: left; }
+.peta-planet li i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #2f63c9; font-style: normal; font-weight: 800; font-size: .9rem; }
+.peta-planet li .sudah i { background: #1f9e63; }
+.peta-planet li b, .peta-planet li small { display: block; line-height: 1.25; }
+.peta-planet li small { font-size: .8rem; }
+.peta-planet li button[aria-pressed=true] { border-color: #ffd75e; background: rgb(255 215 94 / .16); }
+@media (max-width: 620px) and (orientation: portrait) { .peta-planet > div { grid-template-columns: 1fr; overflow: auto; } .peta-planet canvas { width: 100%; height: auto; } }

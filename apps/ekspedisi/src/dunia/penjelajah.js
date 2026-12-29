@@ -310,7 +310,7 @@ export class Rombongan {
       n++;
     }
     for (const p of this.parkir) {
-      if (p.dipakai) continue;
+      if (p.dipakai || Math.hypot(kamera.position.x - p.x, kamera.position.z - p.z) > (this.gaya.jauhParkir ?? 1e9)) continue;
       const w = Object.values(this.wahana).find((x) => x.jenis === p.jenis);
       if (w.apung) this.#wahana(w, letak(A, p.x, (w.melayang ?? 0) + (p.y ?? 0) + Math.sin(waktu.value * 1.1 + p.x) * 0.07, p.z, Math.sin(waktu.value * 0.8 + p.x) * 0.025, p.arah, Math.sin(waktu.value * 1.3 + p.z) * 0.05));
       else this.#wahana(w, letak(A, p.x, p.y, p.z, p.miringX ?? 0, p.arah, p.miringZ ?? 0));

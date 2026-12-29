@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { bagian, satukan, waktu } from '../../../ekspedisi/src/dunia/alat.js';
 import { BAHAN, kumpulkan, rakit, tempatkan } from './bahan.js';
 import { PRA, landasan, roket } from './bangunan.js';
+import { hidupkan } from './hidup.js';
+import './landmark.js';
 import { jam, kilau } from './alam.js';
 import { BANGUNAN, MULAI, PLANET, ROKET, nomorPlanet, tempat, tinggi } from './tempat.js';
 import { SUSUN } from './planet.js';
@@ -29,7 +31,7 @@ export class Semesta {
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0, 0.004);
-    this.kamera = new THREE.PerspectiveCamera(58, 1, 0.15, 1500);
+    this.kamera = new THREE.PerspectiveCamera(58, 1, 0.15, 2600);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
     const s = (this.surya = new THREE.DirectionalLight(0xffffff, 3));
     if (k.bayangan) {
@@ -74,6 +76,7 @@ export class Semesta {
     this.id = id;
     this.ke = nomorPlanet(id);
     const K = (this.K = { id, scene: new THREE.Group(), langit: new THREE.Group(), animasi: [], k: this.k, renderer: this.renderer, tek: gambar, semesta: this });
+    K.langit.scale.setScalar(1.7); // benda langit selalu lebih jauh daripada gunung terjauh
     K.scene.add(K.langit);
     this.renderer.toneMappingExposure = s.cahaya.pajanan;
     const c = s.cahaya;
@@ -90,6 +93,7 @@ export class Semesta {
     s.bangun(K, this.arahSurya);
     this.#bangunan(K);
     this.#sampel(K);
+    hidupkan(K);
     this.scene.environment = K.pantul?.texture ?? null;
     this.scene.add(K.scene);
     this.siapTerbang(false);
@@ -99,10 +103,16 @@ export class Semesta {
   /** Bangunan, landasan, dan roket. Semua bangunan digabung: beberapa kali gambar saja. */
   #bangunan(K) {
     const h = (x, z) => tinggi(K.id, x, z);
-    const semua = BANGUNAN[K.id].map((b) => tempatkan(PRA[b.j](), b.x, h(b.x, b.z) - 0.04, b.z, b.a ?? Math.atan2(MULAI.x - b.x, MULAI.z - b.z)));
+    // digabung per tempat supaya yang di luar pandangan tidak ikut digambar
+    const kelompok = new Map([[-1, []]]);
+    for (const b of BANGUNAN[K.id]) {
+      const l = b.lokasi ?? (K.id === 'jupiter' && Math.hypot(b.x, b.z + 8) > 40 ? 100 + Math.floor((Math.atan2(b.x, b.z) + Math.PI) / 1.6) : -1);
+      if (!kelompok.has(l)) kelompok.set(l, []);
+      kelompok.get(l).push(tempatkan(PRA[b.j](K.id), b.x, h(b.x, b.z) - 0.04, b.z, b.a ?? Math.atan2(MULAI.x - b.x, MULAI.z - b.z)));
+    }
     const y = h(ROKET.x, ROKET.z);
-    semua.push(tempatkan(landasan(), ROKET.x, y, ROKET.z));
-    K.scene.add(rakit(kumpulkan(semua)));
+    kelompok.get(-1).push(tempatkan(landasan(), ROKET.x, y, ROKET.z));
+    for (const l of kelompok.values()) K.scene.add(rakit(kumpulkan(l)));
     const r = (K.roket = new THREE.Group());
     r.add(rakit(roket()));
     r.position.set(ROKET.x, y + 0.28, ROKET.z);
@@ -192,6 +202,7 @@ export class Semesta {
     }
   }
   gambar(dt, fokus) {
+    dt = Math.max(0, dt); // bingkai pertama bisa bertanda waktu lebih awal
     jam.value += dt;
     waktu.value = jam.value;
     this.#jagaLancar(dt);

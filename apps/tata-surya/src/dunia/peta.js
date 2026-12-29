@@ -3,7 +3,7 @@ import { BATAS, JEMBATAN, LEBAR, PLANET, PLATFORM, ROKET, tinggi } from './tempa
 
 const WARNA = { bulan: [126, 130, 138], mars: [188, 92, 50], saturnus: [138, 170, 206] };
 const dasar = {};
-function petaDasar(id, n = 150) {
+function petaDasar(id, n = 280) {
   if (dasar[id]) return dasar[id];
   const c = document.createElement('canvas');
   c.width = c.height = n;
@@ -52,6 +52,16 @@ function titikkan(g, px, py, t) {
   } else if (t.bentuk === 'bintang') {
     for (let i = 0; i < 10; i++) g.lineTo(Math.sin((i / 5) * Math.PI) * t.r * (i % 2 ? 0.5 : 1.15), -Math.cos((i / 5) * Math.PI) * t.r * (i % 2 ? 0.5 : 1.15));
     g.closePath();
+  } else if (t.bentuk === 'tanya') {
+    g.arc(0, 0, t.r, 0, 7);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#fff';
+    g.font = `800 ${Math.round(t.r * 1.5)}px "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(t.huruf ?? '?', 0, t.r * 0.08);
+    return void g.restore();
   } else g.arc(0, 0, t.r, 0, 7);
   g.stroke();
   g.fill();
@@ -100,6 +110,26 @@ export function gambarRadar(kanvas, id, { x, z, yaw, arah, radius = 62, titik, s
   titikkan(g, 0, 0, { bentuk: 'panah', r: 11, warna: '#35c8ff' });
   g.restore();
 }
+/** Peta seluruh planet (utara di atas) untuk siswa. */
+export function gambarPeta(kanvas, id, titik, arah) {
+  const g = kanvas.getContext('2d');
+  const n = kanvas.width;
+  const r = BATAS + 8;
+  const k = n / (r * 2);
+  g.fillStyle = '#0b1626';
+  g.fillRect(0, 0, n, n);
+  g.drawImage(petaDasar(id), (r - LEBAR) * k, (r - LEBAR) * k, LEBAR * 2 * k, LEBAR * 2 * k);
+  for (const t of titik) {
+    const [x, y] = [(t.x + r) * k, (t.z + r) * k];
+    if (t.bentuk === 'panah') {
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.PI - arah);
+      titikkan(g, 0, 0, t);
+      g.restore();
+    } else titikkan(g, x, y, t);
+  }
+}
 /** Empat peta kecil dengan posisi siswa, untuk tablet guru. */
 export function gambarSemua(kanvas, siswa, misi) {
   const g = kanvas.getContext('2d');
@@ -108,7 +138,7 @@ export function gambarSemua(kanvas, siswa, misi) {
   g.fillRect(0, 0, n * 2, n * 2);
   PLANET.forEach((p, i) => {
     const [ox, oy] = [(i % 2) * n, Math.floor(i / 2) * n];
-    const r = 118;
+    const r = BATAS + 4;
     const k = (n - 8) / (r * 2);
     const ke = (v) => (v + r) * k;
     g.save();

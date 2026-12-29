@@ -11,6 +11,7 @@
   import { PLANET, tempat, tinggi } from '/src/dunia/tempat.js';
   const s = new Semesta(document.getElementById('k'), new URLSearchParams(location.search).get('grafis') ?? 'tinggi');
   const r = new Rombongan(s, 48, GAYA);
+  window.semesta = s;
   let misi;
   window.potret = async (id, kam, fokus = [0, 3], orang = []) => {
     if (s.id !== id) {
@@ -36,4 +37,12 @@
     return { gambar: n.calls, segitiga: n.triangles, tekstur: s.renderer.info.memory.textures, bentuk: s.renderer.info.memory.geometries };
   };
   window.siap = true;
+</script>
+<script type="module">
+  // window.berat(): benda terberat di planet yang tampil
+  window.berat = () => {
+    const l = [];
+    window.semesta?.scene.traverse((o) => o.geometry && o.visible && l.push([Math.round(((o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1)), o.isInstancedMesh ? `×${o.count}` : '', Object.keys(o.parent.userData).join(), o.material.type, o.geometry.type]));
+    return l.sort((a, b) => b[0] - a[0]).slice(0, 26).map((x) => x.join(' '));
+  };
 </script>

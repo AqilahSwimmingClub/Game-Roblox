@@ -1,7 +1,7 @@
 /** Halaman siswa Jelajah Tata Surya: lobi → menjelajah empat planet → podium. */
 import '../../../ekspedisi/src/main/gaya.css';
 import './gaya.css';
-import { NAMA, terbuka, tujuanBerikut } from '../atur.js';
+import { NAMA, misiUntuk, terbuka, tujuanBerikut } from '../atur.js';
 import { LARI_CEPAT_DETIK, STREAK, TIM, hitungSkor, jawabDari, menit, sisaWaktu, statusMisi, urutkanTim } from '../../../ekspedisi/src/aturan.js';
 import { warnaPeserta } from '../../../ekspedisi/src/data/bot-dasar.js';
 import { bacaPosisi, karakterPeserta, karakterSah } from '../../../ekspedisi/src/data/karakter.js';
@@ -11,7 +11,7 @@ import { bukaKuis } from '../../../ekspedisi/src/main/kuis.js';
 import { pilihKarakter } from '../../../ekspedisi/src/main/pilih.js';
 import { ingat, ingatRuang, keLobi, lupakanRuang, mulaiLobi, putarHP } from '../../../ekspedisi/src/main/lobi.js';
 import { aturBisu, bisu, siapkanSuara } from '../../../ekspedisi/src/main/suara.js';
-import { HAMPA, MULAI, PLANET, ROKET, letakMisi, tempat, tinggi } from '../dunia/tempat.js';
+import { HAMPA, JUMLAH_KRISTAL, MULAI, PLANET, ROKET, letakMisi, tempat, tinggi } from '../dunia/tempat.js';
 import { suara } from './suara.js';
 
 const app = el('app');
@@ -47,7 +47,7 @@ function putaran() {
   let lalu = performance.now();
   let t = 0;
   semesta.renderer.setAnimationLoop((n) => {
-    const dt = Math.min(0.1, (n - lalu) / 1000);
+    const dt = Math.max(0, Math.min(0.1, (n - lalu) / 1000)); // bingkai pertama bisa bertanda waktu sebelum `lalu`
     lalu = n;
     t += dt;
     const kam = semesta.kamera;
@@ -83,6 +83,7 @@ async function masukRuang(t, kode, siapa, { sendiri = false } = {}) {
   app.querySelector('.layar-lobi')?.append(h('div', { class: 'memuat' }, 'Menyiapkan roket…'));
   await siap3D;
   main = new Permainan(sesi, siapa, sendiri);
+  main.uji = { tempat };
   if (params.has('uji')) window.__tatasurya = { main, mesin };
 }
 
@@ -104,6 +105,7 @@ class Permainan {
     this.#hud();
     const { rombongan, semesta, Pemain, Kendali } = mesin;
     semesta.sampel = Object.fromEntries(PLANET.map((p) => [p.id, new Set(this.simpanan?.sampel?.[p.id])]));
+    semesta.temu = Object.fromEntries(PLANET.map((p) => [p.id, new Set(this.simpanan?.temu?.[p.id])]));
     semesta.guntur = (jarak) => this.boleh && setTimeout(() => suara.guntur(Math.max(0.3, 1.3 - jarak / 400)), jarak * 3);
     this.saya = rombongan.atur(sesi.uid, { nama: siapa.nama, warna: warnaPeserta(siapa, sesi.uid), utama: true, karakter: siapa.karakter });
     this.pemain = new Pemain(this.saya);
@@ -155,13 +157,13 @@ class Permainan {
       h(
         'div',
         { class: 'hud' },
-        h('section', { class: 'kartu-saya kaca' }, t('planet', h('b', { class: 'planet', id: 'planet' })), h('span', { class: 'nama' }, s.nama), s.tim ? h('span', { class: 'tim', style: `--tim:${TIM[s.tim].warna}` }, this.tim) : null, h('div', { class: 'angka' }, h('span', { class: 'skor', title: 'Skor energi' }, ikon('energi', 20), t('skor', h('b', { id: 'skor' }, '0'))), h('span', { class: 'mutiara', title: 'Kristal angkasa' }, ikon('permata', 18), t('sampel', h('b', null, '0'))), t('peringkat', h('span', { class: 'peringkat' }, '')))),
+        h('section', { class: 'kartu-saya kaca' }, t('planet', h('b', { class: 'planet', id: 'planet' })), h('span', { class: 'nama' }, s.nama), s.tim ? h('span', { class: 'tim', style: `--tim:${TIM[s.tim].warna}` }, this.tim) : null, h('div', { class: 'angka' }, h('span', { class: 'skor', title: 'Skor energi' }, ikon('energi', 20), t('skor', h('b', { id: 'skor' }, '0'))), h('span', { class: 'mutiara', title: 'Kristal angkasa' }, ikon('permata', 18), t('sampel', h('b', null, '0'))), h('span', { class: 'mutiara', title: 'Tempat ditemukan' }, ikon('bendera', 18), t('temu', h('b', { id: 'temu' }, '0/6'))), t('peringkat', h('span', { class: 'peringkat' }, '')))),
         h('section', { class: 'kartu-misi kaca' }, h('span', { class: 'artefak' }, t('misiPlanet', h('b', { id: 'misi-planet' }, 'Bulan: 0/0')), h('small', null, 'Total: ', t('artefak', h('b', { id: 'artefak' }, '0/0')))), t('roket', h('span', { class: 'isi-roket', role: 'meter', 'aria-label': 'Energi roket' }, ikon('roket', 18), h('span', null, h('i')))), h('span', { class: 'waktu' }, ikon('jam', 18), t('waktu', h('b', { id: 'waktu' }, '00:00'))), h('button', { type: 'button', class: 'menu', 'aria-label': 'Menu', onclick: () => this.#menu() }, ikon('menu', 24))),
         t('petunjuk', h('div', { class: 'petunjuk kaca', hidden: true })),
         t('cepat', h('div', { class: 'cepat', hidden: true }, 'OVERDRIVE!')),
         t('putus', h('div', { class: 'putus', hidden: true, role: 'status' }, 'Sinyal terputus. Menyambungkan lagi…')),
         t('stik', h('div', { class: 'stik kaca', 'aria-label': 'Joystick' }, t('kepala', h('i')))),
-        t('peta', h('canvas', { class: 'peta radar', width: 220, height: 220, role: 'button', tabindex: 0, 'aria-label': 'Radar, tekan untuk peta bintang', onclick: () => this.#petaBintang() })),
+        t('peta', h('canvas', { class: 'peta radar', width: 220, height: 220, role: 'button', tabindex: 0, 'aria-label': 'Radar, tekan untuk peta planet', onclick: () => this.#petaPlanet() })),
         t('periksa', h('button', { type: 'button', class: 'periksa tbl kuning besar', hidden: true, onclick: () => this.#bukaMisi() }, '▲ PERIKSA / MULAI KUIS')),
         t('masukRoket', h('button', { type: 'button', class: 'periksa tbl hijau besar', hidden: true, onclick: () => this.#petaBintang(true) }, '▲ MASUK ROKET')),
         h('div', { class: 'tombol' }, tombol('naik', 'jip', 'rover', 'Naik', () => this.#naik()), tombol('boost', 'lari', 'kilat', 'Boost', () => this.#boost()), tombol('lompat', 'lompat', 'lompat', 'Lompat', () => this.#lompat())),
@@ -176,7 +178,7 @@ class Permainan {
   kabarkan(teks, kelas = '', rincian = null) {
     const x = h('div', { class: `kabar-isi ${kelas}` }, teks, rincian);
     this.e.kabar.replaceChildren(x);
-    setTimeout(() => x.remove(), kelas === 'fakta' ? 5200 : 3600);
+    setTimeout(() => x.remove(), kelas.startsWith('fakta') ? 5600 : 3600);
   }
   #namaPlanet() {
     const p = PLANET[this.planet];
@@ -226,6 +228,54 @@ class Permainan {
   get diRoket() {
     const o = this.saya;
     return !this.pemain.naik && Math.hypot(o.x - ROKET.x, o.z - ROKET.z) < ROKET.r + 0.6;
+  }
+  /** Peta planet ini: posisi, misi, dan tempat bernama. Menekan nama tempat memasang petunjuk arah ke sana. */
+  #petaPlanet() {
+    if (!this.boleh || !mesin.semesta.K) return;
+    siapkanSuara();
+    const p = PLANET[this.planet];
+    const T = tempat(p.id);
+    const temu = mesin.semesta.temu[p.id];
+    const o = this.saya;
+    const tutup = () => tirai.remove();
+    const kanvas = h('canvas', { width: 640, height: 640, role: 'img', 'aria-label': `Peta ${p.nama}` });
+    const pilih = (i) => {
+      this.tanda = this.tanda === i ? null : i;
+      tutup();
+    };
+    const daftar = T.lokasi.map((l, i) => h('li', null, h('button', { type: 'button', class: temu.has(i) ? 'sudah' : '', 'aria-pressed': String(this.tanda === i), onclick: () => pilih(i) }, h('i', null, temu.has(i) ? '✓' : i + 1), h('span', null, h('b', null, temu.has(i) ? l.nama : 'Belum ditemukan'), h('small', null, `${Math.round(Math.hypot(l.x - o.x, l.z - o.z))} m · ${this.tanda === i ? 'sedang dituju' : 'tekan untuk menuju'}`)))));
+    const tirai = h('div', { class: 'tirai peta-planet', role: 'dialog', 'aria-label': `Peta ${p.nama}`, onclick: (e) => e.target === tirai && tutup() }, h('div', null, kanvas, h('section', null, h('header', null, h('h2', null, `Peta ${p.nama}`), h('button', { type: 'button', class: 'tbl polos', onclick: tutup }, 'Tutup')), h('p', null, `Tempat ditemukan ${temu.size}/${T.lokasi.length} · Kristal ${mesin.semesta.sampel[p.id].size}/${JUMLAH_KRISTAL}`), h('ul', null, ...daftar), this.semua ? h('button', { type: 'button', class: 'tbl kuning', onclick: () => (tutup(), this.#petaBintang()) }, 'Lihat planet lain') : null)));
+    this.e.atas.append(tirai);
+    mesin.peta.gambarPeta(kanvas, p.id, [
+      ...T.lokasi.map((l, i) => ({ x: l.x, z: l.z, bentuk: 'tanya', huruf: temu.has(i) ? '✓' : String(i + 1), r: 19, warna: temu.has(i) ? '#1f9e63' : '#2f63c9' })),
+      ...[...mesin.rombongan.orang].filter(([u]) => u !== this.sesi.uid).map(([, x]) => ({ x: x.x, z: x.z, warna: x.warna, r: 7 })),
+      ...(this.misi?.daftar ?? []).map((x) => ({ x: x.x, z: x.z, bentuk: 'bintang', r: x.status === 'aktif' ? 15 : 9, warna: x.status === 'aktif' ? '#ffb700' : x.status === 'benar' ? '#35f08a' : '#7f93a6' })),
+      { x: o.x, z: o.z, bentuk: 'panah', r: 15, warna: '#35c8ff' },
+    ], o.arah);
+  }
+  /** Misi yang ditunjuk panah; tidak berganti-ganti sampai selesai. */
+  #misiKu() {
+    const aktif = (this.misi?.daftar ?? []).filter((x) => x.status === 'aktif');
+    return (this.ditunjuk = aktif.find((x) => x.id === this.ditunjuk?.id) ?? misiUntuk(this.sesi.uid, aktif, this.saya));
+  }
+  /** Tempat bernama yang baru didatangi: fakta, Overdrive, dan tanda di peta. Tidak memengaruhi nilai. */
+  #cariTempat() {
+    const { semesta } = mesin;
+    const p = PLANET[this.planet];
+    const temu = semesta.temu[p.id];
+    const o = this.saya;
+    const L = tempat(p.id).lokasi;
+    this.e.temu.textContent = `${temu.size}/${L.length}`;
+    if (this.kuis || this.dekat) return;
+    const i = L.findIndex((l, n) => !temu.has(n) && Math.hypot(l.x - o.x, l.z - o.z) < l.r && Math.abs(l.y - o.y) < 16);
+    if (this.tanda != null && Math.hypot(L[this.tanda].x - o.x, L[this.tanda].z - o.z) < L[this.tanda].r) this.tanda = null;
+    if (i < 0) return;
+    temu.add(i);
+    suara.temu();
+    this.pemain.cepat = Math.max(this.pemain.cepat, 8);
+    this.kabarkan(temu.size === L.length ? `SEMUA TEMPAT DI ${p.nama.toUpperCase()} DITEMUKAN!` : 'TEMPAT BARU DITEMUKAN!', 'fakta tempat', h('p', null, h('b', null, `${L[i].nama}. `), L[i].fakta));
+    this.e.temu.textContent = `${temu.size}/${L.length}`;
+    this.#simpan();
   }
   /** Peta bintang: semua planet, terkunci atau terbuka. `terbang` = sudah di roket. */
   #petaBintang(terbang = false) {
@@ -302,6 +352,7 @@ class Permainan {
     this.misi?.buang();
     this.misi = null;
     this.planet = i;
+    this.tanda = null;
     await semesta.muat(PLANET[i].id);
     this.pemain.tiba(PLANET[i].id, pos);
     rombongan.parkir = this.pemain.kendaraan;
@@ -470,8 +521,9 @@ class Permainan {
   #simpan() {
     const o = this.saya;
     if (!o || this.podium || this.warp || this.pulih) return;
-    const { sampel } = mesin.semesta;
-    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, planet: this.planet, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0, sampel: Object.fromEntries(Object.entries(sampel).map(([k, v]) => [k, [...v]])) });
+    const { sampel, temu } = mesin.semesta;
+    const daftar = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, [...v]]));
+    ingat.tulis('progres', { kode: this.sesi.kode, uid: this.sesi.uid, planet: this.planet, pos: { x: o.x, z: o.z, arah: o.arah }, jawab: this.jawab, skor: this.nilai?.skor ?? 0, sampel: daftar(sampel), temu: daftar(temu) });
   }
 
   // ---------- tindakan ----------
@@ -487,7 +539,14 @@ class Permainan {
     this.e.boost.classList.toggle('nyala', this.kendali.sprint);
   }
   #naik() {
-    if (this.boleh && this.pemain.naikTurun()) suara.tekan();
+    if (!this.boleh) return;
+    if (this.pemain.naikTurun()) return void suara.tekan();
+    const kini = performance.now();
+    if (kini - (this.panggilT ?? -9e9) < 3000) return;
+    if (this.pemain.panggil()) {
+      this.panggilT = kini;
+      suara.panggil();
+    } else if (this.pemain.diTanah) this.kabarkan('Tempat ini terlalu sempit. Pindah sedikit, lalu panggil lagi.');
   }
   #cariSampel() {
     const { semesta } = mesin;
@@ -499,7 +558,7 @@ class Permainan {
       dapat.add(i);
       suara.sampel();
       const n = dapat.size;
-      if (!this.dekat) this.kabarkan(n === 10 ? `LUAR BIASA! Semua kristal ${p.nama} terkumpul!` : `Kristal angkasa! ${n} dari 10 di ${p.nama}`, n % 3 ? '' : 'fakta', n % 3 ? null : h('p', null, h('b', null, 'Tahukah kamu? '), p.fakta[(n / 3) % 4]));
+      if (!this.dekat) this.kabarkan(n === JUMLAH_KRISTAL ? `LUAR BIASA! Semua kristal ${p.nama} terkumpul!` : `Kristal angkasa! ${n} dari ${JUMLAH_KRISTAL} di ${p.nama}`, n % 3 ? '' : 'fakta', n % 3 ? null : h('p', null, h('b', null, 'Tahukah kamu? '), p.fakta[(n / 3) % p.fakta.length]));
       this.#simpan();
     });
   }
@@ -559,6 +618,7 @@ class Permainan {
       k.geser = [0, 0];
       if (kejadian === 'jatuh') this.kabarkan('Hati-hati di tepi platform! Kamu ditarik kembali.');
       if (kejadian === 'mendarat') suara.darat();
+      if (kejadian === 'lontar') suara.lontar();
     }
     const id = PLANET[this.planet].id;
     for (const [uid, o] of rombongan.orang) {
@@ -618,31 +678,34 @@ class Permainan {
     e.masukRoket.hidden = !siap || !this.diRoket || !!this.kuis || !!this.dekat;
     const pm = this.pemain;
     const kend = pm.naik ?? pm.dekatKendaraan();
-    e.naik.hidden = !kend;
-    if (kend && e.naik.dataset.gambar !== kend.jenis) {
-      e.naik.dataset.gambar = kend.jenis;
-      e.naik.firstElementChild.replaceWith(ikon(kend.jenis, 28));
+    const jenis = PLANET[this.planet].kendaraan;
+    e.naik.hidden = !!this.warp;
+    if (e.naik.dataset.gambar !== jenis) {
+      e.naik.dataset.gambar = jenis;
+      e.naik.firstElementChild.replaceWith(ikon(jenis, 28));
     }
-    e.naik.querySelector('small').textContent = pm.naik ? 'Turun' : 'Naik';
+    e.naik.querySelector('small').textContent = pm.naik ? 'Turun' : kend ? 'Naik' : 'Panggil';
     e.lompat.classList.toggle('redup', !!pm.naik);
     e.cepat.hidden = !pm.cepat;
-    if (!this.warp) this.#cariSampel();
+    if (!this.warp && !this.pulih) this.#cariSampel(), this.#cariTempat();
     e.sampel.textContent = Object.values(mesin.semesta.sampel).reduce((n, s) => n + s.size, 0);
-    // petunjuk arah: misi aktif terdekat, atau roket bila planet ini tuntas
+    // petunjuk arah: misi untuk siswa ini, atau roket bila planet ini tuntas
     const jarak = (x) => Math.hypot(x.x - o.x, x.z - o.z);
-    const tuju = (this.misi?.daftar ?? []).filter((x) => x.status === 'aktif').reduce((a, b) => (!a || jarak(b) < jarak(a) ? b : a), null) ?? (siap ? { ...ROKET, roket: true } : null);
+    const T = tempat(PLANET[this.planet].id).lokasi;
+    const tuju = this.tanda != null ? { ...T[this.tanda], tempat: this.tanda } : this.#misiKu() ?? (siap ? { ...ROKET, roket: true } : null);
     if (m.status !== 'lobi') {
       e.petunjuk.hidden = !tuju || !!this.dekat || !e.masukRoket.hidden;
       if (tuju) {
         const a = Math.atan2(tuju.x - o.x, tuju.z - o.z) - pm.yaw + Math.PI;
-        const nama = tuju.roket ? (pm.naik && jarak(tuju) < ROKET.r + 2 ? 'Turun, lalu masuk roket' : 'Ke roket') : ['Satelit jatuh', 'Suar', 'Terminal'][tuju.jenis];
+        const nama = tuju.tempat !== undefined ? (mesin.semesta.temu[PLANET[this.planet].id].has(tuju.tempat) ? tuju.nama : `Tempat misterius ${tuju.tempat + 1}`) : tuju.roket ? (pm.naik && jarak(tuju) < ROKET.r + 2 ? 'Turun, lalu masuk roket' : 'Ke roket') : ['Satelit jatuh', 'Suar', 'Terminal'][tuju.jenis];
         e.petunjuk.replaceChildren(h('i', { class: 'panah', style: `transform:rotate(${(-a).toFixed(2)}rad)` }, '▲'), `${nama} · ${Math.round(jarak(tuju))} m`);
       }
     }
     if (mesin.semesta.K && !this.warp)
       mesin.peta.gambarRadar(e.peta, PLANET[this.planet].id, {
-        x: o.x, z: o.z, yaw: pm.yaw, arah: o.arah, sapuan: (performance.now() / 1000) * 2.2 % 6.283,
+        x: o.x, z: o.z, yaw: pm.yaw, arah: o.arah, radius: pm.naik ? 120 : 80, sapuan: (performance.now() / 1000) * 2.2 % 6.283,
         titik: [
+          ...T.map((l, i) => ({ x: l.x, z: l.z, bentuk: 'tanya', huruf: mesin.semesta.temu[PLANET[this.planet].id].has(i) ? '✓' : '?', r: 9, warna: mesin.semesta.temu[PLANET[this.planet].id].has(i) ? '#1f9e63' : '#2f63c9', tepi: this.tanda === i })),
           ...pm.kendaraan.filter((x) => !x.dipakai).map((x) => ({ x: x.x, z: x.z, warna: '#f08a2c', r: 4.5 })),
           ...[...mesin.rombongan.orang].filter(([u]) => u !== this.sesi.uid).map(([, x]) => ({ x: x.x, z: x.z, warna: x.warna, r: 5 })),
           { ...ROKET, warna: siap ? '#35f0a0' : '#ff5a52', r: siap ? 11 : 8, tepi: siap },

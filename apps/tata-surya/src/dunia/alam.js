@@ -54,13 +54,36 @@ export function tanah(K, id, mat, warna) {
         idx.push(a, a + RUAS, a + 1, a + 1, a + RUAS, a + RUAS + 1);
       }
     }
-  const dekat = new THREE.Mesh(geo(pos, uv, col, idx), mat);
-  dekat.receiveShadow = true;
-  K.scene.add(dekat);
+  // dipotong per petak 6×6: yang di belakang kamera tidak digambar. Normal dihitung utuh dulu agar sambungannya mulus.
+  const utuh = geo(pos, uv, col, []);
+  utuh.setIndex(idx);
+  utuh.computeVertexNormals();
+  const n = Math.ceil((RUAS - 1) / 6);
+  for (let bj = 0; bj < RUAS - 1; bj += n)
+    for (let bi = 0; bi < RUAS - 1; bi += n) {
+      const [li, lj] = [Math.min(n, RUAS - 1 - bi) + 1, Math.min(n, RUAS - 1 - bj) + 1];
+      const g = new THREE.BufferGeometry();
+      for (const [nama, a] of Object.entries(utuh.attributes)) {
+        const k = a.itemSize;
+        const x = new Float32Array(li * lj * k);
+        for (let j = 0; j < lj; j++) x.set(a.array.subarray(((bj + j) * RUAS + bi) * k, ((bj + j) * RUAS + bi + li) * k), j * li * k);
+        g.setAttribute(nama, new THREE.BufferAttribute(x, k));
+      }
+      const ix = [];
+      for (let j = 0; j < lj - 1; j++)
+        for (let i = 0; i < li - 1; i++) {
+          const a = j * li + i;
+          ix.push(a, a + li, a + 1, a + 1, a + li, a + li + 1);
+        }
+      g.setIndex(ix);
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      K.scene.add(m);
+    }
   // cakrawala: gelang kasar yang menyambung di bawah tepi jaring
   const [p2, u2, c2, i2] = [[], [], [], []];
   const A = 120;
-  const R = [140, 152, 170, 195, 225, 262, 308, 365, 435, 520, 620];
+  const R = [-10, 2, 18, 40, 70, 108, 155, 212, 282, 365, 470].map((d) => LEBAR + d);
   R.forEach((r, j) => {
     for (let i = 0; i <= A; i++) {
       const a = (i / A) * PI * 2;
@@ -96,27 +119,45 @@ const batuan = (detail, benih, lonjong) => {
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
   return g;
 };
-/** Semua batu: tiga bentuk × besar/kecil, digambar sekaligus. */
+/** Semua batu: tiga bentuk × besar/kecil, digambar sekaligus; hanya yang cukup dekat untuk terlihat. */
 export function batu(K, daftar, mat, warna, { lonjong = 0.8, bentukBesar } = {}) {
   const o = new THREE.Object3D();
   const w = new THREE.Color();
   for (const besar of [false, true])
     for (let j = 0; j < 3; j++) {
-      const isi = daftar.filter((b, i) => b.j === j && b.s > 0.55 === besar && (besar ? !bentukBesar || i % 5 < 3 : i % 10 < K.k.rinci * 10));
+      const isi = daftar.filter((b, i) => b.j === j && b.s > 0.55 === besar && (besar || i % 10 < K.k.rinci * 10));
       if (!isi.length) continue;
       const kristal = besar && bentukBesar;
-      const m = new THREE.InstancedMesh(kristal ? bentukBesar.geo(j) : batuan(besar ? 2 : 1, j + 1, lonjong), kristal ? bentukBesar.mat : mat, isi.length);
-      isi.forEach((b, i) => {
+      const m = new THREE.InstancedMesh(kristal ? bentukBesar.geo(j) : batuan(besar && K.k.rinci > 0.5 ? 2 : 1, j + 1, lonjong), kristal ? bentukBesar.mat : mat, isi.length);
+      const matriks = [];
+      const rona = [];
+      isi.forEach((b) => {
         o.position.set(b.x, b.y + b.s * (kristal ? -0.1 : 0.12), b.z);
         o.rotation.set(kristal ? 0 : b.b, b.a, kristal ? (b.w - 0.5) * 0.3 : b.b * 0.6);
         o.scale.setScalar(b.s * (kristal ? 1.15 : 1.25));
         o.updateMatrix();
-        m.setMatrixAt(i, o.matrix);
-        m.setColorAt(i, w.setRGB(...warna(b)));
+        matriks.push(o.matrix.clone());
+        rona.push(w.setRGB(...warna(b)).clone());
       });
+      m.setColorAt(0, rona[0]);
       m.castShadow = besar || K.k.bayangan > 1500;
       m.receiveShadow = true;
-      m.computeBoundingSphere();
+      m.frustumCulled = false;
+      const jauh = (besar ? 230 : 85) * (0.6 + K.k.rinci * 0.4);
+      let [px, pz] = [1e9, 0];
+      K.animasi.push(() => {
+        const c = K.semesta.kamera.position;
+        if (Math.hypot(c.x - px, c.z - pz) < 8) return;
+        [px, pz] = [c.x, c.z];
+        let n = 0;
+        isi.forEach((b, i) => {
+          if (Math.hypot(b.x - px, b.z - pz) > jauh * (0.7 + Math.min(1.6, b.s * 0.5))) return;
+          m.setMatrixAt(n, matriks[i]);
+          m.setColorAt(n++, rona[i]);
+        });
+        m.count = n;
+        m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+      });
       K.scene.add(m);
     }
 }

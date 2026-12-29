@@ -7,6 +7,7 @@ export const PUSAT = { x: 0, z: 6 };
 export function podiumBulan(semesta, rombongan, juara, rupa) {
   const y = (x, z) => tinggi('bulan', x, z);
   semesta.siapTerbang(false);
+  semesta.K.tenang = true;
   rombongan.parkir = [];
   const dasar = pasangPodium(semesta, rombongan, juara, { ...PUSAT, tinggi: y, rupa, cat: { alas: 0x5b6673, atas: 0x18a3d8, undakan: 0xf1f4f7, tiang: 0x9aa5af, kain: 0x3d8bff } });
   const { roket, api } = semesta.K;

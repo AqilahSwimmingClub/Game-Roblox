@@ -6,7 +6,7 @@ import { acakBenih } from '../../../ekspedisi/src/aturan.js';
 import { arah, bahanTanah, batu, bintangJatuh, bola, butiran, jam, kilau, langit, pantulan, surya, tanah } from './alam.js';
 import { rakit } from './bahan.js';
 import { POHON, SAYUR, batang } from './bangunan.js';
-import { JEMBATAN, KUBAH, PLATFORM, SEMBUR, tempat, tinggi } from './tempat.js';
+import { JEMBATAN, KUBAH, LOKASI, PLATFORM, SEMBUR, esMars, tempat, tinggi } from './tempat.js';
 
 const { sin, cos, PI, min, max } = Math;
 const pijar = (p) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, ...p });
@@ -23,7 +23,7 @@ export const SUSUN = {
   // =============== BULAN ===============
   bulan: {
     tekstur: { warna: 'bulan-warna', normal: 'bulan-normal', langit: 'bintang', bola: 'bumi' },
-    cahaya: { arah: [0.62, 0.42, 0.45], surya: 0xfff8ec, kuat: 4.1, langit: 0x8fa6c8, tanah: 0x4c4a48, kuatLangit: 0.62, kabut: 0x07090d, tebalKabut: 0.0021, latar: 0x000000, pajanan: 1.0 },
+    cahaya: { arah: [0.62, 0.42, 0.45], surya: 0xfff8ec, kuat: 4.1, langit: 0x8fa6c8, tanah: 0x4c4a48, kuatLangit: 0.62, kabut: 0x07090d, tebalKabut: 0.0013, latar: 0x000000, pajanan: 1.0 },
     bangun(K, S) {
       bintang(K);
       surya(K, S, 0xfffaf0, 70);
@@ -62,7 +62,7 @@ export const SUSUN = {
   // =============== MARS ===============
   mars: {
     tekstur: { warna: 'mars-warna', normal: 'mars-normal', awan: 'awan' },
-    cahaya: { arah: [-0.55, 0.46, -0.62], surya: 0xffdcb4, kuat: 3.5, langit: 0xf3c19a, tanah: 0xa1542f, kuatLangit: 1.25, kabut: 0xdb9a68, tebalKabut: 0.0062, pajanan: 0.98 },
+    cahaya: { arah: [-0.55, 0.46, -0.62], surya: 0xffdcb4, kuat: 3.5, langit: 0xf3c19a, tanah: 0xa1542f, kuatLangit: 1.25, kabut: 0xdb9a68, tebalKabut: 0.004, pajanan: 0.98 },
     bangun(K, S) {
       langit(K, { puncak: 0x9a6a52, cakrawala: 0xdb9a68, bawah: 0xb8714a, halo: 0xd8ecff, surya: S, kuatHalo: 0.55, pita: 0.5, awan: K.tek.awan });
       const mat = bahanTanah({ ...K.tek, ukuran: 10, kuat: 1.35, kasar: 0.9, pantul: 0.3 });
@@ -71,7 +71,10 @@ export const SUSUN = {
         // tebing: lapisan batuan terang-gelap
         const c = max(0, min(1, (0.86 - n) * 4.5));
         const l = 0.62 + 0.3 * sin(y * 2.3 + derau(x / 9, z / 9) * 3) + 0.12 * sin(y * 6.1);
-        return [g * (1 - c) + c * l * 0.92, (g * (1 - c)) * 0.86 + c * l * 0.62, (g * (1 - c)) * 0.72 + c * l * 0.48];
+        const w = [g * (1 - c) + c * l * 0.92, g * (1 - c) * 0.86 + c * l * 0.62, g * (1 - c) * 0.72 + c * l * 0.48];
+        // tudung es di kutub: warna di atas 1 untuk mengalahkan merahnya tekstur
+        const e = esMars(x, z);
+        return e ? [1.3, 2.9, 7.5].map((v, i) => w[i] + (v * (0.8 + g * 0.2) - w[i]) * e) : w;
       });
       batu(K, tempat('mars').batu, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: K.tek.warna, envMapIntensity: 0.3 }), (b) => {
         const g = 0.5 + b.w * 0.42;
@@ -101,14 +104,19 @@ export const SUSUN = {
       });
       K.animasi.push((t) => {
         debu.forEach((s, i) => {
-          const x = ((i * 47 + t * (3 + (i % 3))) % 240) - 120;
-          const z = ((i * 83) % 220) - 110 + sin(t * 0.1 + i) * 8;
+          // selalu di sekitar pemain
+          const kam = K.semesta.kamera.position;
+          const lipat = (v, n) => ((((v + n) % (n * 2)) + n * 2) % (n * 2)) - n;
+          const dx = lipat(i * 47 + t * (3 + (i % 3)) - kam.x, 120);
+          const dz = lipat(i * 83 - kam.z, 110);
+          const x = kam.x + dx;
+          const z = kam.z + dz;
           s.position.set(x, tinggi('mars', x, z) + 3.2, z);
-          s.material.opacity = 0.13 * min(1, (120 - Math.abs(x)) / 30);
+          s.material.opacity = 0.13 * min(1, (120 - Math.abs(dx)) / 30, (110 - Math.abs(dz)) / 30);
         });
         pusar.forEach((m, i) => {
           const a = t * 0.045 + i * 2.8;
-          const [x, z] = [cos(a) * (78 + i * 12), sin(a * 1.3) * 84];
+          const [x, z] = [cos(a) * (110 + i * 60), sin(a * 1.3) * (120 + i * 50)];
           m.position.set(x, tinggi('mars', x, z) - 0.5, z);
           m.rotation.y = -t * 2.2;
         });
@@ -166,7 +174,7 @@ export const SUSUN = {
   // =============== JUPITER ===============
   jupiter: {
     tekstur: { awan: 'awan', logam: 'logam-warna', normal: 'logam-normal' },
-    cahaya: { arah: [0.5, 0.36, -0.78], surya: 0xffdca8, kuat: 2.9, langit: 0xe8c8b0, tanah: 0xa0562a, kuatLangit: 0.95, kabut: 0xd99658, tebalKabut: 0.0028, pajanan: 0.88 },
+    cahaya: { arah: [0.5, 0.36, -0.78], surya: 0xffdca8, kuat: 2.9, langit: 0xe8c8b0, tanah: 0xa0562a, kuatLangit: 0.95, kabut: 0xd99658, tebalKabut: 0.002, pajanan: 0.88 },
     bangun(K, S) {
       langit(K, { puncak: 0x4b3a5c, cakrawala: 0xd99658, bawah: 0xb8713c, halo: 0xfff0cc, surya: S, kuatHalo: 0.85, pita: 0.75, awan: K.tek.awan });
       const petir = { value: 0 };
@@ -221,14 +229,20 @@ export const SUSUN = {
       laut.position.y = -34;
       laut.frustumCulled = false;
       K.scene.add(laut);
+      const sel = 1500 / n; // jaring ikut pemain, digeser per petak supaya gelombangnya tidak bergetar
+      K.animasi.push(() => {
+        const c = K.semesta.kamera.position;
+        laut.position.x = Math.round(c.x / sel) * sel;
+        laut.position.z = Math.round(c.z / sel) * sel;
+      });
       // ---- menara awan menjulang di kejauhan
       const r = acakBenih(66);
-      const gumpalan = new THREE.IcosahedronGeometry(1, 4);
+      const gumpalan = new THREE.IcosahedronGeometry(1, K.k.rinci < 0.5 ? 3 : 4);
       const o = new THREE.Object3D();
       const isi = [];
       for (let i = 0; i < 15; i++) {
         const a = (i / 15) * PI * 2 + r() * 0.3;
-        const d = 260 + r() * 190;
+        const d = 345 + r() * 200;
         const s = 24 + r() * 26;
         const m = 4 + Math.floor(r() * 5);
         for (let j = 0; j < m; j++) isi.push([cos(a) * d + (r() - 0.5) * s * 2.2, -34 + j * s * 0.4 + r() * 8, sin(a) * d + (r() - 0.5) * s * 2.2, s * (1 - (j / m) * 0.55) * (0.75 + r() * 0.5)]);
@@ -277,7 +291,7 @@ export const SUSUN = {
       K.scene.add(garis);
       const buatKilat = () => {
         const a = r() * PI * 2;
-        const d = 190 + r() * 170;
+        const d = 285 + r() * 160;
         const [x, z] = [cos(a) * d, sin(a) * d];
         letakPetir.value.set(x, z);
         const P = [];
@@ -317,10 +331,10 @@ export const SUSUN = {
       const { logam, normal } = K.tek;
       const lantai = new THREE.MeshStandardMaterial({ map: logam, normalMap: normal, vertexColors: true, metalness: 0.55, roughness: 0.42, envMapIntensity: 0.9 });
       const bagianLantai = [];
-      const rangka = [];
-      const cat = [];
-      const terang = [];
+      // rangka dikelompokkan per arah supaya yang di belakang kamera tidak digambar
+      const kelompok = Array.from({ length: 7 }, () => ({ logam: [], cat: [], pijar: [] }));
       for (const [i, p] of PLATFORM.entries()) {
+        const { logam: rangka, cat, pijar: terang } = kelompok[i ? 1 + Math.floor(((Math.atan2(p.x, p.z + 8) + PI) / (PI * 2)) * 5.999) : 0];
         const g = new THREE.CircleGeometry(p.r, 48).rotateX(-PI / 2);
         const w = new Float32Array(g.attributes.position.count * 3);
         for (let k = 0; k < g.attributes.position.count; k++) {
@@ -334,7 +348,7 @@ export const SUSUN = {
         const T = { p: [p.x, p.y, p.z] };
         const di = (y) => ({ p: [p.x, p.y + y, p.z] });
         rangka.push(bagian(new THREE.CylinderGeometry(p.r + 0.5, p.r + 0.2, 0.9, 48, 1, true), 0xaab4be, di(-0.42)), bagian(new THREE.RingGeometry(p.r - 0.1, p.r + 0.5, 48).rotateX(-PI / 2), 0xc6ced6, di(0.03)), bagian(new THREE.CylinderGeometry(p.r + 0.2, p.r * 0.42, 4.6, 32, 1, true), 0x6f7984, di(-3.1)), bagian(tabung(p.r * 0.42, p.r * 0.3, 2.4, 24), 0x4b545e, di(-6.4)));
-        terang.push(bagian(new THREE.TorusGeometry(p.r + 0.42, 0.09, 6, 72), i ? 0x58dcff : 0xffb648, { p: [p.x, p.y - 0.25, p.z], r: [PI / 2, 0, 0] }), bagian(tabung(p.r * 0.27, p.r * 0.2, 0.5, 24), 0x7fe4ff, di(-7.7)));
+        terang.push(bagian(new THREE.TorusGeometry(p.r + 0.42, 0.09, 4, 40), i ? 0x58dcff : 0xffb648, { p: [p.x, p.y - 0.25, p.z], r: [PI / 2, 0, 0] }), bagian(tabung(p.r * 0.27, p.r * 0.2, 0.5, 24), 0x7fe4ff, di(-7.7)));
         // pagar kecuali di mulut jembatan
         const buka = JEMBATAN.flatMap((j) => (j.a === i ? [[j.x0, j.z0]] : j.b === i ? [[j.x1, j.z1]] : [])).map(([x, z]) => Math.atan2(z - p.z, x - p.x));
         const m = Math.round(p.r * 2.4);
@@ -345,14 +359,14 @@ export const SUSUN = {
         for (let k = 0; k < m; k++) {
           if (!ada[k]) continue;
           const t = (q, y) => [p.x + cos((q / m) * PI * 2) * (p.r + 0.15), p.y + y, p.z + sin((q / m) * PI * 2) * (p.r + 0.15)];
-          rangka.push(batang(t(k, 0), t(k, 1.05), 0.045, 0xd5dce2, 6));
-          if (ada[(k + 1) % m]) for (const y of [0.55, 1.05]) rangka.push(batang(t(k, y), t(k + 1, y), 0.035, 0xd5dce2, 5));
+          rangka.push(batang(t(k, 0), t(k, 1.05), 0.045, 0xd5dce2, 4));
+          if (ada[(k + 1) % m]) for (const y of [0.55, 1.05]) rangka.push(batang(t(k, y), t(k + 1, y), 0.035, 0xd5dce2, 3));
         }
         if (!i) for (let k = 0; k < 28; k++) cat.push(bagian(new THREE.BoxGeometry(0.5, 0.02, 2), k % 2 ? 0xf2b52c : 0x2b3138, { p: [T.p[0] + cos((k / 28) * PI * 2) * 25.6, 0.015, T.p[2] + sin((k / 28) * PI * 2) * 25.6], r: [0, -(k / 28) * PI * 2, 0] }));
       }
       const m = new THREE.Mesh(satukanSemua(bagianLantai), lantai);
       m.receiveShadow = true;
-      K.scene.add(m, rakit({ logam: rangka, cat, pijar: terang }));
+      K.scene.add(m, ...kelompok.map((l) => rakit(l)));
       // jembatan energi
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { t: jam },
@@ -388,7 +402,7 @@ export const SUSUN = {
   // =============== SATURNUS ===============
   saturnus: {
     tekstur: { warna: 'es-warna', normal: 'es-normal', langit: 'bintang', bola: 'saturnus', cincin: 'cincin' },
-    cahaya: { arah: [0.72, 0.4, 0.5], surya: 0xf2f6ff, kuat: 3.1, langit: 0xb4c4e2, tanah: 0x9aa9bc, kuatLangit: 0.85, kabut: 0x16243f, tebalKabut: 0.0036, latar: 0x03060f, pajanan: 0.95 },
+    cahaya: { arah: [0.72, 0.4, 0.5], surya: 0xf2f6ff, kuat: 3.1, langit: 0xb4c4e2, tanah: 0x9aa9bc, kuatLangit: 0.85, kabut: 0x16243f, tebalKabut: 0.0021, latar: 0x03060f, pajanan: 0.95 },
     bangun(K, S) {
       bintang(K, 0.9);
       surya(K, S, 0xeaf2ff, 42);
@@ -401,7 +415,7 @@ export const SUSUN = {
         new THREE.RingGeometry(R * 1.24, R * 2.27, 160, 1),
         new THREE.ShaderMaterial({
           transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { peta: { value: K.tek.cincin }, s: { value: S }, r0: { value: R * 1.24 }, r1: { value: R * 2.27 }, R: { value: R } },
-          vertexShader: 'varying float r; varying vec3 p; void main(){ r = length(position.xy); p = mat3(modelMatrix) * position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+          vertexShader: 'varying float r; varying vec3 p; void main(){ r = length(position.xy); p = mat3(modelMatrix) * position / length(modelMatrix[0].xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
           fragmentShader: `varying float r; varying vec3 p; uniform sampler2D peta; uniform vec3 s; uniform float r0, r1, R;
             void main(){
               vec4 w = texture2D(peta, vec2((r - r0) / (r1 - r0), .5));
@@ -421,9 +435,13 @@ export const SUSUN = {
       grup.add(cincin);
       bintangJatuh(K);
       const mat = bahanTanah({ ...K.tek, ukuran: 13, kuat: 0.9, kasar: 0.36, logam: 0.06, pantul: 0.85 });
+      const danau = LOKASI.saturnus[2];
       tanah(K, 'saturnus', mat, (x, z, _y, n) => {
         const s = max(0, min(1, (n - 0.8) * 5.5));
         const g = 0.6 + derau(x / 22 + 4, z / 22) * 0.34;
+        // danau beku: es bening kebiruan
+        const d = max(0, min(1, (danau.r - 2 - Math.hypot(x - danau.x, z - danau.z)) / 5));
+        if (d) return [[0.86, 0.3], [0.82, 0.68], [0.82, 0.95]].map(([a, b], i) => g * (a + s * [0.42, 0.34, 0.24][i]) * (1 - d) + b * (0.75 + g * 0.35) * d);
         return [g * (0.86 + s * 0.42), g * (0.82 + s * 0.34), g * (0.82 + s * 0.24)];
       });
       // batu es biasa + gugus kristal biru

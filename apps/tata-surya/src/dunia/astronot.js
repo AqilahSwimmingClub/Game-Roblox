@@ -148,6 +148,7 @@ const hoverKaca = () => satukan([bagian(new THREE.SphereGeometry(0.42, 18, 8, 0,
 const RODA = [-1, 1].flatMap((s) => [1.12, 0, -1.12].map((z) => [s * 1.06, 0.44, z]));
 const putih = new THREE.Color(0xc9d0d6);
 export const GAYA = {
+  jauhParkir: 95, // kendaraan kosong yang lebih jauh tidak digambar
   pakaian,
   tambah: { kacaHelm: { geo: kaca, mat: BAHAN.kaca, bayangan: false }, kilapHelm: { geo: kilap, mat: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }), bayangan: false } },
   sarung: putih,

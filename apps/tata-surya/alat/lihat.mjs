@@ -14,18 +14,32 @@ const SUDUT = {
   b: [[-7, 2.4, 9], [6, -6, 4], [{ x: 0, z: 3, arah: 0.7, gerak: 'NAIK' }, { x: -4.6, z: 5.6, arah: 0.2, gerak: 'd', k: 13 }]],
   c: [[60, 26, 74], [0, -8, 0], []],
 };
+/** Tempat bernama: node alat/lihat.mjs <folder> bulan tempat */
+if (process.argv[4] === 'tempat') {
+  const { LOKASI } = await import('../src/dunia/tempat.js');
+  for (const k of Object.keys(SUDUT)) delete SUDUT[k];
+  globalThis.sudutTempat = (id) => Object.fromEntries([
+    ...LOKASI[id].map((l, i) => {
+      const a = Math.atan2(-l.x, -l.z) + 0.5;
+      const d = l.r * (id === 'jupiter' ? 1.5 : 1.15);
+      return [`t${i + 1}`, [[l.x + Math.sin(a) * d, id === 'jupiter' ? 14 : 5, l.z + Math.cos(a) * d], [l.x, l.z, 4], [{ x: l.x + Math.sin(a) * l.r * 0.8, z: l.z + Math.cos(a) * l.r * 0.8, arah: a + 3.4, gerak: 'd', k: i }]]];
+    }),
+    ['udara', [[0, 170, 250], [0, 0, 0], []]],
+  ]);
+}
 try {
   const p = await b.newPage({ viewport: { width: 1180, height: 560 } });
   p.on('pageerror', (e) => console.error('GALAT', e.message));
   p.on('console', (m) => /error|warn|dibangun/i.test(m.type() + m.text()) && console.log(m.text().slice(0, 900)));
-  await p.goto(`http://localhost:${port}/alat/lihat.html`);
+  await p.goto(`http://localhost:${port}/alat/lihat.html?grafis=${process.env.GRAFIS ?? "tinggi"}`);
   await p.waitForFunction(() => window.siap, null, { timeout: 60000 });
   for (const id of (pilih ?? 'bulan,mars,jupiter,saturnus').split(','))
-    for (const [n, a] of Object.entries(SUDUT)) {
+    for (const [n, a] of Object.entries(globalThis.sudutTempat?.(id) ?? SUDUT)) {
       const arg = JSON.parse(JSON.stringify(a).replace('NAIK', ['bulan', 'mars'].includes(id) ? 'k' : 'h'));
       const r = await p.evaluate(([i, x]) => window.potret(i, ...x), [id, arg]);
       await p.screenshot({ path: `${ke}/${id}-${n}.png` });
-      if (n === 'a') console.log(id, JSON.stringify(r));
+      console.log(id, n, JSON.stringify(r));
+      if (process.env.BERAT && n === 'a') console.log((await p.evaluate(() => window.berat())).join('\n'));
     }
 } finally {
   await b.close();

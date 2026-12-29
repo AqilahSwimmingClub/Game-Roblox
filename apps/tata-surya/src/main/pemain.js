@@ -1,9 +1,9 @@
 /** Gerak astronot: berjalan, melompat menurut gravitasi planet, mengemudi rover, menunggang hover-bike, dan kamera yang mengikuti. */
-import { HAMPA, MULAI, PLANET, gerakkan, nomorPlanet, tempat, tinggi } from '../dunia/tempat.js';
+import { HAMPA, MULAI, PLANET, gerakkan, halangDekat, nomorPlanet, tempat, tinggi } from '../dunia/tempat.js';
 
 const JALAN = 5;
 const LARI = 8.6;
-const { sin, cos, atan2, hypot, min, max, abs } = Math;
+const { sin, cos, atan2, hypot, min, max, abs, PI, sqrt } = Math;
 /** Laju, laju Boost, percepatan, kelincahan, tinggi melayang. */
 const KENDARAAN = {
   rover: { maks: 14, boost: 19, pacu: 1.4, belok: 1.5, melayang: 0, r: 1.35, gerak: 'k', jauh: 8.8 },
@@ -76,13 +76,29 @@ export class Pemain {
     Object.assign(o, { x: k.x, z: k.z, arah: k.arah });
     return true;
   }
+  /** Panggil kendaraan terjauh ke samping pemain. Kendaraan ada di HP masing-masing, jadi tidak mengambil milik teman. */
+  panggil() {
+    const o = this.o;
+    if (this.naik || !this.diTanah || !this.kendaraan.length) return false;
+    const j = this.kendaraan.reduce((a, b) => (hypot(b.x - o.x, b.z - o.z) > hypot(a.x - o.x, a.z - o.z) ? b : a));
+    for (let i = 0; i < 12; i++) {
+      const a = o.arah + 1.57 + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * PI) / 6;
+      const b = { x: o.x, y: o.y, z: o.z };
+      const J = KENDARAAN[j.jenis];
+      for (let n = 0; n < 10; n++) gerakkan(this.id, b, sin(a) * 0.26, cos(a) * 0.26, J.r);
+      if (hypot(b.x - o.x, b.z - o.z) < 2.2 || abs(tinggi(this.id, b.x, b.z) - o.y) > 1.6) continue;
+      Object.assign(j, { x: b.x, z: b.z, y: tinggi(this.id, b.x, b.z), arah: o.arah, miringX: 0, miringZ: 0 });
+      return true;
+    }
+    return false;
+  }
   lompat() {
     if (this.naik || !this.diTanah) return false;
     this.vy = this.P.lompat;
     this.diTanah = false;
     return true;
   }
-  /** Kejadian: 'jatuh' (keluar platform Jupiter, sudah dikembalikan), 'mendarat' (dari lompatan tinggi). */
+  /** Kejadian: 'jatuh' (keluar platform Jupiter, sudah dikembalikan), 'mendarat' (dari lompatan tinggi), 'lontar' (bantalan atau geiser). */
   langkah(dt, k) {
     const o = this.o;
     const id = this.id;
@@ -135,18 +151,24 @@ export class Pemain {
       if (this.diTanah && h - o.y > -0.7) {
         o.y += (h - o.y) * min(1, dt * 20);
         if (h > HAMPA) this.aman = { x: o.x, z: o.z };
+        const b = tempat(id).bantal.find((b) => hypot(b.x - o.x, b.z - o.z) < (b.uap ? 1.7 : 1.4));
+        if (b) {
+          this.vy = sqrt(2 * this.P.g * (b.uap ? 20 : 13));
+          this.diTanah = false;
+          kejadian = 'lontar';
+        }
       } else {
         this.vy -= this.P.g * dt;
         const y0 = o.y;
         o.y += this.vy * dt;
         // mendarat; di Jupiter hanya bila memang turun menembus permukaan platform
-        if (this.vy <= 0 && o.y <= h && y0 >= h - 1) {
+        if (this.vy <= 0 && o.y <= h && (id !== 'jupiter' || y0 >= h - 1)) {
           if (this.vy < -3) kejadian = 'mendarat';
           o.y = h;
           this.vy = 0;
           this.diTanah = true;
         } else this.diTanah = false;
-        if (o.y < -16) {
+        if (id === 'jupiter' && o.y < -22) {
           this.pindah(this.aman.x, this.aman.z, o.arah);
           kejadian = 'jatuh';
         }
@@ -171,7 +193,7 @@ export class Pemain {
       if (y < h) tuju.y += (h - y) / f;
     }
     // bangunan tepat di tempat kamera: geser ke samping
-    for (const b of tempat(this.id).halang) {
+    for (const b of halangDekat(this.id, tuju.x, tuju.z)) {
       const [dx, dz] = [tuju.x - b.x, tuju.z - b.z];
       const d = hypot(dx, dz);
       if (d < b.r + 0.6 && tuju.y < b.t && b.r > 0.9) [tuju.x, tuju.z] = [b.x + (dx / (d || 1)) * (b.r + 0.6), b.z + (dz / (d || 1)) * (b.r + 0.6)];

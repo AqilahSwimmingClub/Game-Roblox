@@ -14,3 +14,16 @@ export const NAMA = 'Jelajah Tata Surya';
 export const terbuka = (sisa) => PLANET.map((_, i) => sisa.slice(0, i).every((n) => !n));
 /** Tujuan yang disarankan: planet pertama yang masih punya misi. */
 export const tujuanBerikut = (sisa) => sisa.findIndex((n) => n > 0);
+
+/**
+ * Misi yang ditunjuk panah untuk seorang siswa. Dipilih salah satu dari empat terdekat, berbeda tiap siswa, supaya sekelas menyebar;
+ * misi yang sudah di dekatnya tetap didahulukan. Siswa bebas mengerjakan misi mana pun.
+ */
+export function misiUntuk(uid, misi, { x, z }) {
+  let n = 7;
+  for (const c of String(uid)) n = (n * 31 + c.charCodeAt(0)) % 9973;
+  const jauh = (m) => Math.hypot(m.x - x, m.z - z);
+  const urut = [...misi].sort((a, b) => jauh(a) - jauh(b));
+  if (!urut.length || jauh(urut[0]) < 12) return urut[0] ?? null;
+  return urut[n % Math.min(4, urut.length)];
+}
