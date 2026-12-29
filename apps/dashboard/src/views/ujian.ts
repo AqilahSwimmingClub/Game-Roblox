@@ -50,7 +50,7 @@ const GAME: { id: GameId; ket: string; href: string }[] = [
   { id: 'ekspedisi', ket: 'Berburu artefak, sendiri atau bertim', href: '/ekspedisi/' },
   { id: 'tata-surya', ket: 'Terbang ke empat planet, sendiri atau bertim', href: '/tata-surya/' },
   { id: 'racing', ket: 'Balapan kart 3D, sendiri atau mode Cup bertim', href: '/racing/' },
-  { id: 'city', ket: 'Kota terbuka: mobil, kapal, helikopter, dan pesawat', href: '/city/' },
+  { id: 'city', ket: 'Kota terbuka: motor, mobil, kapal, helikopter, jetpack', href: '/city/' },
 ];
 const gambar = (nama: string) => `${import.meta.env.BASE_URL}tampilan/${nama}.webp`;
 

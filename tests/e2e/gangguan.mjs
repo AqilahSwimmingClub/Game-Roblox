@@ -105,7 +105,7 @@ if (budi) {
     await budi.getByText('Server tidak menjawab').waitFor();
     budi.lepas();
     await JAWAB(budi);
-    cek('jawaban benar yang balasannya terlambat: hasilnya tetap tampil', await budi.getByText('MISI SELESAI!').waitFor({ timeout: 8000 }).then(() => true, () => false), await budi.locator('.soal').innerText());
+    cek('jawaban benar yang balasannya terlambat: hasilnya tetap tampil', await budi.locator('.soal').getByText('MISI SELESAI!').waitFor({ timeout: 8000 }).then(() => true, () => false), await budi.locator('.soal').innerText());
     await budi.getByRole('button', { name: /LANJUT JELAJAH|Tutup soal/ }).first().click();
   }
   cek('poin tidak dobel', await jadi(budi, () => window.__edu.score === 5, null, 5000), await budi.evaluate(() => window.__edu.score));
@@ -118,7 +118,7 @@ if (budi) {
   await budi.waitForTimeout(800);
   await pilih(budi, 'benar');
   await JAWAB(budi);
-  cek('soal yang terbuka saat jeda bisa dijawab setelah Lanjutkan', await budi.getByText('MISI SELESAI!').waitFor({ timeout: 8000 }).then(() => true, () => false), await budi.locator('.soal').innerText().catch(() => ''));
+  cek('soal yang terbuka saat jeda bisa dijawab setelah Lanjutkan', await budi.locator('.soal').getByText('MISI SELESAI!').waitFor({ timeout: 8000 }).then(() => true, () => false), await budi.locator('.soal').innerText().catch(() => ''));
   if (await budi.getByRole('button', { name: 'LANJUT JELAJAH' }).count()) await budi.getByRole('button', { name: 'LANJUT JELAJAH' }).click();
   else await budi.getByRole('button', { name: 'Tutup soal' }).click();
 
@@ -131,7 +131,7 @@ if (budi) {
   await pilih(budi, 'benar');
   const tekan = Date.now();
   await JAWAB(budi);
-  cek('soal yang terbuka saat sinyal putus bisa dijawab setelah tersambung', await budi.getByText('MISI SELESAI!').waitFor({ timeout: 20_000 }).then(() => true, () => false), await budi.locator('.soal').innerText().catch(() => ''));
+  cek('soal yang terbuka saat sinyal putus bisa dijawab setelah tersambung', await budi.locator('.soal').getByText('MISI SELESAI!').waitFor({ timeout: 20_000 }).then(() => true, () => false), await budi.locator('.soal').innerText().catch(() => ''));
   console.log(`  dijawab ${Date.now() - tekan} ms setelah JAWAB`);
 
   // ---------- memori grafis habis ----------
