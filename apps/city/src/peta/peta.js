@@ -10,6 +10,18 @@ export const SEL = 6.25;
 export const NX = LEBAR / SEL; // 600 petak
 export const NZ = PANJANG / SEL; // 920 petak
 const LANGKAH = 5; // jarak titik contoh jalan
+// Permukaan yang digambar sedikit di atas tanah hitungan. Dipakai oleh gambar (dunia/tanah.js) dan pijakan (lapis), jadi kaki tidak tenggelam.
+export const BUND = ['rn', 're', 'rs', 'rw'];
+export const TROTOAR = { lebar: 4.4, tinggi: 0.17, ujung: 13 };
+export const PELATARAN = [[-1220, 760, -790, 892], [-645, 732, -420, 862], [-1675, 720, -1600, 1064], [-52, 184, -20, 222]].map((r) => r.map((v) => Math.round(v / SEL) * SEL));
+/** Aspal bertumpuk tipis per ruas supaya tidak berkedip; tengahnya sedikit cembung. */
+export const tinggiAspal = (e) => 0.02 + (e.i % 5) * 0.012;
+export const cembung = (e) => (e.melayang ? 0 : 0.05);
+export const bertrotoar = (e) => !e.melayang && !['tanah', 'salju', 'landasan'].includes(e.jenis) && (e.tepi === 'gedung' || e.jenis === 'bulevar' || BUND.includes(e.a));
+export const cakramSimpang = (s) => {
+  const besar = max(...s.ruas.map((e) => (e.jenis === 'landasan' ? 15 : e.lebar)));
+  return { r: BUND.includes(s.id) ? besar * 0.62 : s.ruas.length === 1 ? besar * 0.9 : besar * 0.72, tengah: 0.09, tepi: 0.04 };
+};
 export const LAUT = 0;
 
 const bukit = (x, z) => (derau(x / 210 + 50, z / 210 + 50) - 0.5) * 2 + (derau(x / 82 + 9, z / 82 + 31) - 0.5) * 0.8;
@@ -271,6 +283,36 @@ class Peta {
     hasil.y = hasil.jalan ? j.y : t;
     hasil.air = !hasil.jalan && t < LAUT - 0.35;
     return hasil;
+  }
+  /** Tinggi permukaan yang terlihat (aspal, trotoar, simpang, pelataran) di sekitar kaki, atau -1e9 bila tidak ada. */
+  lapis(x, z, y) {
+    let h = -1e9;
+    const coba = (t) => t > h && t < y + 0.7 && (h = t);
+    const isi = this.kotak.get(floor(x / 50) * 1000 + floor(z / 50));
+    for (let q = 0; isi && q < isi.length; q += 2) {
+      const [e, k] = [isi[q], isi[q + 1]];
+      const [ax, az] = [e.x[k], e.z[k]];
+      const [dx, dz] = [e.x[k + 1] - ax, e.z[k + 1] - az];
+      const p = dx * dx + dz * dz;
+      const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / p));
+      const [ex, ez] = [x - ax - dx * t, z - az - dz * t];
+      const d = hypot(ex, ez);
+      const L = e.lebar / 2;
+      if (d > L + TROTOAR.lebar) continue;
+      const alas = e.y[k] + (e.y[k + 1] - e.y[k]) * t;
+      if (d <= L) coba(alas + tinggiAspal(e) + cembung(e) * (1 - d / L));
+      else if (bertrotoar(e)) {
+        const bundar = BUND.includes(e.a);
+        if (bundar ? ex * dz - ez * dx > 0 : min(k * e.langkah, e.total - (k + 1) * e.langkah) >= TROTOAR.ujung) coba(alas + TROTOAR.tinggi);
+      }
+    }
+    for (const s of (this.cakram ??= Object.values(this.simpang).filter((s) => s.ruas.length).map((s) => ({ x: s.x, y: s.y, z: s.z, ...cakramSimpang(s) })))) {
+      if (abs(s.x - x) > s.r || abs(s.z - z) > s.r) continue;
+      const d = hypot(s.x - x, s.z - z) / s.r;
+      if (d <= 1) coba(s.y + campur(s.tengah, s.tepi, d));
+    }
+    if (PELATARAN.some(([a, b, c, d]) => x > a && x < c && z > b && z < d)) coba(this.tanah(x, z) + 0.1);
+    return h;
   }
   /** Titik di ruas pada jarak s dari ujung a, digeser l ke kiri. */
   titik(e, s, l = 0) {

@@ -402,7 +402,7 @@ export class Kota {
       r.m.ganti(o.kd, o.cat, r.karakter);
       r.m.jauhkan(n < penuh && r.j < (r.m.jauh ? 42 : 50) ? 0 : 1);
       const l = this.peta.lantai(r.x, r.z, o.y + 2, (r.lt ??= {}));
-      const tanah = l.air ? 0 : l.y;
+      const tanah = l.air ? 0 : max(l.y, this.peta.lapis(r.x, r.z, l.y));
       r.y = lunak(r.y, l.air && o.kd === JALAN_KAKI ? o.y : udara ? max(tanah, o.y) : abs(o.y - tanah) > 2.4 ? o.y : tanah, dt * 7);
       const obj = r.m.obj;
       // teman yang berada tepat di depan kamera tidak menutupi layar
@@ -562,9 +562,13 @@ export class Kota {
   gambar(dt, sudut = 'kejar') {
     const { k, d, saya } = this;
     const lantai = this.peta.lantai(k.x, k.z, k.y + 0.6, (this.lt ??= {}));
-    const tanah = max(lantai.air ? 0 : lantai.y, this.isi.atap(k.x, k.z, k.y + 0.6));
+    const alas = max(lantai.air ? 0 : lantai.y, this.isi.atap(k.x, k.z, k.y + 0.6));
+    const tampak = max(alas, lantai.air && !k.kaki ? 0 : this.peta.lapis(k.x, k.z, k.y + 0.6));
+    const tanah = k.kaki ? tampak : alas;
+    // roda ikut naik ke permukaan yang terlihat; hitungan geraknya tidak berubah
+    this.angkat = lunak(this.angkat ?? 0, k.kaki || k.terbang || k.y - alas > 0.3 ? 0 : max(0, tampak - max(alas, k.y)), dt * 14);
     const e = d.efek;
-    saya.obj.position.set(k.x, k.y, k.z);
+    saya.obj.position.set(k.x, k.y + this.angkat, k.z);
     saya.obj.rotation.y = k.a;
     saya.gerak(dt, { v: k.v, setir: k.setir, drift: k.drift, kena: k.kena, turbo: k.dorong ? 1 : 0, miring: k.miring, dongak: k.dongak, tinggi: max(0, k.y - tanah), gas: 1, jet: k.jet, luncur: k.luncur, renang: k.renang });
     this.mParkir?.gerak(dt, {});

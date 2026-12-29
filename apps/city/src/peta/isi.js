@@ -1,6 +1,6 @@
 /** Isi pulau: bangunan, pohon, dan benda lain, dihitung sekali dan sama di semua HP. Tanpa Three.js; dipakai gambar dan tabrakan. */
 import { acakTitik, derau, halus } from '../../../ekspedisi/src/dunia/derau.js';
-import { peta } from './peta.js';
+import { PELATARAN, peta } from './peta.js';
 import { BANTALAN, HALTE, LEBAR, PANJANG, PULAU, PUNCAK, TEBING, X0, Z0, geserZona, zonaDi } from './zona.js';
 
 const { abs, cos, sin, hypot, floor, max, min, PI } = Math;
@@ -33,7 +33,6 @@ export const TENGARA = [
   ...[0, 1, 2, 3].map((i) => ({ id: 'turbin', nama: 'Kincir Angin', x: 760 - (i % 2) * 40, z: -1130 + i * 115, a: 1.9, r: 2.4, t: 74, bebas: 12 })),
 ];
 /** Pelataran beton: [x0, z0, x1, z1]. Kendaraan melaju di sini seperti di aspal. */
-export const PELATARAN = [[-1220, 760, -790, 892], [-645, 732, -420, 862], [-1675, 720, -1600, 1064], [-52, 184, -20, 222]].map((r) => r.map((v) => Math.round(v / 6.25) * 6.25));
 const CAT = ['#ff8a5c', '#ffc145', '#5bc0eb', '#7bd389', '#f28fad', '#b79ced', '#f6f1e5', '#4aa8a0', '#e8615a', '#8fb8de'];
 /** Tembok kota: bata, semen, krem, dan pastel pudar. */
 const CAT_GEDUNG = ['#cdbfa6', '#a65f46', '#dcd6ca', '#8f9aa3', '#b39272', '#c3c7ca', '#86736a', '#a9b8b6', '#d6bd9d', '#b98f82', '#e4ddd0', '#77838c'];

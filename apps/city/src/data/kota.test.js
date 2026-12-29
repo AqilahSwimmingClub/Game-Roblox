@@ -257,6 +257,50 @@ describe('Berkendara dan pemandu', () => {
   });
 });
 
+describe('Pijakan', () => {
+  it('kaki berpijak di trotoar, aspal, dan simpang yang terlihat, tidak tenggelam', () => {
+    const P = isiPulau();
+    const k = new Kendara(P, 0);
+    k.ganti(JALAN_KAKI);
+    const tinggi = (e, s, l) => {
+      const t = P.peta.titik(e, s, l);
+      k.taruh(t.x, t.z, t.a);
+      for (let i = 0; i < 20; i++) k.langkah(1 / 30, { belok: 0, gas: 0, jx: 0, jy: 0 });
+      return [k.y - t.y, k.terbang];
+    };
+    const kota = P.peta.ruas.filter((e) => e.tepi === 'gedung' && !e.melayang && !['rn', 're', 'rs', 'rw'].includes(e.a) && e.total > 120);
+    expect(kota.length).toBeGreaterThan(5);
+    for (const e of kota) {
+      for (const s of [-1, 1]) {
+        const [h, terbang] = tinggi(e, e.total / 2, s * (e.lebar / 2 + 1.2));
+        expect(h).toBeGreaterThan(0.16);
+        expect(terbang).toBe(false);
+      }
+      expect(tinggi(e, e.total / 2, 0)[0]).toBeGreaterThan(0.06);
+    }
+    const s = P.peta.simpang[kota[0].a];
+    k.taruh(s.x, s.z, 0);
+    for (let i = 0; i < 20; i++) k.langkah(1 / 30, { belok: 0, gas: 0, jx: 0, jy: 0 });
+    expect(k.y - s.y).toBeGreaterThan(0.08);
+  });
+  it('dari jalan ke trotoar lalu ke rumput bisa dilewati berjalan kaki bolak-balik', () => {
+    const P = isiPulau();
+    for (const e of P.peta.ruas.filter((e) => e.tepi === 'gedung' && !e.melayang && e.total > 120))
+      for (const s of [-1, 1]) {
+        const k = new Kendara(P, 0);
+        k.ganti(JALAN_KAKI);
+        const t = P.peta.titik(e, e.total / 2, 0);
+        const ke = t.a + (s * Math.PI) / 2;
+        k.taruh(t.x, t.z, ke);
+        for (let i = 0; i < 40; i++) k.langkah(1 / 30, { belok: 0, gas: 0, jx: 0, jy: 1, arah: ke });
+        const jauh = Math.hypot(k.x - t.x, k.z - t.z);
+        for (let i = 0; i < 90; i++) k.langkah(1 / 30, { belok: 0, gas: 0, jx: 0, jy: 1, arah: ke + Math.PI });
+        expect(jauh).toBeGreaterThan(4);
+        expect((k.x - t.x) * Math.sin(ke) + (k.z - t.z) * Math.cos(ke)).toBeLessThan(jauh - 3);
+      }
+  });
+});
+
 describe('Isi kota', () => {
   const P = isiPulau();
   it('mobil parkir di pinggir jalan, tidak di jalur, dan jauh dari tempat mulai', () => {

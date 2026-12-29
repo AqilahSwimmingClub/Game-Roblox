@@ -58,6 +58,9 @@ export class Kendara {
       const h = r.y + RAMP.tinggi * ((maju + RAMP.panjang) / RAMP.panjang) ** 1.35;
       if (h > l.y && h < y + 1.3) (l.y = h), (l.ramp = r);
     }
+    // kaki berpijak di permukaan yang terlihat: trotoar, aspal, simpang
+    const h = this.kaki ? this.peta.lapis(x, z, y) : -1e9;
+    if (h > l.y) (l.y = h), (l.air = false);
     const t = this.isi.atap(x, z, y);
     if (t > l.y) (l.y = t), (l.jalan = null), (l.air = false);
     return l;

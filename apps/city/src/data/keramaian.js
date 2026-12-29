@@ -113,7 +113,7 @@ export class Pejalan {
     const g = w.sisi * w.samping * max(0, 4.9 - w.geser);
     w.x = p.x + cos(p.a) * g;
     w.z = p.z - sin(p.a) * g;
-    w.y = w.trotoar ? p.y + 0.17 : w.geser + w.samping < 0 ? p.y + 0.03 : max(p.y - 0.4, this.peta.lantai(w.x, w.z, p.y + 1, (this.lt ??= {})).y);
+    w.y = w.trotoar ? max(this.peta.lapis(w.x, w.z, p.y), p.y - 0.4, this.peta.tanah(w.x, w.z)) : w.geser + w.samping < 0 ? max(this.peta.lapis(w.x, w.z, p.y), p.y) : max(p.y - 0.4, this.peta.lantai(w.x, w.z, p.y + 1, (this.lt ??= {})).y);
     w.a = w.diam ? p.a + (w.diam > 0 ? PI : 0) : p.a + (pulang ? PI : 0);
     w.fase = w.diam ? T * 3 + w.awal + w.diam : T * w.v * w.G.langkah + w.awal;
     w.j = j;

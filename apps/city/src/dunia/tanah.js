@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { DERAU, jam } from '../../../racing/src/dunia/bahan.js';
 import { LAPIS, RINCI, mutu, uDetail } from '../../../racing/src/dunia/tekstur.js';
 import { derau, halus } from '../../../ekspedisi/src/dunia/derau.js';
-import { NX, NZ, SEL } from '../peta/peta.js';
+import { BUND, NX, NZ, PELATARAN, SEL, TROTOAR, bertrotoar, cakramSimpang, cembung, tinggiAspal } from '../peta/peta.js';
 import { LEBAR, PANJANG, PUNCAK, X0, Z0, zonaDi } from '../peta/zona.js';
-import { PELATARAN, SEKTOR, SX, SZ } from '../peta/isi.js';
+import { SEKTOR, SX, SZ } from '../peta/isi.js';
 
 const { min, max, floor, hypot, sin, cos } = Math;
 const C = (x) => new THREE.Color(x);
@@ -151,7 +151,7 @@ export function buatLaut(peta) {
 
 // ---------- jalan ----------
 const JENIS = { jalan: 0, bulevar: 1, raya: 1, tanah: 2, salju: 3, jembatan: 4, kayu: 5, layang: 6, landasan: 7 };
-const TROTOAR = 8, SISI = 9, SIMPANG = 10, PENDAR = 11, KERB = 12, LATAR = 13;
+const LANTAI_TROTOAR = 8, SISI = 9, SIMPANG = 10, PENDAR = 11, KERB = 12, LATAR = 13;
 const BLOK = 500;
 /** Semua jalan, trotoar, pagar jembatan, dan simpang; dikelompokkan per blok 500 m supaya yang di luar pandangan tidak digambar. */
 export function buatJalan(peta) {
@@ -162,12 +162,11 @@ export function buatJalan(peta) {
     return blok.get(k);
   };
   const titik = (B, x, y, z, nx, ny, nz, u, v, jenis, ujung) => (B.p.push(x, y, z), B.n.push(nx, ny, nz), B.j.push(u, v, jenis, ujung), B.p.length / 3 - 1);
-  const lapisAtas = (e) => 0.02 + (e.i % 5) * 0.012;
   for (const e of peta.ruas) {
     const [L, jn] = [e.lebar / 2, JENIS[e.jenis]];
-    const naik = lapisAtas(e);
+    const naik = tinggiAspal(e);
     // [geser, tinggi, jenis, normal samping] – pasangan bertetangga membentuk satu pita
-    const pita = [[[-L, naik, jn, 0], [0, naik + (e.melayang ? 0 : 0.05), jn, 0]], [[0, naik + (e.melayang ? 0 : 0.05), jn, 0], [L, naik, jn, 0]]];
+    const pita = [[[-L, naik, jn, 0], [0, naik + cembung(e), jn, 0]], [[0, naik + cembung(e), jn, 0], [L, naik, jn, 0]]];
     if (e.melayang) {
       const dalam = e.jenis === 'kayu' ? 0.5 : 1.3;
       for (const s of [-1, 1]) {
@@ -177,21 +176,21 @@ export function buatJalan(peta) {
         pita.push(pagar, [pagar[1], pagar[0]]);
       }
       pita.push([[L, -dalam, SISI, 0], [-L, -dalam, SISI, 0]]);
-    } else if (e.jenis !== 'tanah' && e.jenis !== 'salju' && e.jenis !== 'landasan') {
-      const lebar = e.tepi === 'gedung' || e.jenis === 'bulevar' || BUND.includes(e.a) ? 4.4 : 0;
-      if (lebar) for (const s of [-1, 1]) {
+    } else if (bertrotoar(e)) {
+      const { lebar } = TROTOAR;
+      for (const s of [-1, 1]) {
         if (BUND.includes(e.a) && s < 0) continue; // sisi dalam bundaran
-        const isi = [[s * L, 0, KERB, -s], [s * L, 0.17, KERB, -s], [s * L, 0.17, TROTOAR, 0], [s * (L + lebar), 0.17, TROTOAR, 0], [s * (L + lebar), 0.17, KERB, s], [s * (L + lebar), -0.9, KERB, s]];
+        const isi = [[s * L, 0, KERB, -s], [s * L, TROTOAR.tinggi, KERB, -s], [s * L, TROTOAR.tinggi, LANTAI_TROTOAR, 0], [s * (L + lebar), TROTOAR.tinggi, LANTAI_TROTOAR, 0], [s * (L + lebar), TROTOAR.tinggi, KERB, s], [s * (L + lebar), -0.9, KERB, s]];
         for (let k = 0; k < 6; k += 2) pita.push(s > 0 ? [isi[k + 1], isi[k]].reverse() : [isi[k + 1], isi[k]]);
       }
     }
     for (const [a, b] of pita) {
-      const samping = a[2] === TROTOAR || (a[2] === KERB && !e.melayang);
+      const samping = a[2] === LANTAI_TROTOAR || (a[2] === KERB && !e.melayang);
       let lalu = null;
       for (let k = 0; k <= e.n; k++) {
         const s = k * e.langkah;
         const ujung = min(s, e.total - s);
-        if (samping && ujung < 13 && !BUND.includes(e.a)) {
+        if (samping && ujung < TROTOAR.ujung && !BUND.includes(e.a)) {
           lalu = null;
           continue;
         }
@@ -224,17 +223,16 @@ export function buatJalan(peta) {
   // simpang: cakram datar yang menutup pertemuan jalan
   for (const s of Object.values(peta.simpang)) {
     if (!s.ruas.length) continue;
-    const besar = max(...s.ruas.map((e) => (e.jenis === 'landasan' ? 15 : e.lebar)));
+    const { r, tengah, tepi } = cakramSimpang(s);
     const alam = s.ruas.filter((e) => ['tanah', 'salju', 'kayu'].includes(e.jenis));
     const jn = alam.length > s.ruas.length / 2 ? JENIS[alam[0].jenis === 'kayu' ? 'tanah' : alam[0].jenis] : SIMPANG;
-    const r = BUND.includes(s.id) ? besar * 0.62 : s.ruas.length === 1 ? besar * 0.9 : besar * 0.72;
     const B = di(s.x, s.z);
-    const y = s.y + 0.09;
+    const y = s.y + tengah;
     const c = titik(B, s.x, y, s.z, 0, 1, 0, 0, 0, jn, 0);
     const n = 20;
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const q = titik(B, s.x + sin(a) * r, y - 0.05, s.z + cos(a) * r, 0, 1, 0, sin(a) * r, cos(a) * r, jn, 0);
+      const q = titik(B, s.x + sin(a) * r, s.y + tepi, s.z + cos(a) * r, 0, 1, 0, sin(a) * r, cos(a) * r, jn, 0);
       if (i) B.i.push(c, q - 1, q);
     }
   }
@@ -252,7 +250,6 @@ export function buatJalan(peta) {
   }
   return grup;
 }
-const BUND = ['rn', 're', 'rs', 'rw'];
 function bahanJalan() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   m.onBeforeCompile = (s) => {
