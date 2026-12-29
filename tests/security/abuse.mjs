@@ -200,7 +200,7 @@ try {
     // jawaban dalam bentuk tak valid
     const bad = await emit(a, 'answer:submit', { token: q.question.token, answer: { type: 'pg', index: 99 } });
     expect(!bad.ok, 'jawaban tak valid diterima');
-    const ans = q.question.type === 'pg' ? { type: 'pg', index: 0 } : q.question.type === 'bs' ? { type: 'bs', value: true } : q.question.type === 'isian' ? { type: 'isian', text: '1' } : { type: 'jodoh', pairs: q.question.options.map((_, i) => i) };
+    const ans = q.question.type === 'pg' ? { type: 'pg', index: 0 } : q.question.type === 'bs' ? { type: 'bs', value: true } : q.question.type === 'isian' ? { type: 'isian', text: '1' } : q.question.type === 'pgk' ? { type: 'pgk', indices: [0] } : q.question.type === 'kategori' ? { type: 'kategori', values: q.question.options.map(() => 0) } : { type: 'jodoh', pairs: q.question.options.map((_, i) => i) };
     const r = await emit(a, 'answer:submit', { token: q.question.token, answer: ans });
     expect(r.ok, `jawab: ${r.error}`);
     const after = await scoreOf(5);

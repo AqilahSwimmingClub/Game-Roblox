@@ -103,6 +103,7 @@ try {
         await page.getByRole('button', { name: 'JAWAB' }).waitFor({ timeout: 10000 });
         await shot(page, `w-${label}-soal`);
         if (await page.locator('.opsi button').count()) await page.locator('.opsi button:not([disabled])').first().click();
+        else if (await page.locator('.kategori').count()) for (const x of await page.locator('.kategori .label').all()) await x.locator('button').first().click();
         else if (await page.locator('.jodoh select').count()) for (const s of await page.locator('.jodoh select').all()) await s.selectOption({ index: 1 });
         else await page.locator('input.field').fill('1');
         await page.getByRole('button', { name: 'JAWAB' }).click();
