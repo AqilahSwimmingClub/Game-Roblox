@@ -165,7 +165,8 @@ export class Efek {
       o.scale.setScalar(Math.max(0.001, q.besar * (q.emas ? 1.22 : 1)));
       o.updateMatrix();
       k.setMatrixAt(i, o.matrix);
-      k.setColorAt(i, q.emas ? W.set('#ffb800') : W.setHSL((0.52 + i * 0.13 + this.t * 0.05) % 1, 0.95, 0.6));
+      // kuning sampai biru saja: ungu khusus kotak palsu
+      k.setColorAt(i, q.emas ? W.set('#ffb800') : W.setHSL(0.34 + 0.22 * sin(i * 1.7 + this.t * 0.4), 0.95, 0.58));
     }
     k.instanceMatrix.needsUpdate = true;
     if (k.instanceColor) k.instanceColor.needsUpdate = true;

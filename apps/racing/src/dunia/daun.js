@@ -109,7 +109,7 @@ export const cemaraDaun = (hijau, salju = false) => {
       const [c, s] = [cos(a), sin(a)];
       const y = 1.35 + i * 0.74;
       const turun = 0.5;
-      isi.push({ p: [c * pj * 0.52, y - turun * pj * 0.4, s * pj * 0.52], u: [-s * pj * 0.74, 0, c * pj * 0.74], v: [c * pj * 0.56, -turun * pj * 0.56, s * pj * 0.56], n: satuan([c * 0.8, 0.75, s * 0.8]), w: C(hijau).multiplyScalar(0.55 + f * 0.3).lerp(C('#ffffff'), salju ? 0.35 : 0), w2: C(hijau).multiplyScalar(0.95 + f * 0.3).lerp(C('#ffffff'), salju ? 0.9 : 0) });
+      isi.push({ p: [c * pj * 0.52, y - turun * pj * 0.4, s * pj * 0.52], u: [-s * pj * 0.74, 0, c * pj * 0.74], v: [c * pj * 0.56, -turun * pj * 0.56, s * pj * 0.56], n: satuan([c * 0.8, 0.75, s * 0.8]), w: C(hijau).multiplyScalar(0.55 + f * 0.3).lerp(C('#ffffff'), salju ? 0.06 : 0), w2: C(hijau).multiplyScalar(0.95 + f * 0.3).lerp(C('#ffffff'), salju ? 0.5 + 0.3 * (j % 2) : 0) });
     }
   for (const a of [0, PI / 2]) isi.push({ p: [0, 7.1, 0], u: [cos(a) * 0.75, 0, sin(a) * 0.75], v: [0, 1.15, 0], n: [0, 1, 0], w: C(hijau).multiplyScalar(0.8), w2: C(hijau).lerp(C('#ffffff'), salju ? 0.85 : 0.1) });
   return [dahan(7, 0.24, '#5b4030'), kartu('jarum', isi)];

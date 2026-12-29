@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { derau } from '../../../ekspedisi/src/dunia/derau.js';
 import { LEBAR, TEPI } from '../balap/fisika.js';
-import { LAPIS, RINCI, uDetail } from './tekstur.js';
+import { DERAU_CEPAT, LAPIS, RINCI, mutu, uAcak, uDetail } from './tekstur.js';
 import { BAHAN, DERAU, b, gabung, gumpal, jam, kotak, kotakHalus, tabung, taruh } from './bahan.js';
 
 const POLA = { aspal: 0, beton: 1, batu: 2, kayu: 3, pasir: 4, es: 5, kaca: 6, logam: 7 };
@@ -44,7 +44,7 @@ export function pita(L, profil, { dari = 0, sampai = L.panjang, langkah = L.lang
 export function bahanJalan(a, rinci) {
   const j = a.jalan;
   const m = new THREE.MeshStandardMaterial({ roughness: j.kasar, metalness: j.pola === 'logam' ? 0.85 : j.pola === 'kaca' ? 0.5 : 0, side: a.alam === 'layang' ? THREE.DoubleSide : THREE.FrontSide });
-  const u = { uJam: jam, uW1: { value: w(j.warna) }, uW2: { value: w(j.kedua) }, uBahu: { value: w(j.bahu) }, uT1: { value: w(j.tepi[0]) }, uT2: { value: w(j.tepi[1]) }, uBasah: { value: j.basah }, uPijar: { value: j.pijar ?? 0 }, uRetak: { value: w(j.retak ?? '#000') }, uDetail };
+  const u = { uJam: jam, uW1: { value: w(j.warna) }, uW2: { value: w(j.kedua) }, uBahu: { value: w(j.bahu) }, uT1: { value: w(j.tepi[0]) }, uT2: { value: w(j.tepi[1]) }, uBasah: { value: j.basah }, uPijar: { value: j.pijar ?? 0 }, uRetak: { value: w(j.retak ?? '#000') }, uDetail, uAcak };
   const lap = LAPIS_JALAN[j.pola];
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -52,10 +52,10 @@ export function bahanJalan(a, rinci) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         #define POLA ${POLA[j.pola]}
-        varying vec2 vJ; varying vec3 vDunia; uniform float uJam, uBasah, uPijar; uniform vec3 uW1, uW2, uBahu, uT1, uT2, uRetak; ${DERAU} ${RINCI}
+        varying vec2 vJ; varying vec3 vDunia; uniform float uJam, uBasah, uPijar; uniform vec3 uW1, uW2, uBahu, uT1, uT2, uRetak; ${DERAU_CEPAT} ${RINCI}
         vec3 gRinci; float gKasar; float gGenang; vec3 gPijar; vec2 gRiak;`)
       .replace('#include <color_fragment>', `
-        float l = vJ.x, d = vJ.y, al = abs(l); vec2 q = vDunia.xz;
+        float l = vJ.x, d = vJ.y, al = abs(l); vec2 q = vDunia.xz; vec4 dq = vec4(dFdx(q), dFdy(q));
         float besar = derau(q * .11), halus = derau(q * 1.7) * .6 + derau(q * 5.3) * .4;
         float jauh = smoothstep(90., 20., length(vViewPosition));
         vec3 c = mix(uW1, uW2, clamp(halus * .55 + besar * .5 - .12, 0., 1.)); gKasar = .9 + halus * .2; gPijar = vec3(0.); gRiak = vec2(0.);
@@ -64,7 +64,7 @@ export function bahanJalan(a, rinci) {
         #if ${lap} >= 0
           // dua ukuran digabung supaya ulangan gambar tidak kentara
           gRinci = rinciUv(${j.pola === 'kayu' ? 'vec2(l * .25, d * .2583)' : `q * ${{ aspal: '1.05', beton: '.24', batu: '.5', pasir: '.16', es: '.12', logam: '.4' }[j.pola] ?? '.4'}`}, ${lap < 0 ? 0 : lap});
-          vec3 r2 = rinciUv(mat2(.8, .6, -.6, .8) * q * ${j.pola === 'kayu' ? '.21' : '.093'}, ${j.pola === 'aspal' ? 1 : lap < 0 ? 0 : lap}); gRinci.x += (r2.x - .5) * .8; gRinci.yz += r2.yz * .5;
+          ${mutu.ringan ? '' : `vec3 r2 = rinciUv(mat2(.8, .6, -.6, .8) * q * ${j.pola === 'kayu' ? '.21' : '.093'}, ${j.pola === 'aspal' ? 1 : lap < 0 ? 0 : lap}); gRinci.x += (r2.x - .5) * .8; gRinci.yz += r2.yz * .5;`}
           c *= 1. + (gRinci.x - .5) * ${{ aspal: '1.55', kayu: '1.9', es: '.7', logam: '.9', pasir: '1.1' }[j.pola] ?? '1.5'};
         #endif
         #if POLA == 0
@@ -96,7 +96,7 @@ export function bahanJalan(a, rinci) {
         float lembap = uBasah * .55; c *= 1. - .42 * max(lembap, gGenang);
         gRiak = (vec2(derau(q * 3. + uJam * 1.4), derau(q * 3. - uJam * 1.1 + 30.)) - .5) * gGenang * .1;
         // bahu dan kerb
-        vec3 rb = rinciUv(q * .3, ${(LAPIS_TANAH[a.id] ?? [beton])[0]}); vec3 bahu = uBahu * (.8 + .16 * besar + (rb.x - .3) * .85); if (al > ${(LEBAR + 0.95).toFixed(2)}) gRinci = rb; float selang = step(.5, fract(d / 4.6));
+        vec3 rb = al > ${(LEBAR + 0.95).toFixed(2)} ? rinciGrad(q * .3, dq.xy * .3, dq.zw * .3, ${(LAPIS_TANAH[a.id] ?? [beton])[0]}) : vec3(.5, 0., 0.); vec3 bahu = uBahu * (.8 + .16 * besar + (rb.x - .3) * .85); if (al > ${(LEBAR + 0.95).toFixed(2)}) gRinci = rb; float selang = step(.5, fract(d / 4.6));
         vec3 kerb = mix(uT1, uT2, selang) * (.78 + .22 * smoothstep(.2, .7, gRinci.x + besar * .4)) * (1. - .3 * smoothstep(.47, .5, abs(fract(d / 2.3) - .5)));
         float diKerb = step(${LEBAR.toFixed(1)}, al) * step(al, ${(LEBAR + 0.95).toFixed(2)});
         c = mix(c, bahu, step(${(LEBAR + 0.95).toFixed(2)}, al)); c = mix(c, kerb, diKerb); gKasar = mix(gKasar, .9, 1. - jalan); gPijar += kerb * diKerb * uPijar * .75;
@@ -106,7 +106,7 @@ export function bahanJalan(a, rinci) {
         diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * gKasar * (1.2 - .4 * gRinci.x) * (1. - uBasah * .35), .05, 1.); roughnessFactor = mix(roughnessFactor, .05, gGenang);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = lekukkan(-vViewPosition, normal, gRinci.yz * (1. - gGenang) * ${rinci > 0.5 ? '1.' : '.6'});
+        ${mutu.ringan ? '' : 'normal = lekukkan(-vViewPosition, normal, gRinci.yz * (1. - gGenang));'}
         normal = normalize(normal - (viewMatrix * vec4(gRiak.x, 0., gRiak.y, 0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gPijar;');
   };
@@ -271,22 +271,24 @@ export class Medan {
     const licin = this.a.jalan.pola === 'es' ? 0.62 : this.a.jalan.basah > 0.6 ? 0.55 : 0.95;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: licin });
     m.onBeforeCompile = (s) => {
-      s.uniforms.uDetail = uDetail;
+      Object.assign(s.uniforms, { uDetail, uAcak });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bobot; varying vec2 vBobot; varying vec3 vDunia; varying vec3 vN0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDunia = position; vN0 = normal; vBobot = bobot;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vBobot; varying vec3 vDunia; varying vec3 vN0; ${DERAU} ${RINCI}\nvec3 gRinci;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vBobot; varying vec3 vDunia; varying vec3 vN0; ${DERAU_CEPAT} ${RINCI}\nvec3 gRinci;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 q = vDunia.xz; float n = derau(q * .23) * .6 + derau(q * .9) * .4; float bj = smoothstep(.25, .75, vBobot.x + (n - .5) * .7), bb = smoothstep(.2, .7, vBobot.y + (n - .5) * .4);
-            gRinci = rinciUv(q * SKALA[${lap[0]}] * .8, ${lap[0]});
-            ${lap[1] !== lap[0] ? `if (bj > .01) gRinci = mix(gRinci, rinciUv(q * SKALA[${lap[1]}] * .8, ${lap[1]}), bj);` : ''}
-            if (bb > .01) gRinci = mix(gRinci, rinciTri(vDunia, vN0, ${lap[2]}, .7), bb);
-            vec3 r2 = rinciUv(mat2(.8, .6, -.6, .8) * q * .047, ${lap[1]}); gRinci.x += (r2.x - .5) * .7; gRinci.yz += r2.yz * .6;
+            vec4 dq = vec4(dFdx(q), dFdy(q)) * .8;
+            ${lap[1] !== lap[0] ? `if (bj < .99) gRinci = rinciGrad(q * SKALA[${lap[0]}] * .8, dq.xy * SKALA[${lap[0]}], dq.zw * SKALA[${lap[0]}], ${lap[0]});
+            if (bj > .01) gRinci = mix(gRinci, rinciGrad(q * SKALA[${lap[1]}] * .8, dq.xy * SKALA[${lap[1]}], dq.zw * SKALA[${lap[1]}], ${lap[1]}), bj);` : `gRinci = rinciUv(q * SKALA[${lap[0]}] * .8, ${lap[0]});`}
+            ${mutu.ringan ? '' : `vec3 pd = vDunia, dx3 = dFdx(pd), dy3 = dFdy(pd); if (bb > .02) { vec3 an = abs(vN0); vec2 qs = an.x > an.z ? pd.zy : pd.xy; vec2 d1 = an.x > an.z ? dx3.zy : dx3.xy, d2 = an.x > an.z ? dy3.zy : dy3.xy; float sk = SKALA[${lap[2]}] * .7; gRinci = mix(gRinci, rinciGrad(qs * sk, d1 * sk, d2 * sk, ${lap[2]}), bb); }
+            vec3 r2 = rinciUv(mat2(.8, .6, -.6, .8) * q * .047, ${lap[1]}); gRinci.x += (r2.x - .5) * .7; gRinci.yz += r2.yz * .6;`}
             diffuseColor.rgb *= (1. + (gRinci.x - .5) * 1.9) * (.84 + .32 * n); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.2 - .4 * gRinci.x), .05, 1.);')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = lekukkan(-vViewPosition, normal, gRinci.yz);');
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${mutu.ringan ? '' : 'normal = lekukkan(-vViewPosition, normal, gRinci.yz);'}`);
     };
     m.customProgramCacheKey = () => `medan-${lap}`;
     const o = new THREE.Mesh(g, m);
     o.receiveShadow = true;
+    o.renderOrder = 1; // setelah benda di depannya, supaya titik yang tertutup tidak dihitung dua kali
     return o;
   }
 }
@@ -330,5 +332,5 @@ export function buatCairan(a, M) {
     if (lava) m.uniforms.jam = jam;
   }
   if (m.uniforms) m.uniforms.jam = jam; // clone tidak boleh memutus jam bersama
-  return new THREE.Mesh(g, m);
+  return Object.assign(new THREE.Mesh(g, m), { renderOrder: 1 });
 }

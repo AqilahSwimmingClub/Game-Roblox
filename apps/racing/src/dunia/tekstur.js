@@ -12,6 +12,18 @@ const larik = (d) => `float[16](${d.map((x) => x.toFixed(4)).join(',')})`;
 
 export const uDetail = { value: null };
 export const uDaun = { value: null };
+/** Mutu Rendah: tanpa lekuk cahaya dan satu contoh gambar per titik. Diisi Sirkuit sebelum bahan pertama dikompilasi. */
+export const mutu = { ringan: false };
+/** Derau dari gambar kecil: satu pengambilan contoh, jauh lebih murah daripada empat hitungan acak. */
+const kotakAcak = new Uint8Array(128 * 128);
+for (let i = 0, x = 12345; i < kotakAcak.length; i++) (x = (x * 1103515245 + 12345) & 0x7fffffff), (kotakAcak[i] = x >> 16);
+const gambarAcak = new THREE.DataTexture(kotakAcak, 128, 128, THREE.RedFormat);
+Object.assign(gambarAcak, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
+export const uAcak = { value: gambarAcak };
+export const DERAU_CEPAT = `
+  uniform sampler2D uAcak;
+  float acak(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float derau(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return textureLod(uAcak, (i + f + .5) / 128., 0.).r; }`;
 /** Dipasang di awal shader. rinciTri = detail pada titik p (m) dengan sisi terdekat ke arah n; rinciUv = detail pada koordinat uv. */
 export const RINCI = `
   precision highp sampler2DArray; uniform sampler2DArray uDetail;
@@ -55,10 +67,10 @@ export function siapkanTekstur(u = 512) {
         }
     }
     const t = new THREE.DataArrayTexture(isi, u, u, 16);
-    Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: u > 256 ? 4 : 1, needsUpdate: true });
+    Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: u > 256 ? 2 : 1, needsUpdate: true });
     uDetail.value = t;
     const daun = new THREE.Texture(d);
-    Object.assign(daun, { colorSpace: THREE.SRGBColorSpace, anisotropy: u > 256 ? 4 : 1, needsUpdate: true });
+    Object.assign(daun, { colorSpace: THREE.SRGBColorSpace, anisotropy: 1, needsUpdate: true });
     uDaun.value = daun;
   }).catch(() => {
     janji = null;

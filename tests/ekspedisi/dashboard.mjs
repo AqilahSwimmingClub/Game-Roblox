@@ -142,7 +142,7 @@ cek('jawaban Ayu', JSON.stringify(await jawab(a, [['q1', 'B'], ['q2', 'A,C'], ['
 if (BALAP) {
   await a.bringToFront();
   await a.waitForFunction(() => __racing.main.fase === 'balap', null, { timeout: 30_000 });
-  await a.evaluate(() => { const b = __racing.main.balap; b.k.d = b.total - 12; b.k.v = 26; b.k.l = 0; });
+  await a.evaluate(() => { const b = __racing.main.balap; b.loncat(b.total - 12, { v: 26 }); });
   cek('bonus finis tercatat lewat Firebase', await a.waitForFunction(() => document.querySelector('#skor').textContent === '500').then(() => true, () => false), await a.textContent('#skor'));
 }
 // login guru habis di tengah ujian: halaman pengatur permainan tidak boleh terlempar ke halaman masuk

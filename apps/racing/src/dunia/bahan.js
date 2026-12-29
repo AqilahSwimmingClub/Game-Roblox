@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { bagian } from '../../../ekspedisi/src/dunia/alat.js';
 
 import { gumpal as gumpalKasar } from '../../../ekspedisi/src/dunia/alat.js';
-import { LAPIS, RINCI, uDaun, uDetail } from './tekstur.js';
+import { LAPIS, RINCI, mutu, uDaun, uDetail } from './tekstur.js';
 export { bola, helai, kapsul, kotak, kotakHalus, tabung } from '../../../ekspedisi/src/dunia/alat.js';
 /** Derau untuk dipakai di dalam shader. */
 export const DERAU = `
@@ -83,12 +83,12 @@ export function serba({ ayun = 0, daun = false, selubung = 0, ...o } = {}) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vSifat.x;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         ${daun ? 'normal = normalize(vNormal);' : ''}
-        if (vLapis > -.5) normal = lekukkan(-vViewPosition, normal, gRinci.yz);
+        ${mutu.ringan ? '' : `if (vLapis > -.5) normal = lekukkan(-vViewPosition, normal, gRinci.yz);`}
         // bulu dan kain menangkap cahaya di tepi siluetnya
-        if (gLapis == 12 || gLapis == 11) { float tp = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.6); diffuseColor.rgb = mix(diffuseColor.rgb, min(vec3(1.), diffuseColor.rgb * 1.5 + .12), tp * (gLapis == 12 ? .8 : .4)); }`)
+        ${mutu.ringan ? '' : `if (gLapis == 12 || gLapis == 11) { float tp = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.6); diffuseColor.rgb = mix(diffuseColor.rgb, min(vec3(1.), diffuseColor.rgb * 1.5 + .12), tp * (gLapis == 12 ? .8 : .4)); }`}`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vSifat.z * 1.3; diffuseColor.rgb *= 1. - vSifat.z * .7;');
   };
-  m.customProgramCacheKey = () => `serba${ayun}${daun}${selubung}`;
+  m.customProgramCacheKey = () => `serba${ayun}${daun}${selubung}${mutu.ringan}`;
   return m;
 }
 export const BAHAN = { serba: serba(), dua: serba({ side: THREE.DoubleSide }), daun: serba({ ayun: 0.022, side: THREE.DoubleSide }), gemulai: serba({ ayun: 0.05, side: THREE.DoubleSide }), rimbun: serba({ ayun: 0.022, side: THREE.DoubleSide, daun: true }), rumput: serba({ ayun: 0.09, side: THREE.DoubleSide, daun: true }) };

@@ -327,11 +327,11 @@ export function hiasi(K) {
       satu(kepala, 0.32, 40, { putar: -1.2, s: 1.2 });
     },
     salju() {
-      tebar(cemara('#2f5a4a', true), 190, { dari: TEPI + 5, sampai: 80, bahan: BAHAN.rimbun, skala: [0.8, 1.9] });
+      tebar(cemara('#2f7a50', true), 190, { dari: TEPI + 5, sampai: 80, bahan: BAHAN.rimbun, skala: [0.8, 1.9] });
       tebar(batu('#8fa3b5'), 60, { sampai: 70, skala: [0.6, 2.6] });
       tebar(kristal(['#a9dcff', '#e2f4ff', '#7fc4f4']), 80, { sampai: 34, skala: [0.7, 2] });
       tebar(gabung(b(bola(0.85, 14, 10), '#f5f9fd', 'salju', { p: [0, 0.7, 0] }), b(bola(0.62, 12, 9), '#f9fcff', 'salju', { p: [0, 1.85, 0] }), b(bola(0.44, 12, 9), '#ffffff', 'salju', { p: [0, 2.7, 0] }), b(kerucut(0.09, 0.6, 6), '#ff8a2a', 'plastik', { p: [0, 2.7, 0.6], r: [PI / 2, 0, 0] }), ...[-1, 1].map((s) => b(bola(0.06, 6, 5), '#1c222a', 'plastik', { p: [s * 0.16, 2.84, 0.4] })), b(cincin(0.45, 0.12, 6, 16), '#e23b3a', 'kain', { p: [0, 2.32, 0], r: [PI / 2, 0, 0] }), b(tabung(0.3, 0.3, 0.5, 12), '#23303e', 'kain', { p: [0, 3.25, 0] }), b(tabung(0.5, 0.5, 0.06, 14), '#23303e', 'kain', { p: [0, 3.02, 0] })), 18, { dari: TEPI + 3, sampai: 22, hadap: true, rapat: true });
-      jauh(gunungJauh('#7f95ab', '#c5d4e2', 190, '#ffffff'), 9, 560, { skala: [0.9, 1.7], y: -30 });
+      jauh(gunungJauh('#4f6680', '#7d95ad', 190, '#ffffff'), 9, 560, { skala: [0.9, 1.7], y: -30 });
       // gua gletser: lorong es biru yang tembus cahaya
       const [g0, g1] = a.gua;
       const potong = [];

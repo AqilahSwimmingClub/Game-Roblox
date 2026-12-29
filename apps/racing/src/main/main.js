@@ -44,6 +44,8 @@ const siap3D = (async () => {
   await new Promise((r) => setTimeout(r, 30)); // lobi tampil dulu
   const [{ Sirkuit }, { Balapan }, { Kart3D }, peta] = await Promise.all([import('../dunia/sirkuit.js'), import('./balapan.js'), import('../dunia/pembalap3d.js'), import('../dunia/peta.js')]);
   mesin = { sirkuit: new Sirkuit(el('kanvas'), kualitas), Balapan, Kart3D, peta };
+  // HP yang terlalu berat: lain kali langsung mutu Rendah, kecuali siswa memilih sendiri
+  mesin.sirkuit.saatBerat = () => ingat.baca('grafis') ?? ingat.tulis('grafis', 'rendah');
   putaran();
   void mesin.sirkuit.muat('pantai');
   pulihkanGrafis(el('kanvas'), { nama: AWALAN, boleh: () => !main?.podium, sebelum: () => main?.simpan(), ringankan: () => ingat.tulis('grafis', 'rendah') });

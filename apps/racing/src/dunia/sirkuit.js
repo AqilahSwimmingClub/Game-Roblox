@@ -15,7 +15,7 @@ import { buatBan, buatPintas } from './pintas3d.js';
 import { Rintangan3D } from './rintangan3d.js';
 import { bendaLangit, kubah, pantulan } from './langit.js';
 import { Lintasan } from './lintasan.js';
-import { siapkanTekstur } from './tekstur.js';
+import { mutu, siapkanTekstur } from './tekstur.js';
 import { majukanGelembung } from './pembalap3d.js';
 
 export const KUALITAS = {
@@ -32,6 +32,7 @@ export class Sirkuit {
   constructor(kanvas, tingkat = 'sedang') {
     const k = (this.k = KUALITAS[tingkat] ?? KUALITAS.sedang);
     this.tingkat = tingkat;
+    mutu.ringan = k.rinci < 0.5;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: kanvas, antialias: k.antialias && !k.pendar, powerPreference: 'high-performance' }));
     this.dprDasar = min(window.devicePixelRatio || 1, k.dpr);
     this.skala = 1;
@@ -105,6 +106,7 @@ export class Sirkuit {
     scene.environment = K.pantul.texture;
     scene.environmentIntensity = a.malam ? 0.95 : 0.7;
     K.langit = kubah(a);
+    K.langit.renderOrder = 2;
     scene.add(K.langit);
     maju(0.15);
     await jeda();
@@ -315,6 +317,13 @@ export class Sirkuit {
     if (this.lama < 2) return;
     this.fps = this.bingkai / this.lama;
     this.bingkai = this.lama = 0;
+    // resolusi sudah paling kecil tetapi masih tersendat 6 detik: bayangan dimatikan
+    this.sendat = this.skala <= 0.5 && this.fps < 28 ? (this.sendat ?? 0) + 1 : 0;
+    if (this.sendat >= 3 && !this.berat) {
+      this.berat = true;
+      this.surya.castShadow = false;
+      this.saatBerat?.();
+    }
     const s = this.fps < 44 ? max(0.5, this.skala - 0.12) : this.fps > 57 ? min(1, this.skala + 0.06) : this.skala;
     if (s !== this.skala) {
       this.skala = s;
