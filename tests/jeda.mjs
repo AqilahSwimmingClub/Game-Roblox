@@ -20,8 +20,8 @@ const cek = (n, ok, info = '') => {
   if (!ok) gagal++;
   console.log(`${ok ? '✓' : '✗'} ${GAME}: ${n}${ok ? '' : ` → ${JSON.stringify(info)}`}`);
 };
-const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-const s = await b.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true });
+const b = await pw.chromium.launch({ ...(process.env.NYATA && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' } } : {}), args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const s = await b.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, bypassCSP: true });
 s.setDefaultTimeout(30_000);
 const galat = [];
 s.on('pageerror', (e) => galat.push(e.message));
