@@ -1,7 +1,7 @@
 /**
  * Dua catatan yang tidak pernah tercampur:
  *   Nilai Ujian  = (bobot benar × 100% + bobot salah × 50%) ÷ bobot seluruh soal × 100; yang belum dijawab bernilai 0.
- *   Uang Kota    = upah misi + bonus jawaban benar + uang jalanan (drift, lompatan, koin). Hanya untuk toko dan podium.
+ *   Uang Kota    = upah misi + bonus jawaban benar + uang jalanan (drift, lompatan, koper rahasia). Hanya untuk toko dan podium.
  */
 import { statusMisi } from '../../../ekspedisi/src/aturan.js';
 import { antreanSoal } from '../../../racing/src/data/aturan.js';

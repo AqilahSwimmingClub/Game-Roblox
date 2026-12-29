@@ -21,6 +21,12 @@ harus((await p.evaluate(() => window.__kota.main.daftarMisi.length)) === 30, '30
 harus((await p.evaluate(() => window.__kota.main.kota.zona)) === 'pantai', 'mulai di zona pilihan');
 await p.waitForSelector('.kartu-tugas:not([hidden])');
 
+// mulai berjalan kaki di samping mobil sendiri, lalu naik
+harus(await p.evaluate(() => window.__kota.main.kota.k.kaki && window.__kota.main.kota.naikApa[0] === 'masuk'), 'mulai berjalan kaki di samping mobil sendiri');
+await foto('awal');
+await p.click('.aksi-kota .kecil[aria-label^=Naik]');
+await p.waitForFunction(() => window.__kota.main.kota.k.kd === 0);
+
 // gas dan joystick
 const a0 = await keadaan();
 await p.keyboard.down('KeyW');
@@ -36,14 +42,14 @@ await jawab(p, true);
 await p.waitForSelector('.hasil-misi.lulus');
 harus((await p.textContent('.hasil-misi')).includes('MISSION PASSED!'), 'tulisan MISSION PASSED');
 let k = await keadaan();
-harus(k.benar === 1 && k.nilai === (await harap(1, [])) && k.item === 1, `benar mendapat bobot penuh dan dapat item (${k.nilai})`);
+harus(k.benar === 1 && k.nilai === (await harap(1, [])) && k.item === 1, `benar mendapat bobot penuh dan dapat gadget (${k.nilai})`);
 harus(k.skor >= 150, 'uang bertambah 150');
 await keTujuan(p);
 await jawab(p, false);
 await p.waitForSelector('.hasil-misi.separuh');
 harus(/MISI SELESAI \(50%\).*Jawaban yang benar/s.test(await p.textContent('.hasil-misi')), 'tulisan 50% dan kunci jawaban');
 k = await keadaan();
-harus(k.salah === 1 && k.nilai === (await harap(2, [2])) && k.item === 1, `salah mendapat separuh bobot, tanpa item (${k.nilai})`);
+harus(k.salah === 1 && k.nilai === (await harap(2, [2])) && k.item === 1, `salah mendapat separuh bobot, tanpa gadget (${k.nilai})`);
 harus((await p.textContent('#misi')) === '2/30', 'progres 2/30');
 
 // garasi: ganti kendaraan dan belanja; skor tidak berkurang
@@ -108,6 +114,26 @@ await p.waitForFunction(() => !window.__kota.main.kota.k.terbang, null, { timeou
 await p.click('.aksi-kota .kecil[aria-label^=Naik]');
 await p.waitForFunction((kd) => window.__kota.main.kota.k.kd === kd, kdTadi, { timeout: 10_000 });
 harus(true, 'mendarat meluncur, lalu naik kendaraan yang sama');
+
+// pinjam mobil yang diparkir, lalu kembalikan dengan mengganti kendaraan
+const pinjam = await p.evaluate(() => {
+  const { kota } = window.__kota.main;
+  const m = kota.parkiran.isi.find((q) => q.kd === 1);
+  const lama = { x: kota.k.x, z: kota.k.z, a: kota.k.a, y: kota.k.y };
+  kota.keluar();
+  kota.k.taruh(m.x + Math.cos(m.a) * 2.4, m.z - Math.sin(m.a) * 2.4, m.a, m.y);
+  return { i: m.i, lama };
+});
+await p.waitForSelector('.aksi-kota .kecil[aria-label="Naik mobil pinjaman"]', { timeout: 10_000 });
+await foto('pinjam');
+await p.click('.aksi-kota .kecil[aria-label="Naik mobil pinjaman"]');
+harus(await p.evaluate((i) => window.__kota.main.kota.k.kd === 1 && window.__kota.main.kota.hilang.has(i), pinjam.i), 'mobil parkir bisa dipinjam');
+await p.evaluate(({ lama }) => {
+  const { kota } = window.__kota.main;
+  kota.ganti(5);
+  kota.taruh(lama);
+}, pinjam);
+harus(await p.evaluate(() => window.__kota.main.kota.hilang.size === 0 && window.__kota.main.kota.catKini === window.__kota.main.milik.cat), 'mobil pinjaman kembali ke tempat parkirnya');
 
 // muat ulang di tengah permainan
 await p.evaluate(() => window.__kota.main.simpan());

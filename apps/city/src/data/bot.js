@@ -2,13 +2,13 @@
 import { sisaWaktu } from '../../../ekspedisi/src/aturan.js';
 import { KelasSimulasi as Dasar } from '../../../racing/src/data/bot.js';
 import { soalBerikut } from '../../../racing/src/data/aturan.js';
-import { PEMBALAP } from '../../../racing/src/data/pembalap.js';
 import { KENDARAAN, jelajah, nomorKendaraan } from '../gerak/kendaraan.js';
 import { peta } from '../peta/peta.js';
 import { HALTE } from '../peta/zona.js';
 import { antreanSoal, batasJalanan } from './aturan.js';
 import { susunMisi } from './misi.js';
 import { bacaKota, tulisKota } from './pos.js';
+import { WARGA } from './warga.js';
 
 /** Pendaftaran bot sama dengan Djawas Racing; yang berbeda caranya bergerak. */
 export class KelasSimulasi extends Dasar {
@@ -26,26 +26,13 @@ export class KelasSimulasi extends Dasar {
       const q = pos?.[uid] ? bacaKota(pos[uid]) : null;
       const g = P.titik(e, Math.min(e.total - 8, 14 + n * 6), (n % 2 ? 1 : -1) * e.lebar * 0.22);
       this.bot.push({
-        uid, absen: p.absen, k: (n * 7 + 3) % PEMBALAP.length, cat: n % 5, kd: [0, 1, 9, 10, 2, 3, 7][n % 7], x: q?.x ?? g.x, y: q?.y ?? g.y, z: q?.z ?? g.z, a: q?.a ?? g.a, v: 0, uang: q?.uang ?? 0,
-        laju: 22 + ((n * 5) % 9), pintar: 0.45 + ((n * 7) % 10) / 20, jawab: { ...jawab?.[uid] }, antre: antreanSoal(id, uid), kuis: 0, kena: 0, no: 0, titik: null,
+        uid, absen: p.absen, k: (n * 7 + 3) % WARGA.length, cat: n % 5, kd: [0, 1, 9, 10, 2, 3, 7][n % 7], x: q?.x ?? g.x, y: q?.y ?? g.y, z: q?.z ?? g.z, a: q?.a ?? g.a, v: 0, uang: q?.uang ?? 0,
+        laju: 22 + ((n * 5) % 9), pintar: 0.45 + ((n * 7) % 10) / 20, jawab: { ...jawab?.[uid] }, antre: antreanSoal(id, uid), kuis: 0, titik: null,
         misi: susunMisi({ jumlah: id.length, kunci: `${s.kode}-${p.absen}`, zona: meta?.zona, detik: ((meta?.durasi ?? 30) * 60) / Math.max(1, id.length) }),
       });
     }
-    this.stop ??= [s.pantau('meta', (m) => (this.meta = m)), s.pantau('pos', (v) => this.#lihat(v ?? {}))];
+    this.stop ??= [s.pantau('meta', (m) => (this.meta = m))];
     this.jam ??= setInterval(() => this.#langkah(), 1000);
-  }
-  /** Roket dari pemain sungguhan mengenai bot. */
-  #lihat(v) {
-    this.catat ??= {};
-    for (const [uid, t] of Object.entries(v)) {
-      const o = uid.startsWith('bot-') ? null : bacaKota(t);
-      if (!o) continue;
-      this.orang = { ...this.orang, [uid]: o };
-      if (o.ev?.jenis !== 'r' || this.catat[uid] === o.ev.no) continue;
-      this.catat[uid] = o.ev.no;
-      const x = this.bot.find((y) => y.absen === o.ev.absen);
-      if (x) x.kena = 3;
-    }
   }
   #langkah() {
     const m = this.meta;
@@ -58,15 +45,13 @@ export class KelasSimulasi extends Dasar {
       } else if (m.status !== 'berjalan' || kini < m.mulai + 3400 || sisaWaktu(m, kini) <= 0) continue;
       else this.#maju(b);
       b.pernah = true;
-      const s = b.kuis > 0 ? 'q' : b.kena > 0 ? 'x' : b.selesai ? 'f' : 'n';
-      kirim[`${this.sesi.akar}/pos/${b.uid}`] = tulisKota({ ...b, s, misi: Object.keys(b.jawab).length, ev: b.evSisa > 0 ? b.ev : null });
+      const s = b.kuis > 0 ? 'q' : b.selesai ? 'f' : 'n';
+      kirim[`${this.sesi.akar}/pos/${b.uid}`] = tulisKota({ ...b, s, misi: Object.keys(b.jawab).length, ev: null });
     }
     if (Object.keys(kirim).length) void this.sesi.toko.perbarui(kirim);
   }
   #maju(b) {
     const P = peta();
-    if (b.evSisa > 0) b.evSisa--;
-    if (b.kena > 0) return void (b.kena--, (b.v = 0));
     if (b.kuis > 0) {
       b.v = 0;
       if (--b.kuis === 0) void this.#jawab(b);
@@ -114,11 +99,5 @@ export class KelasSimulasi extends Dasar {
     b.menunggu = false;
     if (!r) return void (b.kuis = 3);
     b.jawab[id] = r.catatan;
-    // sesekali meluncurkan roket ke pemain sungguhan yang dekat
-    const dekat = Object.entries(this.orang ?? {}).find(([, o]) => o.s === 'n' && Math.hypot(o.x - b.x, o.z - b.z) < 140);
-    if (r.benar && dekat && Math.random() < 0.3) {
-      const p = await this.sesi.toko.baca(`${this.sesi.akar}/peserta/${dekat[0]}`);
-      if (p) Object.assign(b, { ev: { jenis: 'r', no: ++b.no % 36, absen: p.absen }, evSisa: 4 });
-    }
   }
 }

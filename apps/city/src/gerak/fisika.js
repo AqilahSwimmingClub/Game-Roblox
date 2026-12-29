@@ -31,7 +31,7 @@ export class Kendara {
   }
   ganti(kd) {
     this.kd = kd;
-    this.w = watak(kd, this.karakter, this.naikkan);
+    this.w = watak(kd, this.naikkan);
     this.udara = this.w.medan === 'udara';
     this.kaki = this.w.medan === 'kaki';
     this.autoDarat = false;

@@ -15,7 +15,7 @@ Permainan selalu individu. Urutan soal diacak per siswa dan tidak berulang.
 
 | | Nilai Ujian (0–100) | Uang Kota |
 |---|---|---|
-| Dari | jawaban saja | misi, koin, drift, lompatan |
+| Dari | jawaban saja | misi, koper rahasia, drift, lompatan |
 | Benar | 100% bobot soal | 150, plus satu item |
 | Salah | 50% bobot soal | 60, tanpa item |
 | Belum dijawab | 0 | 0 |
@@ -57,3 +57,12 @@ GAME=city node tests/ekspedisi/dashboard.mjs     # Dashboard → main → Hasil 
 - Halte bus kilat dalam 800 m dari tujuan terkunci, kecuali siswa tertinggal dari waktu. Kecepatan jelajah naik sampai 45% bila tujuannya jauh.
 - Tahap `kaki` hanya selesai bila siswa turun dari kendaraan; tahap `cincin` ditembus dengan jetpack atau kendaraan udara.
 - Posisi dikirim dengan ketelitian 0,2 m dan tetap paling banyak 40 huruf, jadi aturan Firebase tidak berubah.
+
+## Kota terbuka
+
+- Siswa mulai berjalan kaki di samping mobilnya. Tombol naik berubah menurut keadaan: Masuk (kendaraan sendiri), Pinjam (mobil parkir di dekatnya), Panggil (kendaraan sendiri dikirim ke tempatnya).
+- Mobil pinjaman hanya berpindah di HP peminjamnya, lalu kembali ke tempat parkir saat siswa ganti kendaraan atau meminjam yang lain.
+- `data/keramaian.js`: letak mobil parkir, koper rahasia (+25 Uang Kota), dan warga. Letaknya dihitung dari peta dan jam server, jadi tidak ada data yang dikirim.
+- `data/gadget.js`: Nitro, Panggil Heli, dan Drone Antar. Semuanya hanya untuk diri sendiri; tidak ada yang mengganggu teman.
+- `data/warga.js`: 20 karakter. `public/warga.webp` berisi potretnya, 5 × 4.
+- Semua karakter sama kuatnya; yang membedakan hanya peningkatan dari toko.

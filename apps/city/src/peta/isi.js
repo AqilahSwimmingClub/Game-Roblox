@@ -35,6 +35,8 @@ export const TENGARA = [
 /** Pelataran beton: [x0, z0, x1, z1]. Kendaraan melaju di sini seperti di aspal. */
 export const PELATARAN = [[-1220, 760, -790, 892], [-645, 732, -420, 862], [-1675, 720, -1600, 1064], [-52, 184, -20, 222]].map((r) => r.map((v) => Math.round(v / 6.25) * 6.25));
 const CAT = ['#ff8a5c', '#ffc145', '#5bc0eb', '#7bd389', '#f28fad', '#b79ced', '#f6f1e5', '#4aa8a0', '#e8615a', '#8fb8de'];
+/** Tembok kota: bata, semen, krem, dan pastel pudar. */
+const CAT_GEDUNG = ['#cdbfa6', '#a65f46', '#dcd6ca', '#8f9aa3', '#b39272', '#c3c7ca', '#86736a', '#a9b8b6', '#d6bd9d', '#b98f82', '#e4ddd0', '#77838c'];
 const CAT_MASA = ['#dfe7f5', '#c3cff0', '#9fb4e8', '#e8e1fa', '#b5e3ea'];
 const PETI = ['#d94f3d', '#2f7fc1', '#e8a33d', '#3f9b6b', '#8d99a6', '#6a4c93'];
 
@@ -96,7 +98,7 @@ class Isi {
           if (this.gedung.some((g) => hypot(g.x - p.x, g.z - p.z) < (g.rr + hypot(lebar, dalam) / 2) * 0.86)) continue;
           const tengah = halus(420, 60, hypot(p.x, p.z));
           const h = masa ? 16 + q(4) ** 2 * 62 : 8 + floor(q(4) * 3) * 3 + (pantai ? 6 + q(6) * 26 : q(5) > 0.45 ? tengah * q(6) * 38 : 0);
-          const w = masa ? CAT_MASA[floor(q(7) * 5)] : CAT[floor(q(7) * 10)];
+          const w = masa ? CAT_MASA[floor(q(7) * 5)] : CAT_GEDUNG[floor(q(7) * 12)];
           const y = min(...sudut.map(([x, z]) => P.tanah(x, z))) - 0.3;
           const rendah = !masa && h < 15;
           this.gedung.push({ x: p.x, z: p.z, rr: hypot(lebar, dalam) / 2 });
@@ -120,7 +122,7 @@ class Isi {
           const tengah = halus(420, 40, hypot(u, v));
           const h = masa ? 22 + q(5) * 58 : 14 + q(5) * (10 + tengah * 34);
           this.gedung.push({ x: u, z: v, rr });
-          this.#tambah(masa ? 'menara' : 'gedung', u, v, { y: min(...[-1, 1].flatMap((a) => [-1, 1].map((b) => P.tanah(u + (a * lebar) / 2, v + (b * lebar) / 2)))) - 0.3, a: 0, s: [lebar, h, lebar], w: masa ? CAT_MASA[floor(q(6) * 5)] : CAT[floor(q(6) * 10)], kotak: [lebar / 2, lebar / 2], t: h });
+          this.#tambah(masa ? 'menara' : 'gedung', u, v, { y: min(...[-1, 1].flatMap((a) => [-1, 1].map((b) => P.tanah(u + (a * lebar) / 2, v + (b * lebar) / 2)))) - 0.3, a: 0, s: [lebar, h, lebar], w: masa ? CAT_MASA[floor(q(6) * 5)] : CAT_GEDUNG[floor(q(6) * 12)], kotak: [lebar / 2, lebar / 2], t: h });
         }
   }
   /** Apakah titik ini pelataran beton. */

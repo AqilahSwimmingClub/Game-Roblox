@@ -1,9 +1,10 @@
-/** Permainan di dunia: kendaraan sendiri, teman, misi, item, koin, dan kamera. Tampilan tombol ada di main.js. */
+/** Permainan di dunia: berjalan kaki, kendaraan sendiri dan pinjaman, teman, misi, gadget, koper, dan kamera. Tampilan tombol ada di main.js. */
 import * as THREE from 'three';
 import { batasJalanan } from '../data/aturan.js';
-import { MUNCUL_LAGI, NILAI_CINCIN, NILAI_KOIN, koin } from '../data/koin.js';
+import { MUNCUL_LAGI, NILAI_KOPER, koper, parkir, parkirTerdekat } from '../data/keramaian.js';
 import { bacaKota, tulisKota } from '../data/pos.js';
 import { Armada3D } from '../dunia/armada3d.js';
+import { Keramaian } from '../dunia/keramaian3d.js';
 import { Penanda } from '../dunia/penanda.js';
 import { Kendara, selisih } from '../gerak/fisika.js';
 import { JALAN_KAKI, KENDARAAN, diUdara, jelajah } from '../gerak/kendaraan.js';
@@ -15,7 +16,6 @@ import { suara } from './suara.js';
 const { sin, cos, abs, min, max, hypot, atan2, PI } = Math;
 const lunak = (a, b, k) => a + (b - a) * min(1, k);
 const LAMA_DRONE = 1.7;
-export const JARAK_ROKET = 160;
 
 function papanNama(nama, warna) {
   const c = document.createElement('canvas');
@@ -43,28 +43,30 @@ export class Kota {
   /** saat = { capai(misi), tahap(i, n), kabar(jenis, isi), jam() } — jam: detik bersama semua HP. */
   constructor(dunia, { uid, k, cat = 0, naik = {}, nama, warna, absen }, saat) {
     Object.assign(this, { d: dunia, uid, nama, warna, absen, cat, saat });
+    this.catKini = cat; // mobil pinjaman punya cat sendiri
+    this.hilang = new Set(); // mobil parkir yang sedang dipinjam
+    this.pinjaman = null;
     this.isi = dunia.isi;
     this.peta = dunia.isi.peta;
     this.k = new Kendara(this.isi, k);
     this.k.naikkan = naik;
     this.k.ganti(0);
     this.pandu = new Pandu(this.peta);
-    this.koin = koin(this.peta);
+    this.koper = koper(this.isi);
+    this.parkiran = parkir(this.peta);
     this.lalu = new LaluLintas(this.peta, dunia.k.rinci < 0.5 ? 90 : 150);
-    this.penanda = new Penanda(dunia, this.koin, this.lalu);
+    this.penanda = new Penanda(dunia);
+    this.ramai = new Keramaian(dunia, { parkir: this.parkiran, koper: this.koper, lalu: this.lalu });
     this.saya = new Armada3D(k, 0, cat, { rinci: dunia.k.rinci < 0.5 ? 0.6 : 1, bayangan: dunia.k.bayangan > 0 });
     dunia.scene.add(this.saya.obj);
     this.parkir = null; // kendaraan yang ditinggal saat berjalan kaki
     this.langkahKe = 0;
     this.lawan = new Map();
-    this.roket = [];
-    this.jeli = [];
     this.ambil = new Map();
-    this.efek = { perisai: 0, topeng: 0, aman: 0 };
+    
     this.uang = 0; // uang jalanan
     this.selesai = 0;
     this.jumlah = 0;
-    this.noEv = 0;
     this.mode = 'diam'; // diam | main | kuis | santai
     this.zona = 'kota';
     this.kunjungi = new Set();
@@ -86,12 +88,17 @@ export class Kota {
   }
   keHalte(h, urut = Math.floor(Math.random() * 10)) {
     const s = this.peta.simpang[h.id];
-    // dua belas siswa per ruas, dua-dua berselang-seling, supaya tidak bertumpuk dan tetap dekat haltenya
+    // dua belas siswa per ruas, berderet di tepi kiri jalan supaya tidak bertumpuk dan tetap dekat haltenya
     const darat = s.ruas.filter((e) => !e.melayang);
     const e = darat[Math.floor(urut / 12) % darat.length] ?? s.ruas[0];
     const balik = e.a !== h.id;
-    const jauh = min(e.total - 12, 18 + Math.floor((urut % 12) / 2) * 7);
-    const p = this.peta.titik(e, balik ? e.total - jauh : jauh, ((urut % 2 ? 0.3 : 0.12) * e.lebar) * (balik ? -1 : 1));
+    const jauh = min(e.total - 12, 20 + (urut % 12) * 6.6);
+    // digeser sedikit bila ada tiang di tempat turun atau di depan kameranya
+    const [arah, tepi] = [balik ? -1 : 1, e.lebar / 2 - 1.5];
+    const titik = (s, lat) => this.peta.titik(e, balik ? e.total - s : s, lat * arah);
+    const tiang = (s) => { const t = ((((balik ? e.total - s : s) - 20) * arah) % 38 + 38) % 38; return t < 6 || t > 36.5; }; // lampu jalan berjarak 38 m
+    const lega = (s) => [-4.5, -3, -1.5, 0].every((m) => { const q = titik(s + m, tepi + 1.9); return !this.isi.tabrak(q.x, q.z, 0.8, q.y, {}); }) && !tiang(s);
+    const p = titik([0, 1.6, -1.6, 3.2, 4.8, -3.2, 6.4].map((g) => jauh + g).find(lega) ?? jauh, tepi);
     this.k.taruh(p.x, p.z, p.a + (balik ? PI : 0), p.y);
     this.#sampai();
   }
@@ -110,9 +117,10 @@ export class Kota {
     const { x, z, a, y } = this.k;
     if (kd === JALAN_KAKI && !this.k.kaki) return void this.keluar();
     this.#lepasParkir();
+    this.#kembalikan();
     this.k.ganti(kd);
     this.k.taruh(x, z, a, this.k.lantai(x, z, y + 1).y);
-    this.saya.ganti(kd, this.cat);
+    this.saya.ganti(kd, this.catKini);
     this.pandu.ulang();
     this.kirimLagi = true;
   }
@@ -144,34 +152,54 @@ export class Kota {
     di ??= p;
     k.ganti(JALAN_KAKI);
     k.taruh(di.x, di.z, p.a, di.y);
-    this.saya.ganti(JALAN_KAKI, this.cat);
+    this.saya.ganti(JALAN_KAKI, this.catKini);
     this.parkir = p;
-    this.mParkir ??= new Armada3D(k.karakter, p.kd, this.cat, { rinci: 0.6, bayangan: this.d.k.bayangan > 0 });
-    this.mParkir.ganti(p.kd, this.cat);
+    this.mParkir ??= new Armada3D(k.karakter, p.kd, this.catKini, { rinci: 0.6, bayangan: this.d.k.bayangan > 0 });
+    this.mParkir.ganti(p.kd, this.catKini);
     this.mParkir.kosongkan();
     this.d.scene.add(this.mParkir.obj);
     this.mParkir.obj.position.set(p.x, p.y, p.z);
     this.mParkir.obj.rotation.y = p.a;
     this.#pindahMode();
   }
-  /** Naik lagi: kendaraan yang diparkir bila dekat, atau dikirim ke tempatmu bila jauh. */
+  /** Yang terjadi bila tombol naik ditekan: 'masuk' kendaraan sendiri, 'pinjam' mobil parkir, atau 'panggil' kendaraan sendiri. */
+  get naikApa() {
+    const { k, parkir: p } = this;
+    const j = p && abs(p.y - k.y) < 5 ? hypot(p.x - k.x, p.z - k.z) : 1e9;
+    const m = parkirTerdekat(this.parkiran, k.x, k.y, k.z, this.hilang);
+    if (m && hypot(m.x - k.x, m.z - k.z) < j) return ['pinjam', m];
+    return j < 8 ? ['masuk'] : ['panggil'];
+  }
+  /** Naik mobil parkir di dekatnya, kendaraan yang ditinggal, atau kendaraan sendiri yang dikirim ke tempatmu. */
   masuk() {
     const { k, parkir: p } = this;
     if (!k.kaki || this.tolong || k.terbang) return;
-    const kd = p?.kd ?? 0;
-    const dekat = p && hypot(p.x - k.x, p.z - k.z) < 12 && abs(p.y - k.y) < 5;
+    const [apa, m] = this.naikApa;
+    const kd = apa === 'pinjam' ? m.kd : (p?.kd ?? 0);
+    const di = apa === 'pinjam' ? m : apa === 'masuk' ? p : { x: k.x, z: k.z, a: k.a, y: max(k.y, 0) };
     this.#lepasParkir();
-    const di = dekat ? p : { x: k.x, z: k.z, a: k.a, y: max(k.y, 0) };
+    if (apa === 'pinjam') {
+      this.#kembalikan();
+      this.pinjaman = m.i;
+      this.hilang.add(m.i);
+      this.catKini = m.cat;
+    }
     k.ganti(kd);
     k.taruh(di.x, di.z, di.a, di.y);
-    this.saya.ganti(kd, this.cat);
-    if (!dekat) this.d.efek.pesta(k.x, k.y + 0.5, k.z), this.saat.kabar('dikirim', kd);
+    this.saya.ganti(kd, this.catKini);
+    if (apa === 'panggil') this.d.efek.pesta(k.x, k.y + 0.5, k.z), this.saat.kabar('dikirim', kd);
+    if (apa === 'pinjam') this.saat.kabar('pinjam', kd);
     this.#pindahMode();
+  }
+  /** Mobil pinjaman kembali ke tempat parkirnya. */
+  #kembalikan() {
+    this.hilang.clear();
+    this.pinjaman = null;
+    this.catKini = this.cat;
   }
   #pindahMode() {
     suara.pintu();
     this.pandu.ulang();
-    this.kam.lompat = false;
     this.kirimLagi = true;
     this.saat.kabar('mode');
   }
@@ -182,9 +210,10 @@ export class Kota {
   }
   dandani({ cat = this.cat, naik = this.k.naikkan, karakter = this.k.karakter }) {
     this.cat = cat;
+    if (this.pinjaman === null) this.catKini = cat;
     Object.assign(this.k, { naikkan: naik, karakter });
     this.k.ganti(this.k.kd);
-    this.saya.ganti(this.k.kd, cat, karakter);
+    this.saya.ganti(this.k.kd, this.catKini, karakter);
     this.kirimLagi = true;
   }
 
@@ -256,99 +285,50 @@ export class Kota {
     this.uang += beri;
     this.saat.kabar('uang', { n: beri, sebab });
   }
-  #koin() {
+  #koper() {
     const { k } = this;
-    const kini = this.t;
-    for (const [i, t] of this.ambil) if (kini - t > MUNCUL_LAGI) this.ambil.delete(i);
-    this.koin.sekitar(k.x, k.z, 9, (q) => {
-      if (this.ambil.has(q.i)) return;
-      const d = hypot(q.x - k.x, q.z - k.z);
-      if (q.udara ? d > 7.5 || abs(q.y - k.y - 1.5) > 7 : d > 2.7 || abs(q.y - k.y - 1) > 2.6) return;
-      this.ambil.set(q.i, kini);
+    for (const [i, t] of this.ambil) if (this.t - t > MUNCUL_LAGI) this.ambil.delete(i);
+    this.koper.sekitar(k.x, k.z, 4, (q) => {
+      if (this.ambil.has(q.i) || hypot(q.x - k.x, q.z - k.z) > k.w.r + 1.3 || abs(q.y - k.y - 0.9) > 2.4) return;
+      this.ambil.set(q.i, this.t);
       suara.koin();
-      this.d.efek.pecah(q.x, q.y - 1.5, q.z, true);
-      this.tambahUang(q.udara ? NILAI_CINCIN : NILAI_KOIN, q.udara ? 'Cincin udara' : '');
+      this.d.efek.pecah(q.x, q.y - 1.2, q.z, true);
+      this.tambahUang(NILAI_KOPER, 'Koper rahasia');
     });
   }
 
-  // ---------- item ----------
-  terdekat(jauh = JARAK_ROKET) {
-    let [baik, d] = [null, jauh];
-    for (const r of this.lawan.values()) {
-      if (!r.o || r.o.s === 'q' || r.o.s === 's' || r.o.s === 'm' || r.o.s === 'x') continue;
-      const j = hypot(r.x - this.k.x, r.z - this.k.z);
-      if (j < d) (d = j), (baik = r);
-    }
-    return baik;
-  }
-  /** Mengembalikan false bila belum bisa dipakai. */
+  // ---------- gadget ----------
+  /** Mengembalikan kalimat alasan bila belum bisa dipakai. */
   pakai(n) {
     const { k } = this;
-    if (n === 'nitro') (k.nitro = 1), (k.turbo = 1.6), suara.nitro(), this.saya.ekspresi('senang', 1.4);
-    if (n === 'perisai') (this.efek.perisai = 9), suara.perisai();
-    if (n === 'topeng') (this.efek.topeng = 6), (k.kebal = 6), suara.topeng();
-    if (n === 'jeli') {
-      const [x, z] = [k.x - sin(k.a) * 4, k.z - cos(k.a) * 4];
-      this.#ev({ jenis: 'b', x, z });
-      this.#jeli({ x, z, milik: this.uid });
-      suara.jeli();
+    if (n === 'nitro') {
+      if (k.kaki) return 'Naik kendaraan dulu, baru pakai Nitro.';
+      (k.nitro = 1), (k.turbo = 1.6), suara.nitro();
     }
-    if (n === 'roket') {
-      const r = this.terdekat();
-      if (!r) return false;
-      this.#ev({ jenis: 'r', absen: r.absen });
-      this.roket.push({ dari: this.uid, ke: r.uid, x: k.x, y: k.y, z: k.z, a: k.a, t: 0 });
-      suara.roket();
+    if (n === 'heli') {
+      if (!this.bolehGanti) return 'Mendarat dulu, baru panggil helikopter.';
+      if (this.peta.lantai(k.x, k.z, k.y + 1, {}).air) return 'Helikopter tidak bisa mendarat di air.';
+      this.ganti(5);
+      this.d.efek.pesta(k.x, k.y + 0.5, k.z);
+      this.#pindahMode();
+    }
+    if (n === 'drone') {
+      const t = this.misi?.tahap[this.tahap];
+      if (!t) return 'Drone baru bisa mengantar saat ada misi.';
+      if (k.terbang) return 'Mendarat dulu, baru panggil drone.';
+      this.antar();
     }
     this.kirimLagi = true;
-    return true;
-  }
-  #ev(isi) {
-    this.ev = { ...isi, no: ++this.noEv % 36 };
-    this.evSampai = this.t + 3.5;
-  }
-  #jeli(q) {
-    const y = this.peta.lantai(q.x, q.z, this.k.y + 2, {}).y;
-    this.jeli.push({ ...q, y, a: 0, sampai: this.t + 35, aman: this.t + 1.2 });
-    if (this.jeli.length > 12) this.jeli.shift();
-  }
-  #kena(jenis) {
-    const { k, efek } = this;
-    if (this.mode !== 'main' || this.tolong || efek.aman > 0) return;
-    if (efek.perisai > 0 || efek.topeng > 0) {
-      efek.perisai = 0;
-      efek.aman = 2;
-      suara.tahan();
-      return this.saat.kabar('tahan');
-    }
-    // di udara tidak dijatuhkan, hanya melambat
-    k.kena = 1.5;
-    k.v *= 0.45;
-    k.drift = 0;
-    efek.aman = 6;
-    suara.kena();
-    this.saya.ekspresi('kaget', 1.4);
-    this.d.efek.ledak(k.x, k.y, k.z, jenis === 'jeli' ? '#a05cff' : '#ffb21a');
-    this.kirimLagi = true;
-    this.saat.kabar('kena', jenis);
+    return '';
   }
 
   // ---------- teman ----------
   kabarLawan(uid, { nama, absen, warna }, o, karakter) {
     let r = this.lawan.get(uid);
-    if (!r) this.lawan.set(uid, (r = { uid, x: o.x, y: o.y, z: o.z, a: o.a, evNo: o.ev?.no }));
+    if (!r) this.lawan.set(uid, (r = { uid, x: o.x, y: o.y, z: o.z, a: o.a }));
     const loncat = hypot(o.x - r.x, o.z - r.z) > 90;
     Object.assign(r, { nama, absen, warna, o, karakter, tiba: this.t });
     if (loncat) Object.assign(r, { x: o.x, y: o.y, z: o.z, a: o.a });
-    if (o.ev && o.ev.no !== r.evNo) {
-      r.evNo = o.ev.no;
-      if (o.ev.jenis === 'b') this.#jeli({ x: o.ev.x, z: o.ev.z, milik: uid });
-      else {
-        const ke = o.ev.absen === this.absen ? this.uid : [...this.lawan.values()].find((x) => x.absen === o.ev.absen)?.uid;
-        if (ke) this.roket.push({ dari: uid, ke, x: r.x, y: r.y, z: r.z, a: r.a, t: 0 });
-        if (ke === this.uid && this.mode === 'main') this.saat.kabar('bahaya', nama);
-      }
-    }
   }
   hapusLawan(uid) {
     const r = this.lawan.get(uid);
@@ -417,7 +397,6 @@ export class Kota {
     if (ke) k.taruh(ke.x, ke.z, ke.a, ke.y);
     else k.tolong(t);
     this.tolong = { sebab, f: 0, dari, ke: { x: k.x, y: k.y, z: k.z, a: k.a } };
-    this.efek.aman = 3.5;
     this.kirimLagi = true;
     suara.jemput();
     this.saat.kabar('jemput', sebab);
@@ -439,9 +418,8 @@ export class Kota {
   }
   /** m = masukan tombol. */
   langkah(dt, m) {
-    const { k, efek } = this;
+    const { k } = this;
     this.t += dt;
-    for (const n in efek) efek[n] = max(0, efek[n] - dt);
     m = { ...m, arah: this.kam.a, pad: this.misi?.tahap[this.tahap]?.j === 'mendarat' ? this.misi.tahap[this.tahap] : null };
     k.jelajah = lunak(k.jelajah, this.misi ? jelajah(this.pandu.jarak) : 1.15, dt * 0.8);
     const T = this.saat.jam();
@@ -456,7 +434,8 @@ export class Kota {
       }
       this.#kejadian();
       this.#npc();
-      this.#koin();
+      this.#koper();
+      this.#parkiran();
       if (this.mauKeluar && !k.autoDarat && k.terbang) this.mauKeluar = false;
       if (k.kaki && !k.terbang && !k.renang && (this.langkahKe += k.v * dt) > 1.9) (this.langkahKe = 0), suara.langkah();
       if (this.pandu.langkah(dt, { x: k.x, y: k.y, z: k.z, v: k.v, udara: k.udara || k.kaki })) suara.salahArah(), this.saat.kabar('salah');
@@ -476,7 +455,6 @@ export class Kota {
       this.saat.kabar('zona', z);
     }
     if (this.mode === 'main' && !this.kunjungi.has(z)) this.kunjungi.add(z), this.kunjungi.size > 1 && this.tambahUang(25, 'Zona baru');
-    this.#roketJeli(dt);
   }
   #arahTujuan(p) {
     const t = this.pandu.t;
@@ -511,33 +489,27 @@ export class Kota {
     suara.klakson();
     this.saat.kabar('npc');
   }
-  #roketJeli(dt) {
-    for (const r of this.roket) {
-      r.t += dt;
-      const aku = r.ke === this.uid;
-      const t = aku ? this.k : this.lawan.get(r.ke);
-      if (!t || r.t > 5) {
-        r.habis = true;
-        continue;
-      }
-      r.a = atan2(t.x - r.x, t.z - r.z);
-      const d = hypot(t.x - r.x, t.z - r.z);
-      const maju = min(d, dt * (55 + r.t * 25));
-      r.x += sin(r.a) * maju;
-      r.z += cos(r.a) * maju;
-      r.y = lunak(r.y, t.y + 0.4, dt * 5);
-      if (d - maju > 2.2 || r.t < 0.9) continue;
-      r.habis = true;
-      if (aku) this.#kena('roket');
-      else this.d.efek.ledak(t.x, t.y, t.z, '#ffb21a'), r.dari === this.uid && this.saat.kabar('roketKena', t.nama);
-    }
-    this.roket = this.roket.filter((r) => !r.habis);
-    this.jeli = this.jeli.filter((j) => {
-      if (j.sampai < this.t) return false;
-      if (j.milik === this.uid && j.aman > this.t) return true;
-      if (this.mode === 'main' && !this.tolong && hypot(j.x - this.k.x, j.z - this.k.z) < 2.1 && abs(j.y - this.k.y) < 2.4) return this.#kena('jeli'), false;
-      for (const r of this.lawan.values()) if (r.uid !== j.milik && hypot(j.x - r.x, j.z - r.z) < 1.8) return false;
-      return true;
+  /** Mobil parkir itu padat: kendaraan terdorong ke samping dan melambat. */
+  #parkiran() {
+    const { k } = this;
+    if (k.terbang || k.udara) return;
+    this.parkiran.sekitar(k.x, k.z, 5, (m) => {
+      if (this.hilang.has(m.i) || abs(m.y - k.y) > 2) return;
+      // badan mobil = garis sepanjang arahnya
+      const [dx, dz] = [k.x - m.x, k.z - m.z];
+      const p = max(-1.3, min(1.3, dx * sin(m.a) + dz * cos(m.a))) * (m.kd > 6 ? 0.4 : 1);
+      const [u, v] = [dx - sin(m.a) * p, dz - cos(m.a) * p];
+      const j = hypot(u, v) || 0.01;
+      const r = (m.kd > 6 ? 0.35 : 0.95) + (k.kaki ? 0.35 : k.w.roda2 ? 0.5 : 1);
+      if (j >= r) return;
+      k.x += (u / j) * (r - j);
+      k.z += (v / j) * (r - j);
+      if (k.kaki || abs(k.v) < 6) return;
+      k.v *= 0.6;
+      if (this.sentuhLalu > this.t) return;
+      this.sentuhLalu = this.t + 0.8;
+      k.getar = 0.5;
+      suara.pagar();
     });
   }
 
@@ -556,7 +528,6 @@ export class Kota {
       if (w.sorak <= 0.1) w.ekspresi('senang', 2);
       w.gerak(dt, {});
     }
-    this.#pelindung();
     this.#gerakLawan(dt);
     const e = d.efek;
     if (this.mode === 'main' && !this.tolong) {
@@ -575,12 +546,11 @@ export class Kota {
         e.debu.tambah(k.x + sin(a) * 3, tanah + 0.3, k.z + cos(a) * 3, sin(a) * 6, 0.6, cos(a) * 6, lantai.air ? '#ffffff' : '#cbb995', { lama: 0.8, u0: 0.5, u1: 1.8, a: 0.35 });
       }
     }
-    e.gambarRoket(this.roket);
-    e.gambarJeli(this.jeli.slice(-12));
     e.gambarDrone(this.tolong ? { x: k.x, y: k.y + (k.kd === 2 || k.udara ? 2.2 : k.kaki || k.w.roda2 ? 1.2 : 0.6), z: k.z, a: k.a, f: this.tolong.f } : null);
     e.gambarPanah(this.pandu.salah && this.mode === 'main' && !this.tolong ? this.pandu.panah() : []);
     this.penanda.rute(this.mode === 'main' || this.mode === 'kuis' ? this.pandu.rute?.titik : null);
-    this.penanda.gerak(dt, k, this.ambil, this.T);
+    this.penanda.gerak(k);
+    this.ramai.gerak(dt, k, this.T, this.hilang, this.ambil);
     this.#kamera(dt, sudut, tanah);
     if (this.lampu) {
       const nyala = d.hari.malam;
@@ -589,19 +559,6 @@ export class Kota {
       this.lampu.target.position.set(k.x + sin(k.a) * 24, k.y - 1.5, k.z + cos(k.a) * 24);
     }
     d.gambar(dt, { x: k.x, y: k.y, z: k.z, a: k.a, v: k.v, zona: this.zona }, this.T, this.mode === 'main' && k.dorong && k.v > 12 ? 1 : 0);
-  }
-  #pelindung() {
-    const { efek, saya } = this;
-    if (efek.perisai > 0 && !this.gelembung) {
-      this.gelembung = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { w: { value: new THREE.Color('#4fd0ff') } }, vertexShader: 'varying float f; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.); f = 1. - abs(dot(normalize(normalMatrix * normal), normalize(-q.xyz))); gl_Position = projectionMatrix * q; }', fragmentShader: 'varying float f; uniform vec3 w; void main(){ gl_FragColor = vec4(w * (pow(f, 2.) * 1.5 + .12), 1.); }' }));
-      saya.obj.add(this.gelembung);
-    }
-    if (!this.gelembung) return;
-    this.gelembung.visible = efek.perisai > 0 || efek.topeng > 0;
-    this.gelembung.material.uniforms.w.value.set(efek.topeng > 0 ? '#ffc531' : '#4fd0ff');
-    const s = max(1.5, saya.R.panjang * 0.56) + sin(this.t * 4) * 0.05;
-    this.gelembung.scale.set(s, s * 0.85, s);
-    this.gelembung.position.y = 1.3;
   }
   #kamera(dt, sudut, tanah) {
     const { k, kam } = this;
@@ -629,8 +586,8 @@ export class Kota {
       const naik = k.udara ? max(-2, min(3, -k.vy * 0.16)) : 0;
       mata.set(k.x - sin(kam.a) * j, k.y + tinggi + naik, k.z - cos(kam.a) * j);
       const maju = 4 + cepat * 5;
-      lihat.set(k.x + sin(kam.a) * maju, k.y + tinggi * 0.42 + (k.udara ? k.vy * 0.12 : 0), k.z + cos(kam.a) * maju);
-      fov = 58 + cepat * 9 + (k.dorong ? 8 : 0);
+      lihat.set(k.x + sin(kam.a) * maju, k.y + tinggi * 0.62 + (k.udara ? k.vy * 0.12 : 0), k.z + cos(kam.a) * maju);
+      fov = 55 + cepat * 9 + (k.dorong ? 8 : 0);
     }
     // kamera tidak menembus tanah dan gedung
     for (let i = 1; i <= 4; i++) {
@@ -642,6 +599,10 @@ export class Kota {
       mata.set(k.x + (mata.x - k.x) * g, mata.y + (1 - g) * 1.6, k.z + (mata.z - k.z) * g);
       break;
     }
+    // dan tidak masuk ke badan mobil yang diparkir: kamera naik melewati atapnya
+    const atap = (m, r) => m.kd < 7 && hypot(m.x - mata.x, m.z - mata.z) < r && abs(m.y - k.y) < 3 && (mata.y = max(mata.y, m.y + 3.4));
+    this.parkiran.sekitar(mata.x, mata.z, 3, (m) => !this.hilang.has(m.i) && atap(m, 3));
+    if (this.parkir) atap(this.parkir, 3);
     const bawah = k.lantai(mata.x, mata.z, k.y + 4); // termasuk tanjakan lompat
     mata.y = max(mata.y, (bawah.air ? 0 : bawah.y) + 1.1, tanah + 0.8);
     const s = kam.lompat ? 1 : min(1, dt * (sudut === 'keliling' ? 2.4 : 14));
@@ -661,16 +622,16 @@ export class Kota {
 
   // ---------- kiriman ----------
   tulis() {
-    const { k, efek } = this;
-    const s = this.mode === 'kuis' ? 'q' : k.kena > 0 ? 'x' : efek.topeng > 0 ? 'm' : efek.perisai > 0 ? 's' : k.dorong ? 't' : this.mode === 'santai' ? 'f' : 'n';
-    if (this.ev && this.t > this.evSampai) this.ev = null;
-    return tulisKota({ x: k.x, y: k.y, z: k.z, a: k.v < -0.5 ? k.a : k.gerak, v: this.tolong ? 0 : max(0, k.v), kd: k.kd, k: k.karakter, cat: this.cat, s, uang: this.uang, misi: this.selesai, ev: this.ev });
+    const { k } = this;
+    const s = this.mode === 'kuis' ? 'q' : k.kena > 0 ? 'x' : k.dorong ? 't' : this.mode === 'santai' ? 'f' : 'n';
+    return tulisKota({ x: k.x, y: k.y, z: k.z, a: k.v < -0.5 ? k.a : k.gerak, v: this.tolong ? 0 : max(0, k.v), kd: k.kd, k: k.karakter, cat: this.catKini, s, uang: this.uang, misi: this.selesai, ev: null });
   }
   buang() {
     for (const uid of [...this.lawan.keys()]) this.hapusLawan(uid);
     this.#lepasParkir();
     this.#warga(null);
     this.d.scene.remove(this.saya.obj, this.penanda.obj);
+    this.ramai.buang();
     this.d.efek.bersih();
     if (this.lampu) this.lampu.intensity = 0;
   }

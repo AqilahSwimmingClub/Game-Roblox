@@ -104,7 +104,7 @@ const buruk = await budi.evaluate(async () => {
   for (let i = 0; i < 130; i++) {
     if (i % 13 === 0) kota.ganti((i / 13 + 5) % 12);
     for (const code of tombol) dispatchEvent(new KeyboardEvent(r() < 0.5 ? 'keydown' : 'keyup', { code, bubbles: true }));
-    if (r() < 0.2) kota.pakai(['nitro', 'perisai', 'topeng', 'roket', 'jeli'][Math.floor(r() * 5)]);
+    if (r() < 0.2) kota.pakai(['nitro', 'heli', 'drone'][Math.floor(r() * 3)]);
     if (r() < 0.05) kota.jemput?.('reset');
     await new Promise((k) => setTimeout(k, 90));
     const { k } = kota;

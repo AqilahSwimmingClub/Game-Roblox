@@ -1,11 +1,12 @@
-/** Podium di Bundaran kota: tiga siswa dengan Uang Kota terbanyak bersorak di atas kendaraannya. */
+/** Podium di Bundaran kota: tiga siswa dengan Uang Kota terbanyak berdiri dan bersorak, mobilnya diparkir di belakang. */
 import * as THREE from 'three';
 import { warnaPeserta } from '../../../ekspedisi/src/data/bot-dasar.js';
 import { BAHAN, b, gabung, kotakHalus } from '../../../racing/src/dunia/bahan.js';
+import { JALAN_KAKI } from '../gerak/kendaraan.js';
 import { Armada3D } from './armada3d.js';
 
 const EMAS = ['#ffc62e', '#cfd8e3', '#dc9058'];
-const TINGGI = [2.1, 1.4, 0.85];
+const TINGGI = [1.15, 0.75, 0.45];
 export const juaraKota = (papan) => [...papan].filter((x) => x.skor > 0 || x.selesai).slice(0, 3).map((x) => ({ uid: x.uid, nama: x.nama, skor: x.skor, warna: warnaPeserta(x, x.uid), orang: x }));
 
 /** rupa(baris) = nomor karakter. Mengembalikan fungsi kamera per bingkai; .buang() melepas semuanya. */
@@ -17,18 +18,23 @@ export function pasangPodium(dunia, juara, rupa) {
   const t = P.titik(e, Math.min(e.total / 2, 46));
   grup.position.set(t.x, t.y, t.z);
   grup.rotation.y = t.a;
-  const alas = [b(kotakHalus(16.5, 0.5, 9, 0.2), '#14447f', 'plastik', { p: [0, -0.1, 0] }), b(kotakHalus(16.8, 0.16, 9.300, 0.06), '#ffc62e', 'krom', { p: [0, 0.1, 0] })];
+  const alas = [b(kotakHalus(9.4, 0.4, 4.2, 0.12), '#1a1f29', 'plastik', { p: [0, 0, 0] })];
   const kendaraan = [];
   juara.forEach((j, i) => {
-    const x = [0, -1, 1][i] * 5.1;
+    const x = [0, -1, 1][i] * 2.75;
     const h = TINGGI[i];
-    alas.push(b(kotakHalus(4.8, h, 6.4, 0.15), '#f3f7ff', 'plastik', { p: [x, h / 2 + 0.1, 0] }), b(kotakHalus(5, 0.26, 6.6, 0.08), EMAS[i], 'krom', { p: [x, h + 0.1, 0] }), b(kotakHalus(2.2, h * 0.55, 0.12, 0.05), j.warna, 'plastik', { p: [x, h * 0.5 + 0.1, 3.24] }));
-    const m = new Armada3D(rupa(j.orang), 0, [0, 2, 1][i], { rinci: 0.8, bayangan: dunia.k.bayangan > 0 });
-    m.obj.position.set(x, h + 0.23, 0);
-    m.obj.rotation.y = [0, 0.3, -0.3][i];
+    alas.push(b(kotakHalus(2.6, h, 2.6, 0.06), '#e9ecf1', 'plastik', { p: [x, h / 2 + 0.2, 0] }), b(kotakHalus(2.7, 0.1, 2.7, 0.04), EMAS[i], 'krom', { p: [x, h + 0.2, 0] }), b(kotakHalus(1.5, h * 0.5, 0.08, 0.03), j.warna, 'plastik', { p: [x, h * 0.5 + 0.2, 1.31] }));
+    const buat = (kd, p, a) => {
+      const m = new Armada3D(rupa(j.orang), kd, [0, 2, 1][i], { rinci: 0.8, bayangan: dunia.k.bayangan > 0 });
+      m.obj.position.set(...p);
+      m.obj.rotation.y = a;
+      grup.add(m.obj);
+      return m;
+    };
+    const m = buat(JALAN_KAKI, [x, h + 0.25, 0], [0, 0.25, -0.25][i]);
     m.nanti = i * 0.4;
-    grup.add(m.obj);
     kendaraan.push(m);
+    buat(0, [[0, -1, 1][i] * 4.6, 0, -5.4], [0.5, 0.75, -0.75][i]).kosongkan();
   });
   const panggung = new THREE.Mesh(gabung(alas), BAHAN.serba);
   panggung.castShadow = panggung.receiveShadow = true;
@@ -40,10 +46,10 @@ export function pasangPodium(dunia, juara, rupa) {
   const jalan = (dt, kamera) => {
     w += dt;
     const s = Math.sin(w * 0.32) * 0.42;
-    const jauh = 12.8 * Math.max(1, 1.5 / kamera.aspect);
-    kamera.position.copy(grup.localToWorld(v.set(Math.sin(s) * jauh, 4.6, Math.cos(s) * jauh)));
+    const jauh = 8.2 * Math.max(1, 1.5 / kamera.aspect);
+    kamera.position.copy(grup.localToWorld(v.set(Math.sin(s) * jauh, 2.7, Math.cos(s) * jauh)));
     kamera.up.set(0, 1, 0);
-    kamera.lookAt(grup.localToWorld(v.set(0, 0.5, 0)));
+    kamera.lookAt(grup.localToWorld(v.set(0, 1.15, 0)));
     if (kamera.fov !== 50) (kamera.fov = 50), kamera.updateProjectionMatrix();
     for (const m of kendaraan) {
       if ((m.nanti -= dt) <= 0) m.ekspresi('senang', 1.6), (m.nanti = 2.2 + Math.random());

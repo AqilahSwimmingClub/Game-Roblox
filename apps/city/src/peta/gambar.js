@@ -92,7 +92,7 @@ export function minimap(g, u, o, jangkau = 170) {
   g.save();
   g.clearRect(0, 0, u, u);
   g.beginPath();
-  g.arc(u / 2, u / 2, u / 2 - 3, 0, Math.PI * 2);
+  g.roundRect(3, 3, u - 6, u - 6, u * 0.1);
   g.clip();
   g.fillStyle = '#3692cc';
   g.fillRect(0, 0, u, u);
@@ -106,6 +106,8 @@ export function minimap(g, u, o, jangkau = 170) {
   g.scale(p, p);
   g.drawImage(D, 0, 0);
   g.restore();
+  g.fillStyle = 'rgba(16,24,36,.34)'; // diredupkan supaya rute dan titiknya menonjol
+  g.fillRect(-u, -u, 2 * u, 2 * u);
   if (o.rute?.length > 1) {
     g.strokeStyle = o.warna ?? '#ffb71c';
     g.lineWidth = u * 0.035;
@@ -132,10 +134,10 @@ export function minimap(g, u, o, jangkau = 170) {
   }
   g.restore();
   panah(g, u / 2, u / 2, u * 0.055, 0);
-  g.strokeStyle = 'rgba(255,255,255,.9)';
-  g.lineWidth = 4;
+  g.strokeStyle = 'rgba(12,16,24,.85)';
+  g.lineWidth = 6;
   g.beginPath();
-  g.arc(u / 2, u / 2, u / 2 - 3, 0, Math.PI * 2);
+  g.roundRect(3, 3, u - 6, u - 6, u * 0.1);
   g.stroke();
 }
 /** Kanvas selebar u, setinggi u × BANDING. Peta utuh dengan nama zona, halte, dan siapa saja di mana. */

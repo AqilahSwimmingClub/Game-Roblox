@@ -1,12 +1,14 @@
 /** Bentuk semua benda berulang di kota. Bagian putih murni ikut warna tiap benda; bagian lain tetap. */
 import * as THREE from 'three';
-import { BAHAN, b, bahanGedung, bola, gabung, gumpal, kotak, kotakHalus, serba, tabung } from '../../../racing/src/dunia/bahan.js';
+import { BAHAN, DERAU, b, bahanGedung, bola, gabung, gumpal, kotak, kotakHalus, serba, tabung } from '../../../racing/src/dunia/bahan.js';
 import { cemaraDaun, pakis, palemDaun, pohonDaun, rumputDaun, semakDaun } from '../../../racing/src/dunia/daun.js';
 import { uNyala } from './hari.js';
 
 const { PI } = Math;
 const P = '#ffffff';
 export const LAMPU = [0, 0.6, 2, -1]; // menyala hanya saat gelap
+/** Kaca toko dan rumah: gelap memantul di siang hari, menyala hangat saat gelap. */
+export const KACA_LAMPU = [0.35, 0.08, 3, -1];
 /** Bahan serbaguna dengan warna per benda dan lampu yang menyala di malam hari. */
 export function bahanKota(o) {
   const m = serba(o);
@@ -19,11 +21,73 @@ export function bahanKota(o) {
         if (min(color.r, min(color.g, color.b)) > .985) vColor = instanceColor.rgb;
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNyala;')
-      .replace('totalEmissiveRadiance += diffuseColor.rgb * vSifat.z * 1.3;', 'totalEmissiveRadiance += diffuseColor.rgb * (vSifat.z > 1.5 ? uNyala * 2.6 : vSifat.z * 1.3);')
+      .replace('totalEmissiveRadiance += diffuseColor.rgb * vSifat.z * 1.3;', 'totalEmissiveRadiance += diffuseColor.rgb * (vSifat.z > 1.5 ? uNyala * 2.6 : vSifat.z * 1.3) * step(vSifat.z, 2.5) + vec3(1., .74, .42) * uNyala * .85 * step(2.5, vSifat.z);')
       .replace('diffuseColor.rgb *= 1. - vSifat.z * .7;', 'diffuseColor.rgb *= 1. - min(1., vSifat.z) * .7 * (vSifat.z > 1.5 ? uNyala : 1.);');
   };
   const kunci = m.customProgramCacheKey;
   m.customProgramCacheKey = () => `kota${kunci()}`;
+  m.userData.tetap = true;
+  return m;
+}
+/**
+ * Tembok gedung kota dihitung di kartu grafis: lantai toko beretalase, jendela berbingkai, pita kaca, atau balkon menurut gedungnya,
+ * dan tembok yang sedikit kusam. Tanpa gambar dan tanpa segitiga tambahan.
+ */
+function bahanFasad() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uNyala = uNyala;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vN0; flat varying vec3 vB; flat varying float vA;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vB = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vA = fract(instanceMatrix[3].x * .137 + instanceMatrix[3].z * .271); vP = position * vB; vN0 = normal;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vP, vN0; flat varying vec3 vB; flat varying float vA; uniform float uNyala; ${DERAU}
+        float gKaca, gNyala; vec3 gLampu;
+        // kotak bertepi halus menurut jaraknya, supaya tidak berkedip dari jauh
+        float petak(vec2 c, vec2 a, vec2 b, vec2 f) { vec2 q = smoothstep(a - f, a + f, c) * (1. - smoothstep(b - f, b + f, c)); return q.x * q.y; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        gKaca = gNyala = 0.; gLampu = vec3(0.);
+        if (abs(vN0.y) < .5) {
+          float sisi = abs(vN0.x) > .5 ? 1. : 0.;
+          float lebar = sisi > .5 ? vB.z : vB.x;
+          vec2 w = vec2((sisi > .5 ? vP.z : vP.x) + lebar * .5, vP.y);
+          int gaya = int(vA * 2.999);
+          vec3 dinding = diffuseColor.rgb * (.86 + .2 * derau(w * .35 + vA * 50.)) * (.94 + .1 * derau(w * vec2(3., .6)));
+          dinding *= .8 + .2 * smoothstep(0., 7., w.y);
+          if (w.y < 4.3) {
+            // lantai toko: etalase, papan nama, dan pilar
+            float n = max(1., floor(lebar / 4.6)); vec2 g = vec2(w.x / lebar * n, w.y); vec2 c = vec2(fract(g.x), g.y); float id = floor(g.x) + sisi * 17. + vA * 91.; vec2 f = vec2(fwidth(g.x), fwidth(g.y)) * .7;
+            float r = acak(vec2(id, 3.)); vec3 papan = mix(mix(vec3(.12, .22, .3), vec3(.42, .13, .1), step(.3, r)), mix(vec3(.13, .3, .2), vec3(.75, .6, .3), step(.85, r)), step(.58, r));
+            float etalase = petak(c, vec2(.07, .5), vec2(.93, 2.95), f); float rangka = 1. - petak(vec2(fract(c.x * 3. - .2), c.y), vec2(.04, .5), vec2(.96, 2.4), f * vec2(3., 1.)) * 1.;
+            vec3 isi = mix(vec3(.05, .07, .09), vec3(.2, .22, .22), derau(vec2(g.x * 9. + id, w.y * 2.2)) * smoothstep(2.6, .6, w.y));
+            dinding = mix(dinding * .8, mix(isi, vec3(.16, .17, .18), rangka), etalase);
+            float nama = petak(c, vec2(.05, 3.12), vec2(.95, 3.95), f); dinding = mix(dinding, papan, nama);
+            float huruf = petak(c, vec2(.22, 3.38), vec2(.78, 3.7), f) * step(.42, acak(vec2(floor(c.x * 26.), id))); dinding = mix(dinding, vec3(.92, .9, .84), huruf);
+            gKaca = etalase * (1. - rangka); float buka = step(.28, acak(vec2(id, 8.)));
+            gNyala = gKaca * buka * .55 + huruf * .9 + nama * .12; gLampu = mix(vec3(1., .82, .55), vec3(.85, .93, 1.), step(.7, r));
+          } else {
+            float tl = gaya == 1 ? 3.4 : 3.1; float lj = gaya == 1 ? 1.5 : gaya == 2 ? 3.4 : 2.7; float n = max(1., floor(lebar / lj)); vec2 g = vec2(w.x / lebar * n, (w.y - 4.3) / tl); vec2 c = fract(g), id = floor(g); vec2 f = fwidth(g) * .7;
+            float bingkai, kaca;
+            if (gaya == 1) { kaca = petak(c, vec2(.05, .24), vec2(.95, .92), f); bingkai = petak(c, vec2(-1., .18), vec2(2., .96), f); }
+            else if (gaya == 2) { kaca = petak(c, vec2(.16, .08), vec2(.62, .78), f) + petak(c, vec2(.72, .34), vec2(.9, .78), f); bingkai = petak(c, vec2(.13, .04), vec2(.93, .82), f); }
+            else { kaca = petak(c, vec2(.24, .24), vec2(.485, .8), f) + petak(c, vec2(.515, .24), vec2(.76, .8), f); bingkai = petak(c, vec2(.2, .17), vec2(.8, .85), f); }
+            float atas = step(vB.y - 1.1, w.y); kaca *= 1. - atas; bingkai *= 1. - atas;
+            float q = acak(id + vA * 91. + sisi * 13.), tirai = step(.55, acak(id * 1.7 + 4.)) * step(.5 + .3 * q, c.y);
+            dinding = mix(dinding, gaya == 1 ? diffuseColor.rgb * .45 : diffuseColor.rgb * .5 + .46, bingkai);
+            if (gaya == 0) dinding *= 1. - .35 * petak(c, vec2(.2, .12), vec2(.8, .17), f);
+            // balkon: lantai, pagar, dan bayangannya
+            if (gaya == 2) { float pagar = petak(c, vec2(.08, .0), vec2(.68, .3), f) * (1. - atas); float jeruji = step(.45, fract(c.x * 16.)); dinding = mix(dinding, vec3(.2, .21, .23), pagar * max(jeruji * .8, petak(c, vec2(.08, .27), vec2(.68, .31), f))); kaca *= 1. - pagar * jeruji * .8; dinding *= 1. - .3 * petak(c, vec2(.08, .84), vec2(.68, 1.), f) * (1. - atas); }
+            vec3 langit = mix(vec3(.05, .08, .11), vec3(.17, .24, .3), c.y * .7 + q * .3);
+            dinding = mix(dinding, mix(langit, vec3(.62, .58, .5) * (.7 + .3 * q), tirai * .7), kaca);
+            dinding = mix(dinding, diffuseColor.rgb * .62 + .28, atas);
+            gKaca = kaca * (1. - tirai * .6); gNyala = kaca * step(1. - .42, acak(id * 3.1 + vA * 37. + sisi * 5.)) * (.35 + .5 * q); gLampu = mix(vec3(1., .78, .48), vec3(.8, .9, 1.), step(.8, q));
+          }
+          diffuseColor.rgb = dinding;
+        }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .08, gKaca);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(metalness, .55, gKaca);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gLampu * gNyala * uNyala * 1.1;');
+  };
+  m.customProgramCacheKey = () => 'fasadkota';
   m.userData.tetap = true;
   return m;
 }
@@ -40,10 +104,10 @@ export const bahanBersama = () => (bahan ??= (() => {
     m.userData.tetap = true;
     return m;
   };
-  return { kota: bahanKota(), gedung: gedung({ kaca: '#2b4257' }), menara: gedung({ kaca: '#1c3c66', lampu: ['#7fe0ff', '#d59bff'] }), rimbun: BAHAN.rimbun, daun: BAHAN.daun, rumput: BAHAN.rumput };
+  return { kota: bahanKota(), gedung: bahanFasad(), menara: gedung({ kaca: '#1c3c66', lampu: ['#7fe0ff', '#d59bff'] }), rimbun: BAHAN.rimbun, daun: BAHAN.daun, rumput: BAHAN.rumput };
 })());
 
-const jendela = (x, y, z, l, t, a = 0) => [b(kotak(l + 0.3, t + 0.3, 0.12), '#fbf8f0', 'plastik', { p: [x, y, z], r: [0, a, 0] }), b(kotak(l, t, 0.16), '#ffe9b0', [0.2, 0.1, 0.0, -1], { p: [x, y, z], r: [0, a, 0] }), b(kotak(l - 0.1, t - 0.1, 0.2), '#ffdf9a', LAMPU, { p: [x, y, z], r: [0, a, 0] })];
+const jendela = (x, y, z, l, t, a = 0) => [b(kotak(l + 0.3, t + 0.3, 0.12), '#fbf8f0', 'plastik', { p: [x, y, z], r: [0, a, 0] }), b(kotak(l, t, 0.16), '#ffe9b0', [0.2, 0.1, 0.0, -1], { p: [x, y, z], r: [0, a, 0] }), b(kotak(l - 0.1, t - 0.1, 0.2), '#2c3b47', KACA_LAMPU, { p: [x, y, z], r: [0, a, 0] })];
 /** Atap pelana: x = sepanjang bubungan. */
 function pelana(p, l, t, w) {
   const g = new THREE.BufferGeometry();
@@ -60,7 +124,7 @@ const BUAT = {
   // 16 × 7,2 × 14
   toko: () => gabung(
     b(kotak(16, 7, 14), P, 'beton', { p: [0, 3.5, 0] }), b(kotak(16.4, 0.5, 14.4), '#f7f3e8', 'beton', { p: [0, 7.05, 0] }), b(kotak(16.2, 0.7, 14.2), '#5d6470', 'batu', { p: [0, 0.35, 0] }),
-    b(kotak(11.5, 2.5, 0.2), '#243a4c', 'kaca', { p: [-1.6, 1.95, 7] }), b(kotak(11.2, 2.2, 0.26), '#ffdf9a', LAMPU, { p: [-1.6, 1.95, 7] }), [-4.4, -1.6, 1.2].map((x) => b(kotak(0.16, 2.6, 0.34), '#f7f3e8', 'plastik', { p: [x, 1.95, 7] })),
+    b(kotak(11.5, 2.5, 0.2), '#243a4c', 'kaca', { p: [-1.6, 1.95, 7] }), b(kotak(11.2, 2.2, 0.26), '#2a3843', KACA_LAMPU, { p: [-1.6, 1.95, 7] }), [-4.4, -1.6, 1.2].map((x) => b(kotak(0.16, 2.6, 0.34), '#f7f3e8', 'plastik', { p: [x, 1.95, 7] })),
     b(kotak(2, 2.9, 0.24), '#7a4a2c', 'kayu', { p: [5.9, 1.6, 7] }), tenda(12.4, 3.5, 7, P, '#fdf6e6'), b(kotakHalus(9, 1.2, 0.3, 0.1), '#2b3550', 'plastik', { p: [0, 5.3, 7.1] }), b(kotakHalus(7.6, 0.45, 0.36, 0.1), '#ffd34d', LAMPU, { p: [0, 5.3, 7.12] }),
     b(kotak(2.4, 1.2, 2), '#cfd5dc', 'baja', { p: [4, 7.8, -2] }), [-4, 0, 4].map((x) => jendela(x, 4.2, -7, 1.8, 1.8)), [-1, 1].map((s) => [-3, 2].map((z) => jendela(s * 8, 3.8, z, 1.8, 2, PI / 2)))),
   rumah: () => gabung(
@@ -70,7 +134,7 @@ const BUAT = {
   // satuan 1 × 1 × 1; jendelanya dari bahan
   gedung: () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
   menara: () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
-  atapgedung: () => gabung(b(kotak(1.03, 0.022, 1.03), '#f4efe4', 'beton', { p: [0, 1.002, 0] }), b(kotak(0.94, 0.03, 0.94), '#6d7480', 'beton', { p: [0, 1.004, 0] }), b(kotak(0.3, 0.09, 0.26), '#cfd5dc', 'baja', { p: [0.2, 1.04, 0.1] }), b(kotak(0.16, 0.13, 0.2), P, 'beton', { p: [-0.24, 1.06, -0.2] }), b(kotak(1.02, 0.03, 1.02), P, 'beton', { p: [0, 0.6, 0] }), b(kotak(1.035, 0.12, 1.035), '#39424f', 'batu', { p: [0, 0.06, 0] }), b(kotak(0.86, 0.075, 1.05), '#ffdf9a', LAMPU, { p: [0, 0.062, 0] })),
+  atapgedung: () => gabung(b(kotak(1.012, 0.014, 1.012), '#b9b4aa', 'beton', { p: [0, 1.0, 0] }), b(kotak(0.95, 0.018, 0.95), '#5f646b', 'beton', { p: [0, 1.003, 0] }), b(kotak(0.24, 0.07, 0.2), '#aeb4bb', 'baja', { p: [0.2, 1.04, 0.12] }), b(kotak(0.1, 0.05, 0.12), '#8d949c', 'baja', { p: [0.28, 1.03, -0.22] }), b(kotak(0.18, 0.11, 0.22), P, 'beton', { p: [-0.24, 1.055, -0.2] }), b(tabung(0.06, 0.06, 0.1, 12), '#7a5a42', 'kayu', { p: [-0.26, 1.07, 0.24] }), b(kotak(1.03, 0.02, 1.03), '#3a3f46', 'batu', { p: [0, 0.01, 0] })),
   atapmenara: () => gabung(b(kotak(1.02, 0.012, 1.02), '#7fe9ff', LAMPU, { p: [0, 0.99, 0] }), b(kotak(0.72, 0.09, 0.72), P, 'plastik', { p: [0, 1.04, 0] }), b(kotak(0.74, 0.012, 0.74), '#d59bff', LAMPU, { p: [0, 1.085, 0] }), b(tabung(0.012, 0.02, 0.3, 6), '#dfe6f5', 'krom', { p: [0.1, 1.2, 0.1] }), b(kotak(1.02, 0.008, 1.02), '#7fe9ff', LAMPU, { p: [0, 0.5, 0] }), b(kotak(1.04, 0.07, 1.04), '#33405e', 'baja', { p: [0, 0.035, 0] }), [-1, 1].map((s) => b(kotak(0.03, 1, 0.03), '#eef3ff', 'plastik', { p: [s * 0.5, 0.5, 0.5] }))),
   lampu: () => gabung(b(tabung(0.09, 0.14, 6.6, 8), '#4b5563', 'baja', { p: [0, 3.3, 0] }), b(tabung(0.24, 0.3, 0.6, 8), '#39424f', 'baja', { p: [0, 0.3, 0] }), b(tabung(0.06, 0.06, 2.4, 6), '#4b5563', 'baja', { p: [0, 6.7, 1], r: [PI / 2 - 0.15, 0, 0] }), b(kotakHalus(0.42, 0.16, 1, 0.06), '#39424f', 'baja', { p: [0, 6.9, 2.2] }), b(kotak(0.34, 0.08, 0.85), '#ffe7b0', LAMPU, { p: [0, 6.8, 2.2] })),
   lampumasa: () => gabung(b(kotakHalus(0.22, 6.4, 0.34, 0.08), '#e6ecf8', 'plastik', { p: [0, 3.2, 0] }), b(kotak(0.26, 5.6, 0.1), '#4fe3ff', LAMPU, { p: [0, 3.2, 0.16] }), b(kotakHalus(0.3, 0.2, 2.8, 0.08), '#e6ecf8', 'plastik', { p: [0, 6.4, 1.2] }), b(kotak(0.24, 0.06, 2.4), '#9be8ff', LAMPU, { p: [0, 6.28, 1.3] })),

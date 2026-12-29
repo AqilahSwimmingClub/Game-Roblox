@@ -1,6 +1,6 @@
 /** Layar di atas permainan: Garasi (kendaraan, cat, peningkatan, karakter) dan Peta Besar dengan bus kilat. */
 import { h } from '../../../ekspedisi/src/ui.js';
-import { KELAS, PEMBALAP } from '../../../racing/src/data/pembalap.js';
+import { WARGA } from '../data/warga.js';
 import { CAT, NAIK, sisaUang } from '../data/toko.js';
 import { KENDARAAN } from '../gerak/kendaraan.js';
 import { BANDING, PADAX, PADAZ, petaPenuh } from '../peta/gambar.js';
@@ -48,7 +48,7 @@ export function bukaGarasi(induk, { tab = 'kendaraan', milik, didapat, keadaan, 
         segar();
       } }, h('b', null, n.nama), h('span', { class: 'tingkat', 'aria-label': `Tingkat ${t} dari 3` }, ...[0, 1, 2].map((i) => h('i', { class: i < t ? 'isi' : '' }))), h('small', null, n.ket), harga === undefined ? h('small', null, 'Sudah penuh') : uang(harga));
     })],
-    karakter: ['Karakter', () => PEMBALAP.map((p, i) => kartu({ class: 'kartu-toko muka-toko', 'data-pembalap': i, 'aria-pressed': String(i === keadaan.k), onclick: () => (suara.tekan(), (keadaan.k = i), pakai.karakter(i), segar()) }, h('span', { class: 'muka', style: `--x:${(i % 5) * 25}%;--y:${Math.floor(i / 5) * (100 / 3)}%` }), h('b', null, p.nama), h('small', null, KELAS[p.kelas].nama)))],
+    karakter: ['Karakter', () => WARGA.map((p, i) => kartu({ class: 'kartu-toko muka-toko', 'data-pembalap': i, 'aria-pressed': String(i === keadaan.k), onclick: () => (suara.tekan(), (keadaan.k = i), pakai.karakter(i), segar()) }, h('span', { class: 'muka', style: `--x:${(i % 5) * 25}%;--y:${Math.floor(i / 5) * (100 / 3)}%` }), h('b', null, p.nama), h('small', null, p.ket)))],
   };
   const pesan = h('p', { class: 'pesan-toko', role: 'status' });
   const kurang = (harga) => (pesan.textContent = `Uangmu kurang ${harga - sisaUang(didapat(), milik.habis)}. Selesaikan misi untuk menambah.`);

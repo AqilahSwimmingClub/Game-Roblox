@@ -5,6 +5,7 @@ const isi = (d, w = 'currentColor') => `<path d="${d}" fill="${w}"/>`;
 const G = {
   paket: isi('M24 4 43 13v22L24 44 5 35V13z', '#d99a4e') + isi('M24 4 43 13 24 22 5 13z', '#f1bd78') + isi('M20 6l19 9v7l-5-2v-5L15 8z', '#fff3da') + garis('M24 22v22', 2),
   tolong: isi('M24 42C9 32 4 24 4 16a10 10 0 0 1 20-3 10 10 0 0 1 20 3c0 8-5 16-20 26z', '#ff5d73') + isi('M21 15h6v6h6v6h-6v6h-6v-6h-6v-6h6z', '#fff'),
+  sasaran: isi('M24 5a19 19 0 1 0 0 38 19 19 0 0 0 0-38zm0 6a13 13 0 1 1 0 26 13 13 0 0 1 0-26z', '#fff') + isi('M24 17a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', '#38c8ff') + isi('M22 1h4v9h-4zM22 38h4v9h-4zM1 22h9v4H1zM38 22h9v4h-9z', '#fff'),
   bendera: isi('M9 5h5v38H9z', '#dfe7f5') + isi('M14 7h26l-6 9 6 9H14z', '#fff') + isi('M14 7h9v9h-9zM32 7h8l-6 9h-2zM23 16h9v9h-9z', '#1d2f60'),
   kapsul: isi('M24 4 40 18 24 44 8 18z', '#b07bff') + isi('M24 4 32 18H16z', '#e2ccff') + isi('M16 18h16l-8 26z', '#8a4df0'),
   lompat: garis('M6 40c8 0 10-22 22-26') + isi('M42 8 27 9l9 12z') + garis('M34 40h8', 4),

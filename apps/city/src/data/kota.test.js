@@ -5,9 +5,12 @@ import { Pandu, tahapTercapai } from '../gerak/pandu.js';
 import { isiPulau } from '../peta/isi.js';
 import { HALTE, RUAS, ZONA, didalam, zonaDi } from '../peta/zona.js';
 import { UPAH, antreanSoal, batasJalanan, nilaiUjian, skorKota } from './aturan.js';
+import { GADGET, pilihGadget } from './gadget.js';
+import { JENIS_PARKIR, Pejalan, koper, parkir, parkirTerdekat } from './keramaian.js';
 import { JARAK_PINDAH, KATEGORI, jarakMisi, susunMisi } from './misi.js';
 import { bacaKota, tulisKota } from './pos.js';
 import { rekap } from './rekap.js';
+import { WARGA } from './warga.js';
 
 const jawab = (h) => ({ p1: 'A', t1: 10, h1: h });
 const buat = (n, bobot = () => 10) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i + 1}`, bobot(i)]));
@@ -251,5 +254,53 @@ describe('Berkendara dan pemandu', () => {
     expect(tahapTercapai(t, { x: 3, y: 0, z: 0 }, 0.2)).toBe(false);
     expect(tahapTercapai(t, { x: 3, y: 0, z: 0 }, 0.9)).toBe(true);
     expect(tahapTercapai({ ...t, j: 'mendarat' }, { x: 3, y: 0, z: 0, terbang: true }, 2)).toBe(false);
+  });
+});
+
+describe('Isi kota', () => {
+  const P = isiPulau();
+  it('mobil parkir di pinggir jalan, tidak di jalur, dan jauh dari tempat mulai', () => {
+    const { isi } = parkir(P.peta);
+    expect(isi.length).toBeGreaterThan(150);
+    for (const m of isi) {
+      expect(JENIS_PARKIR).toContain(m.kd);
+      expect(P.tabrak(m.x, m.z, 0.8, m.y, {})).toBeFalsy();
+      for (const h of HALTE) expect(Math.hypot(P.peta.simpang[h.id].x - m.x, P.peta.simpang[h.id].z - m.z)).toBeGreaterThan(60);
+    }
+  });
+  it('mobil parkir terdekat bisa dipinjam sekali, lalu hilang dari tempatnya', () => {
+    const p = parkir(P.peta);
+    const m = p.isi[10];
+    expect(parkirTerdekat(p, m.x + 1, m.y, m.z, new Set())).toBe(m);
+    expect(parkirTerdekat(p, m.x + 1, m.y, m.z, new Set([m.i]))).not.toBe(m);
+  });
+  it('koper rahasia ada di tanah kering dan bisa didatangi', () => {
+    const { isi } = koper(P);
+    expect(isi.length).toBeGreaterThan(80);
+    for (const q of isi) expect(q.y).toBeGreaterThan(1.7), expect(P.tabrak(q.x, q.z, 1, q.y, {})).toBeFalsy();
+  });
+  it('warga sama letaknya di semua HP dan menepi dari kendaraan yang ngebut', () => {
+    const lihat = (mobil, dt = 0.016, n = 1) => {
+      const w = new Pejalan(P.peta);
+      let hasil = [];
+      for (let i = 0; i < n; i++) (hasil = []), w.sekitar(500, dt, 170, 60, 80, mobil, (q) => hasil.push([q.x, q.z]));
+      return hasil;
+    };
+    const diam = { x: 1e6, z: 0, v: 0 };
+    const a = lihat(diam);
+    expect(a.length).toBeGreaterThan(3);
+    expect(lihat(diam)).toEqual(a);
+    const mobil = { x: a[0][0] + 1, z: a[0][1], v: 20 };
+    const b = lihat(mobil, 0.1, 20);
+    expect(Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1])).toBeGreaterThan(1);
+  });
+  it('20 karakter manusia berbeda, beberapa berhijab', () => {
+    expect(WARGA).toHaveLength(20);
+    expect(new Set(WARGA.map((w) => w.nama)).size).toBe(20);
+    expect(WARGA.filter((w) => w.wujud.rambut === 'hijab').length).toBeGreaterThanOrEqual(3);
+  });
+  it('gadget hanya untuk diri sendiri; yang tertinggal lebih sering mendapat drone', () => {
+    for (const r of [0, 0.4, 0.7, 0.99]) for (const t of [true, false]) expect(GADGET[pilihGadget(t, () => r)]).toBeTruthy();
+    expect(pilihGadget(true, () => 0.5)).toBe('drone');
   });
 });

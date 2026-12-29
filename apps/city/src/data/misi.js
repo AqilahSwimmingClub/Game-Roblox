@@ -9,7 +9,7 @@ import { BANTALAN, HALTE, TANJAKAN, zonaDi } from '../peta/zona.js';
 export const KATEGORI = {
   kurir: { nama: 'Kurir Kota', ikon: 'paket', warna: '#ffb02e' },
   tolong: { nama: 'Penyelamat', ikon: 'tolong', warna: '#ff5d73' },
-  kejar: { nama: 'Kejar Target', ikon: 'bendera', warna: '#38c8ff' },
+  kejar: { nama: 'Kejar Waktu', ikon: 'sasaran', warna: '#38c8ff' },
   cari: { nama: 'Pencarian Kapsul', ikon: 'kapsul', warna: '#b07bff' },
   akrobat: { nama: 'Akrobat', ikon: 'lompat', warna: '#5fe08a' },
 };
@@ -32,7 +32,7 @@ const CERITA = {
     salju: [['Mobil Terjebak Salju', 'Berhenti dan tarik mobilnya'], ['Anjing Penyelamat', 'Jemput anjing penyelamat']],
     masa: [['Robot Kehabisan Daya', 'Berhenti dan isi dayanya'], ['Drone Jatuh', 'Ambil drone yang jatuh']],
   },
-  kejar: { kota: [['Balap Keliling Kota']], pantai: [['Lomba Tepi Laut']], hutan: [['Reli Rimba']], bandara: [['Uji Kecepatan Landasan']], salju: [['Slalom Salju']], masa: [['Kejar Cahaya']] },
+  kejar: { kota: [['Paket Kilat Pusat Kota']], pantai: [['Kejar Kapal Terakhir']], hutan: [['Patroli Rimba']], bandara: [['Antar Pilot ke Landasan']], salju: [['Sebelum Badai Salju']], masa: [['Jemput Ilmuwan']] },
   cari: { kota: [['Kapsul Waktu Kota']], pantai: [['Mutiara yang Hilang']], hutan: [['Artefak Rimba']], bandara: [['Kotak Data Pilot']], salju: [['Kristal Es Purba']], masa: [['Inti Energi']] },
   akrobat: { kota: [['Lompatan Bintang']], pantai: [['Terbang di Atas Ombak']], hutan: [['Loncatan Rimba']], bandara: [['Aksi Udara']], salju: [['Lompatan Salju']], masa: [['Lompatan Neon']] },
 };
@@ -173,7 +173,7 @@ export function susunMisi({ jumlah, kunci, zona = 'kota', detik = 40 }) {
       const n = Math.max(2, Math.min(6, Math.round(r.jarak / 160)));
       for (let k = 1; k <= n; k++) {
         const p = r.titik[Math.min(r.titik.length - 1, Math.round(((r.titik.length - 1) * k) / n))];
-        tahap.push({ j: 'gerbang', x: p[0], y: p[1], z: p[2], r: 10, teks: k === n ? 'Lewati gerbang terakhir' : 'Kejar semua gerbang' });
+        tahap.push({ j: 'gerbang', x: p[0], y: p[1], z: p[2], r: 10, teks: k === n ? 'Menuju titik terakhir' : 'Ikuti titik di peta' });
       }
       batas = Math.round(r.jarak / 17 + 12);
     } else if (j === 'cari') {

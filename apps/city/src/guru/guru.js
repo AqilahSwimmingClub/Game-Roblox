@@ -2,7 +2,7 @@
 import { mulaiGuru } from '../../../ekspedisi/src/guru/inti.js';
 import '../../../racing/src/guru/gaya.css';
 import './gaya.css';
-import { pembalapPeserta } from '../../../racing/src/data/pembalap.js';
+import { pembalapPeserta } from '../data/warga.js';
 import { ATURAN_KOTA, UPAH } from '../data/aturan.js';
 import { KelasSimulasi } from '../data/bot.js';
 import { SOAL_CONTOH } from '../data/contoh.js';

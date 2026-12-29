@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import { defineConfig } from 'vite';
 
-/** Berkas yang cukup satu salinan: alamat server dan logo milik Ekspedisi Pulau, tekstur dan gambar karakter milik Djawas Racing. */
+/** Berkas yang cukup satu salinan: alamat server dan logo milik Ekspedisi Pulau, tekstur milik Djawas Racing. */
 const EKSPEDISI = new URL('../ekspedisi/public/', import.meta.url);
 const RACING = new URL('../racing/public/', import.meta.url);
 const isi = (dasar, map) => fs.readdirSync(new URL(map, dasar)).map((f) => [`${map}${f}`, new URL(map + f, dasar)]);
-const daftar = new Map([['eduverse-config.js', new URL('eduverse-config.js', EKSPEDISI)], ...isi(EKSPEDISI, 'merek/'), ...isi(RACING, 'tekstur/'), ['pembalap.webp', new URL('pembalap.webp', RACING)]]);
+const daftar = new Map([['eduverse-config.js', new URL('eduverse-config.js', EKSPEDISI)], ...isi(EKSPEDISI, 'merek/'), ...isi(RACING, 'tekstur/')]);
 const JENIS = { js: 'text/javascript', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' };
 const bersama = {
   name: 'berkas-bersama',
