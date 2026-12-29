@@ -11,7 +11,11 @@ await s.click('[data-pembalap="0"]');
 await s.click('text=BALAPAN');
 await s.waitForFunction(() => window.__racing?.main?.fase === 'balap', null, { timeout: 60_000 });
 const B = (f, x) => s.evaluate(`(${f})(__racing.main.balap, ${JSON.stringify(x ?? null)})`);
-const tunggu = (f, ms = 12_000) => s.waitForFunction(`(${f})(__racing.main.balap)`, null, { timeout: ms }).then(() => true, () => false);
+// diperiksa berkala dari luar halaman: CSP server melarang waitForFunction dengan teks
+const tunggu = async (f, ms = 12_000) => {
+  for (const t = Date.now(); Date.now() - t < ms; await s.waitForTimeout(60)) if (await B(f)) return true;
+  return false;
+};
 /** Beberapa detik permainan tanpa menunggu gambar, dengan masukan tetap. */
 const maju = (detik, m) => s.evaluate(([n, m]) => { const b = __racing.main.balap; const e = []; const asli = b.saat.kabar; b.saat.kabar = (j, i) => (e.push(j), asli(j, i)); for (let i = 0; i < n * 60; i++) b.langkah(1 / 60, m, 'main'); b.saat.kabar = asli; return e; }, [detik, m]);
 const LURUS = { belok: 0, gas: true, drift: false };
