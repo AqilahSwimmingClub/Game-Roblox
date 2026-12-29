@@ -89,6 +89,29 @@ await jari('touchStart', [500, 150]);
 await jari('touchMove', [530, 150]);
 cek('sentuhan di kanan bukan joystick', !(await keadaan()).aktif);
 await jari('touchEnd');
+if (GAME !== 'racing') {
+  const pandang = () => s.evaluate(([w, g]) => { const m = window[w].main; return g === 'city' ? m.kota.kam.a + m.kota.kam.putar : m.pemain.yaw; }, [main, GAME]);
+  const geserKanan = async (dx) => {
+    await s.waitForTimeout(300);
+    const a = await pandang();
+    await jari('touchStart', [500, 150]);
+    for (let i = 1; i <= 5; i++) await jari('touchMove', [500 + (dx * i) / 5, 150]), await keadaan();
+    const d = (await pandang()) - a;
+    await foto(`2-pandang-${dx > 0 ? 'kanan' : 'kiri'}`);
+    await jari('touchEnd');
+    return d;
+  };
+  const [ke, balik] = [await geserKanan(150), await geserKanan(-150)];
+  cek('geser kanan layar memutar pandangan ke dua arah', ke < -0.6 && balik > 0.6, [ke, balik]);
+  if (GAME === 'city') {
+    await s.evaluate(() => { const { kota } = window.__kota.main; Object.assign(kota.k, { x: kota.parkir.x + 2, z: kota.parkir.z, v: 0 }); });
+    await s.click('.aksi-kota .kecil[aria-label^=Naik]');
+    const naik = await s.waitForFunction(() => !window.__kota.main.kota.k.kaki, null, { timeout: 5000 }).then(() => true, () => false);
+    const d = await geserKanan(150);
+    const kembali = await s.waitForFunction(() => Math.abs(window.__kota.main.kota.kam.putar) < 0.08, null, { timeout: 15000 }).then(() => true, () => false);
+    cek('di mobil: bisa menengok, lalu pandangan kembali ke depan sendiri', naik && d < -0.6 && kembali, { naik, d, kembali });
+  }
+}
 
 // dua jempol sekaligus: jalan sambil menekan tombol / memutar kamera
 await jari('touchStart', [90, 280]);

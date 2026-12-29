@@ -474,7 +474,7 @@ class Permainan {
     this.kota.mode = 'main';
     this.#musik();
     this.e.petunjuk.hidden = false;
-    this.e.petunjuk.textContent = 'Menunggu guru memulai. Sentuh kiri layar lalu geser untuk berjalan. Tekan Masuk untuk naik mobilmu, atau pinjam mobil yang diparkir di pinggir jalan.';
+    this.e.petunjuk.textContent = 'Menunggu guru memulai. Sentuh kiri layar lalu geser untuk berjalan, geser kanan layar untuk melihat sekeliling. Tekan Masuk untuk naik mobilmu, atau pinjam mobil yang diparkir di pinggir jalan.';
   }
   #musik() {
     musik(NADA[this.kota.zona] ?? 0, 96);

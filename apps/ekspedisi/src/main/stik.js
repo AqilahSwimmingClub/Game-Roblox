@@ -60,3 +60,34 @@ export class Stik {
     this.stik.style.left = this.stik.style.top = this.stik.style.bottom = '';
   }
 }
+
+/** Geser di luar area joystick untuk memutar pandangan. Dibuat setelah Stik supaya jari yang memegang joystick tidak ikut dihitung. */
+export class GeserKamera {
+  #x = 0;
+  #y = 0;
+  constructor(layar, stik) {
+    const buang = [];
+    this.henti = () => buang.forEach((f) => f());
+    const pasang = (n, fn) => (layar.addEventListener(n, fn), buang.push(() => layar.removeEventListener(n, fn)));
+    let jari = null;
+    pasang('pointerdown', (e) => {
+      if (e.isPrimary) jari = null; // sentuhan lama yang tidak sempat dilaporkan selesai
+      if (jari || e.pointerId === stik.jari) return;
+      jari = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (e.isTrusted) layar.setPointerCapture(e.pointerId);
+    });
+    pasang('pointermove', (e) => {
+      if (jari?.id !== e.pointerId) return;
+      this.#x += e.clientX - jari.x;
+      this.#y += e.clientY - jari.y;
+      [jari.x, jari.y] = [e.clientX, e.clientY];
+    });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pasang(n, (e) => jari?.id === e.pointerId && (jari = null));
+  }
+  /** Jauh geseran [x, y] dalam piksel sejak terakhir diambil. */
+  ambil() {
+    const g = [this.#x, this.#y];
+    this.#x = this.#y = 0;
+    return g;
+  }
+}

@@ -70,7 +70,7 @@ export class Kota {
     this.mode = 'diam'; // diam | main | kuis | santai
     this.zona = 'kota';
     this.kunjungi = new Set();
-    this.kam = { a: 0, dongak: 0, j: 0 };
+    this.kam = { a: 0, putar: 0, tunduk: 0, tahan: 0 };
     this.t = 0;
     this.mata = new THREE.Vector3();
     this.lihat = new THREE.Vector3();
@@ -108,6 +108,7 @@ export class Kota {
   }
   #sampai() {
     this.kam.a = this.k.a;
+    this.kam.putar = this.kam.tunduk = this.kam.tahan = 0;
     this.kam.lompat = true;
     this.pandu.ulang();
     this.d.pindah(this.k);
@@ -420,6 +421,7 @@ export class Kota {
   langkah(dt, m) {
     const { k } = this;
     this.t += dt;
+    this.#lihatSekeliling(dt, m.geser);
     m = { ...m, arah: this.kam.a, pad: this.misi?.tahap[this.tahap]?.j === 'mendarat' ? this.misi.tahap[this.tahap] : null };
     k.jelajah = lunak(k.jelajah, this.misi ? jelajah(this.pandu.jarak) : 1.15, dt * 0.8);
     const T = this.saat.jam();
@@ -560,6 +562,23 @@ export class Kota {
     }
     d.gambar(dt, { x: k.x, y: k.y, z: k.z, a: k.a, v: k.v, zona: this.zona }, this.T, this.mode === 'main' && k.dorong && k.v > 12 ? 1 : 0);
   }
+  /** Geseran jari di kanan layar. Berjalan: pandangan tetap di situ dan jadi arah maju; di kendaraan: kembali ke depan sesaat setelah dilepas. */
+  #lihatSekeliling(dt, [gx, gy] = [0, 0]) {
+    const { k, kam } = this;
+    if (this.mode !== 'main' || this.tolong) return;
+    if (gx || gy) {
+      kam.tahan = 1.5;
+      kam.putar -= gx * 0.0062;
+      kam.tunduk = max(-0.12, min(0.75, kam.tunduk + gy * 0.0045));
+    } else kam.tahan = max(0, kam.tahan - dt);
+    if (k.kaki) (kam.a += kam.putar), (kam.putar = 0);
+    else if (!kam.tahan) {
+      const s = min(1, dt * 3);
+      kam.putar -= selisih(0, kam.putar) * s;
+      kam.putar = selisih(0, kam.putar);
+      kam.tunduk -= kam.tunduk * s;
+    }
+  }
   #kamera(dt, sudut, tanah) {
     const { k, kam } = this;
     const kamera = this.d.kamera;
@@ -580,13 +599,14 @@ export class Kota {
         // berjalan: kamera ikut berputar pelan, dan tidak berputar saat siswa mundur ke arahnya
         const d = selisih(kam.a, k.a);
         if (kam.lompat) kam.a = k.a;
-        else if (k.v > 0.8 && abs(d) < 2.5) kam.a += d * min(1, dt * 1.5);
+        else if (k.v > 0.8 && abs(d) < 2.5 && !kam.tahan) kam.a += d * min(1, dt * 1.5);
       } else kam.a += selisih(kam.a, arah) * (kam.lompat ? 1 : min(1, dt * (k.udara ? 2.6 : k.drift ? 3.2 : 5)));
       const j = jarak * (0.92 + cepat * 0.2) * potret * (this.tolong ? 1.5 : 1);
       const naik = k.udara ? max(-2, min(3, -k.vy * 0.16)) : 0;
-      mata.set(k.x - sin(kam.a) * j, k.y + tinggi + naik, k.z - cos(kam.a) * j);
+      const [a, jd] = [kam.a + kam.putar, j * cos(kam.tunduk)];
+      mata.set(k.x - sin(a) * jd, k.y + tinggi + naik + sin(kam.tunduk) * j, k.z - cos(a) * jd);
       const maju = 4 + cepat * 5;
-      lihat.set(k.x + sin(kam.a) * maju, k.y + tinggi * 0.62 + (k.udara ? k.vy * 0.12 : 0), k.z + cos(kam.a) * maju);
+      lihat.set(k.x + sin(a) * maju, k.y + tinggi * 0.62 + (k.udara ? k.vy * 0.12 : 0), k.z + cos(a) * maju);
       fov = 55 + cepat * 9 + (k.dorong ? 8 : 0);
     }
     // kamera tidak menembus tanah dan gedung

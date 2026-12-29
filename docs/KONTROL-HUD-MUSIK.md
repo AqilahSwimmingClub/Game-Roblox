@@ -87,6 +87,7 @@ Ekspedisi Pulau, Jelajah Tata Surya, Djawas Racing, dan Djawas City Explorer mem
 
 - 45% kiri layar adalah area joystick: bawah, tengah, maupun atas. Lingkaran muncul tepat di jempol dan hilang saat dilepas.
 - Sebelum dipakai pertama kali, contohnya tampil samar di pojok kiri bawah.
+- Sisi kanan layar: digeser = memutar pandangan (Ekspedisi, Tata Surya, City). Di City saat berkendara, pandangan kembali ke depan sendiri 1,5 detik setelah dilepas. Racing tidak memakainya: kameranya selalu mengikuti kart.
 - Peta kecil di sisi kiri: digeser = joystick, diketuk = membuka peta besar.
 - Racing: geser kiri/kanan = setir, makin jauh makin tajam (menggantikan dua tombol panah). Gas, Rem, dan Drift tetap.
 - Uji dengan sentuhan jari: `GAME=city|racing|ekspedisi|tata-surya node tests/joystick.mjs`.
