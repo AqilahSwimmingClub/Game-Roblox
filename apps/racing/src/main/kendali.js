@@ -1,7 +1,7 @@
 /** Tombol sentuh dan papan ketik. Setir satu bidang: jari boleh bergeser dari kiri ke kanan tanpa diangkat. */
-const TOMBOL = { ArrowLeft: 'kiri', KeyA: 'kiri', ArrowRight: 'kanan', KeyD: 'kanan', ArrowUp: 'gas', KeyW: 'gas', ShiftLeft: 'drift', ShiftRight: 'drift', Space: 'drift', KeyE: 'item', Enter: 'item' };
+const TOMBOL = { ArrowLeft: 'kiri', KeyA: 'kiri', ArrowRight: 'kanan', KeyD: 'kanan', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'rem', KeyS: 'rem', ShiftLeft: 'drift', ShiftRight: 'drift', Space: 'drift', KeyE: 'item', Enter: 'item' };
 export class Kendali {
-  constructor({ setir, drift, gas }, saatItem) {
+  constructor({ setir, drift, gas, rem }, saatItem) {
     this.tekan = new Set();
     this.sentuh = 0;
     this.otomatis = true;
@@ -20,7 +20,7 @@ export class Kendali {
     pasang(setir, 'pointerdown', (e) => (e.preventDefault(), e.isTrusted && setir.setPointerCapture(e.pointerId), arah(e)));
     pasang(setir, 'pointermove', (e) => jari.has(e.pointerId) && arah(e));
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pasang(setir, n, (e) => (jari.delete(e.pointerId), hitung()));
-    for (const [el, k] of [[drift, 'sDrift'], [gas, 'sGas']]) {
+    for (const [el, k] of [[drift, 'sDrift'], [gas, 'sGas'], [rem, 'sRem']]) {
       pasang(el, 'pointerdown', (e) => (e.preventDefault(), e.isTrusted && el.setPointerCapture(e.pointerId), this.tekan.add(k), el.classList.add('nyala')));
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pasang(el, n, () => (this.tekan.delete(k), el.classList.remove('nyala')));
     }
@@ -38,7 +38,7 @@ export class Kendali {
   }
   baca() {
     const t = this.tekan;
-    return { belok: this.sentuh || (t.has('kanan') ? 1 : 0) - (t.has('kiri') ? 1 : 0), gas: this.otomatis || t.has('gas') || t.has('sGas'), drift: t.has('drift') || t.has('sDrift') };
+    return { belok: this.sentuh || (t.has('kanan') ? 1 : 0) - (t.has('kiri') ? 1 : 0), gas: this.otomatis || t.has('gas') || t.has('sGas'), drift: t.has('drift') || t.has('sDrift'), rem: t.has('rem') || t.has('sRem') };
   }
   henti() {
     this.lepas.forEach((f) => f());

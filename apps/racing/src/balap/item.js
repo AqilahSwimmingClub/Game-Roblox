@@ -4,7 +4,7 @@ export const ITEM = {
   perisai: { nama: 'Perisai', ket: 'Gelembung penahan item lawan', warna: '#38c8ff' },
   topeng: { nama: 'Topeng Sakti', ket: 'Kebal dan kencang', warna: '#ffd23c' },
   roket: { nama: 'Roket Penjejak', ket: 'Memperlambat pembalap di depan', warna: '#ff4f64' },
-  jeli: { nama: 'Bom Jeli', ket: 'Jebakan lengket di belakangmu', warna: '#a05cff' },
+  jeli: { nama: 'Bom Jeli', ket: 'Kotak palsu ungu di belakangmu', warna: '#a05cff' },
 };
 /** Makin di belakang, makin besar peluang Nitro dan Topeng Sakti. posisi 1..n. */
 export function peluang(posisi, n, emas = false) {

@@ -11,15 +11,18 @@ import { buatCuaca } from './cuaca.js';
 import { Efek, garisCepat } from './efek.js';
 import { gerbangStart, hiasi } from './hias.js';
 import { Medan, buatCairan, buatJalan, buatPagar, pita } from './jalan.js';
+import { buatBan, buatPintas } from './pintas3d.js';
+import { Rintangan3D } from './rintangan3d.js';
 import { bendaLangit, kubah, pantulan } from './langit.js';
 import { Lintasan } from './lintasan.js';
+import { siapkanTekstur } from './tekstur.js';
 import { majukanGelembung } from './pembalap3d.js';
 
 export const KUALITAS = {
-  rendah: { nama: 'Rendah', dpr: 1, bayangan: 0, rinci: 0.4, partikel: 0.35, antialias: false, kartJauh: 0 },
-  sedang: { nama: 'Sedang', dpr: 1.4, bayangan: 1024, rinci: 0.72, partikel: 0.65, antialias: true, kartJauh: 18 },
-  tinggi: { nama: 'Tinggi', dpr: 2, bayangan: 2048, rinci: 1, partikel: 1, antialias: true, kartJauh: 34 },
-  ultra: { nama: 'Ultra', dpr: 2.5, bayangan: 2048, rinci: 1.25, partikel: 1.3, antialias: true, kartJauh: 60, pendar: true },
+  rendah: { nama: 'Rendah', dpr: 1, bayangan: 0, rinci: 0.4, partikel: 0.35, antialias: false, kartJauh: 0, bulu: 0, tekstur: 256 },
+  sedang: { nama: 'Sedang', dpr: 1.4, bayangan: 1024, rinci: 0.72, partikel: 0.65, antialias: true, kartJauh: 18, bulu: 5, tekstur: 512 },
+  tinggi: { nama: 'Tinggi', dpr: 2, bayangan: 2048, rinci: 1, partikel: 1, antialias: true, kartJauh: 34, bulu: 10, tekstur: 512 },
+  ultra: { nama: 'Ultra', dpr: 2.5, bayangan: 2048, rinci: 1.25, partikel: 1.3, antialias: true, kartJauh: 60, pendar: true, bulu: 16, tekstur: 512 },
 };
 const { sin, cos, min, max } = Math;
 const DEBU = { pasir: 1, es: 1 };
@@ -85,6 +88,8 @@ export class Sirkuit {
     const giliran = (this.giliran = (this.giliran ?? 0) + 1);
     const batal = () => giliran !== this.giliran;
     const { scene, k } = this;
+    await siapkanTekstur(k.tekstur);
+    if (batal()) return;
     const L = new Lintasan(a);
     const K = { id, a, L, scene, k, rinci: k.rinci, animasi: [], M: new Medan(L, a) };
     // langit, cahaya, kabut
@@ -106,7 +111,9 @@ export class Sirkuit {
     if (batal()) return K.pantul.dispose();
     this.K = K;
     // jalan dan medan
-    scene.add(buatJalan(L, a, k.rinci), buatPagar(L, a, k.rinci));
+    const jalan = buatJalan(L, a, k.rinci);
+    scene.add(jalan, buatPagar(L, a, k.rinci), buatBan(L, k.rinci), buatPintas(K, jalan.material));
+    K.rintang = new Rintangan3D(K, this.efek);
     if (a.alam === 'tanah') scene.add(K.M.bangun(k.rinci));
     const cair = buatCairan(a, K.M);
     if (cair) scene.add(cair);
@@ -266,6 +273,7 @@ export class Sirkuit {
     if (mode === 'terbang') {
       const p = L.titik(d, 0, 0);
       const [px, py, pz, pa] = [p.x, p.y, p.z, p.a];
+      this.dKamera = d;
       kam.position.set(px - cos(pa) * 7, py + 10 + sin(t * 0.3) * 3, pz + sin(pa) * 7);
       const q = L.titik(d + 34, 0, 1);
       kam.lookAt(q.x, q.y, q.z);
@@ -276,12 +284,15 @@ export class Sirkuit {
     const lunak = (x, y, c) => x + (y - x) * min(1, dt * c);
     K.l = lunak(K.l, l, 7);
     K.h = lunak(K.h, h + this.naik(d, l), 8);
-    K.psi = lunak(K.psi, psi, 5);
-    K.jarak = lunak(K.jarak, 6.1 + min(1, v / 36) * 0.9 + (turbo > 0 ? 0.9 : 0), 3);
+    K.psi += Math.atan2(sin(psi - K.psi), cos(psi - K.psi)) * min(1, dt * 5);
+    this.dKamera = d;
+    K.jarak = lunak(K.jarak, 6.1 + min(1, max(0, v) / 36) * 0.9 + (turbo > 0 ? 0.9 : 0), 3);
     K.fov = lunak(K.fov, 60 + min(1, v / 36) * 5 + (turbo > 0 ? 9 : 0), 4);
-    const p = L.titik(d - K.jarak, K.l * 0.93 - sin(K.psi) * K.jarak * 0.55, 3.05 + K.h * 0.75);
+    // saat kart berbalik, kamera berputar ke belakang punggungnya
+    const balik = 1 - cos(K.psi) > 0.35 ? min(1, (0.65 - cos(K.psi)) * 1.6) : 0;
+    const p = L.titik(d - K.jarak * (1 - balik + balik * cos(K.psi)), K.l * 0.93 - sin(K.psi) * K.jarak * (0.55 + balik * 0.45), 3.05 + K.h * 0.75);
     kam.position.set(p.x, p.y, p.z);
-    const q = L.titik(d + 8, K.l * 0.86 + sin(K.psi) * 4, 1.15 + K.h * 0.6);
+    const q = L.titik(d + 8 * (1 - balik + balik * cos(K.psi)), K.l * 0.86 + sin(K.psi) * (4 + balik * 4), 1.15 + K.h * 0.6);
     this.goyang = max(0, this.goyang - dt * 1.8);
     const g = this.goyang ** 2 * 0.35;
     kam.position.x += sin(jam.value * 71) * g;
@@ -319,6 +330,7 @@ export class Sirkuit {
     const { K, kamera, surya } = this;
     for (const f of K.animasi) f(jam.value, dt);
     K.benda?.userData.gerak?.(jam.value);
+    K.rintang.gerak(this.T ?? jam.value, this.dKamera ?? 0, dt);
     majukanGelembung(jam.value);
     if (fokus) {
       const g = 2;

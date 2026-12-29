@@ -78,6 +78,11 @@ html, body { background: #0b1230; }
 .hitung-mundur b { font: italic 800 min(46vh, 13rem)/1 Montserrat, var(--huruf); color: #ffd23c; -webkit-text-stroke: 5px #101a3a; paint-order: stroke fill; animation: hentak .35s ease-out; }
 .hitung-mundur b.go { font-size: min(30vh, 8rem); color: #6dff9c; }
 @keyframes hentak { from { transform: scale(1.7); opacity: 0; } }
+.salah-arah { position: absolute; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); display: grid; justify-items: center; color: #fff; z-index: 3; animation: kedip .8s steps(1) infinite; }
+.salah-arah b { font: italic 800 clamp(1.5rem, 8vh, 2.4rem)/1 Montserrat, var(--huruf); color: #ff3b3b; -webkit-text-stroke: 6px #fff; paint-order: stroke fill; white-space: nowrap; }
+.salah-arah svg { width: clamp(54px, 21vh, 92px); height: auto; filter: drop-shadow(0 3px 6px rgb(8 12 40 / .6)); }
+.hud:has(.salah-arah:not([hidden])) .kabar { visibility: hidden; }
+@keyframes kedip { 60% { opacity: .35; } }
 .kabar { top: 19%; }
 .kabar-isi { background: rgb(14 22 60 / .86); }
 .kabar-isi p { font-size: .95rem; font-weight: 600; }
@@ -106,6 +111,7 @@ html, body { background: #0b1230; }
 .aksi-balap .bulat { justify-items: center; }
 .bulat { background: rgb(18 28 74 / .78); }
 .bulat.drift { width: clamp(80px, 23vh, 96px); height: clamp(80px, 23vh, 96px); background: rgb(29 90 214 / .86); }
+.bulat.rem { width: 58px; height: 58px; background: rgb(120 30 40 / .8); }
 .bulat.gas { background: rgb(32 140 84 / .86); }
 .bulat.slot-item { width: clamp(84px, 25vh, 104px); height: clamp(84px, 25vh, 104px); border-radius: 24px; border-color: var(--w); box-shadow: 0 0 0 3px rgb(255 255 255 / .8), 0 0 20px var(--w); }
 .bulat.slot-item.kosong { border: 2px dashed rgb(255 255 255 / .6); box-shadow: none; }
@@ -136,4 +142,4 @@ html, body { background: #0b1230; }
 .kisi-cup small { font-size: .84rem; line-height: 1.3; }
 @media (max-width: 520px) { .kisi-cup { grid-template-columns: 1fr; } }
 @media (max-width: 700px) and (orientation: landscape) { .data-saya { max-width: 26vw; } .setir span, .bulat.drift { width: 74px; height: 74px; } .bulat.slot-item { width: 80px; height: 80px; } }
-@media (prefers-reduced-motion: reduce) { .hitung-mundur b { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hitung-mundur b, .salah-arah { animation: none; } }

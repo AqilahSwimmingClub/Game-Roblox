@@ -32,7 +32,7 @@ export function pasangPodium(sirkuit, juara, rupa) {
     const dalam = baris * jarak + 0.9;
     alas.push(b(kotakHalus(lebar, tinggi + 1.2, dalam, 0.15), '#f3f5fb', 'plastik', { p: [x, tinggi / 2 - 0.6, -dalam / 2 + 1.7] }), b(kotakHalus(lebar + 0.16, 0.24, dalam + 0.16, 0.08), EMAS[i], 'krom', { p: [x, tinggi, -dalam / 2 + 1.7] }), b(kotakHalus(lebar * 0.55, tinggi * 0.6, 0.1, 0.04), j.warna, 'plastik', { p: [x, tinggi * 0.45, 1.73] }));
     j.orang.forEach((o, n) => {
-      const k = new Kart3D(rupa(o), { ringan: n >= 6, rinci: 0.75 });
+      const k = new Kart3D(rupa(o), { ringan: n >= 6, rinci: 0.75, bulu: n < 3 ? 6 : 0 });
       const s = beregu ? 0.92 : 1.12;
       k.obj.scale.setScalar(s);
       const isi = Math.min(kolom, j.orang.length - Math.floor(n / kolom) * kolom);

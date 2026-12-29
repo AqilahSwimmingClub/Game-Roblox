@@ -28,6 +28,15 @@ const kualitas = params.get('grafis') ?? ingat.baca('grafis') ?? (lemah ? 'renda
 const HITUNG = 3400; // 3-2-1-MULAI
 const NADA = [0, 3, -2, 5];
 
+/** Tulisan saat tersentuh rintangan: [sebutan, cara menghindar]. */
+const HINDAR = 'Tunggu lewat, atau pakai Perisai.';
+const RINTANGAN = {
+  gelinding: ['Duk! Batu menggelinding', HINDAR], batu: ['Duk! Batu menggelinding', HINDAR], bara: ['Duk! Batu panas', HINDAR], tong: ['Duk! Tong menggelinding', HINDAR], bola: ['Boing! Bola pantai', HINDAR], jerami: ['Duk! Gulungan jerami', HINDAR], salju: ['Bruk! Bola salju', HINDAR], es: ['Duk! Bongkah es', HINDAR], kayu: ['Duk! Batang kayu', HINDAR],
+  gerbang: ['Palang tertutup!', 'Lewat sisi yang tidak menyala.'], derek: ['Kena peti kemas!', 'Lihat ayunannya, lewat di sisi yang kosong.'],
+  lewat: ['Bruk! Kendaraan', 'Salip lewat jalur sebelah.'], sembur: ['Wusss! Kena semburan', 'Lantai yang berbuih sebentar lagi menyembur.'],
+};
+const kecil = (t) => h('p', null, t);
+const PERMUKAAN = { lumpur: ['Jalan lengket!', '', kecil('Kart melambat. Lewat sisi yang kering.')], licin: ['Jalan licin!', '', kecil('Mulai belok atau drift lebih awal.')], angin: ['Angin kencang!', '', kecil('Tahan setir melawan arah angin.')] };
 let mesin; // { sirkuit, Balapan, … } setelah 3D siap
 let main = null; // permainan yang sedang berlangsung
 let pamer = null; // kart di garasi
@@ -76,7 +85,7 @@ function tampilkan(k) {
   pamer = null;
   const kam = mesin.sirkuit.kamera;
   if (k === null) return void (kam.clearViewOffset(), mesin.sirkuit.ukur());
-  pamer = new mesin.Kart3D(k, { rinci: 1 });
+  pamer = new mesin.Kart3D(k, { rinci: 1, bulu: 10 });
   pamer.obj.userData.kart = true;
   pamer.ekspresi('senang', 1.2);
   mesin.sirkuit.scene.add(pamer.obj);
@@ -135,6 +144,7 @@ class Permainan {
       putaran: (n) => this.#putaran(n),
       finis: () => this.#finis(),
       kabar: (jenis, isi) => this.#kabarBalap(jenis, isi),
+      jam: () => (this.sesi.sekarang() / 1000) % 86_400,
     });
     this.balap.absen = siapa.absen;
     mesin.sirkuit.saatPetir = () => setTimeout(guntur, 700);
@@ -178,12 +188,13 @@ class Permainan {
         t('peta', h('canvas', { class: 'peta-lintasan', width: 260, height: 260, 'aria-label': 'Peta lintasan' })),
         t('petunjuk', h('div', { class: 'petunjuk kaca tunggu', hidden: true })),
         t('hitung', h('div', { class: 'hitung-mundur', 'aria-live': 'assertive' })),
+        t('salah', h('div', { class: 'salah-arah', hidden: true, role: 'alert' }, gambar('balik', 84), h('b', null, 'SALAH ARAH!'))),
         t('putus', h('div', { class: 'putus', hidden: true, role: 'status' }, 'Sinyal terputus. Menyambungkan lagi…')),
         t('kabar', h('div', { class: 'kabar', role: 'status' })),
         t('kabarTim', h('div', { class: 'kabar-tim', role: 'status' })),
         t('laju', h('div', { class: 'laju' }, h('b', null, '0'), h('small', null, 'km/j'), h('span', null, h('i')))),
         t('setir', h('div', { class: 'setir', 'aria-label': 'Setir kiri dan kanan' }, h('span', { class: 'kaca' }, gambar('kiri', 44)), h('span', { class: 'kaca' }, gambar('kanan', 44)))),
-        h('div', { class: 'aksi-balap' }, t('gas', h('button', { type: 'button', class: 'bulat gas', 'aria-label': 'Gas', hidden: true }, gambar('gas', 34), h('small', null, 'Gas'))), t('drift', h('button', { type: 'button', class: 'bulat drift', 'aria-label': 'Drift' }, gambar('drift', 36), h('small', null, 'Drift'))), t('pakai', h('button', { type: 'button', class: 'bulat slot-item kosong', id: 'item', 'aria-label': 'Pakai item' }, h('span'), h('small', null, 'Item')))),
+        h('div', { class: 'aksi-balap' }, t('gas', h('button', { type: 'button', class: 'bulat gas', 'aria-label': 'Gas', hidden: true }, gambar('gas', 34), h('small', null, 'Gas'))), t('rem', h('button', { type: 'button', class: 'bulat rem', 'aria-label': 'Rem dan mundur' }, gambar('rem', 26), h('small', null, 'Rem'))), t('drift', h('button', { type: 'button', class: 'bulat drift', 'aria-label': 'Drift' }, gambar('drift', 36), h('small', null, 'Drift'))), t('pakai', h('button', { type: 'button', class: 'bulat slot-item kosong', id: 'item', 'aria-label': 'Pakai item' }, h('span'), h('small', null, 'Item')))),
       ),
       t('atas', h('div', { class: 'atas-semua' })),
       putarHP(),
@@ -597,7 +608,18 @@ class Permainan {
     if (jenis === 'tahan') this.kabarkan('TERTAHAN PERISAI!', 'benar', null, 1400);
     if (jenis === 'kena') this.kabarkan(isi === 'jeli' ? 'Kena jeli lengket!' : 'Kena roket!', 'awas', null, 1400);
     if (jenis === 'roketKena') this.kabarkan(`Roketmu mengenai ${isi.split(' ')[0]}!`, '', null, 1600);
+    if (jenis === 'rintangan') this.#kabarPelan(RINTANGAN[isi.rupa] ?? RINTANGAN[isi.j], isi.j);
+    if (jenis === 'permukaan') this.kabarkan(...PERMUKAAN[isi], 2400);
+    if (jenis === 'jemput') this.kabarkan('Drone penyelamat datang!', '', h('p', null, isi === 'jatuh' ? 'Lompat dari tanjakan dengan kecepatan penuh.' : 'Kamu dikembalikan ke arah yang benar.'), 1900);
+    if (jenis === 'peti') this.kabarkan('Peti menghalangi!', '', h('p', null, 'Pakai Nitro untuk menembusnya.'), 1900);
+    if (jenis === 'taksah') this.kabarkan('Putaran belum sah', 'awas', h('p', null, 'Lewati semua bagian lintasan dulu.'), 2200);
     if (jenis === 'turbo2') this.kabarkan('TURBO!', 'turbo', null, 800);
+  }
+  /** Penjelasan menghindar hanya saat pertama kali tersentuh; sesudahnya cukup sebutannya. */
+  #kabarPelan([judul, saran], j) {
+    this.pernahKena ??= new Set();
+    this.kabarkan(judul, '', this.pernahKena.has(j) ? null : h('p', null, saran), this.pernahKena.has(j) ? 1000 : 2300);
+    this.pernahKena.add(j);
   }
   bingkai(dt) {
     const b = this.balap;
@@ -616,6 +638,7 @@ class Permainan {
     const v = b.k.v;
     b.langkah(dt, this.kendali.baca());
     if (beku) (b.mode = mode), this.meta.status === 'jeda' && (b.k.v = v);
+    this.e.salah.hidden = !(b.salah.tampil && b.mode === 'main' && !b.tolong);
     b.gambar(dt, this.fase === 'finis' ? 'pamer' : this.fase === 'usai' || this.fase === 'ekstra' ? 'tonton' : 'kejar');
     this.#kirim();
   }

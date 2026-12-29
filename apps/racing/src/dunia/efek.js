@@ -64,13 +64,13 @@ class Butiran {
 }
 
 /** Kaca kotak soal bertanda tanya. */
-function gambarTanya() {
+function gambarTanya(palsu) {
   const k = document.createElement('canvas');
   k.width = k.height = 128;
   const g = k.getContext('2d');
   const l = g.createLinearGradient(0, 0, 128, 128);
-  l.addColorStop(0, '#ffffff');
-  l.addColorStop(1, '#cfe2ff');
+  l.addColorStop(0, palsu ? '#c48bff' : '#ffffff');
+  l.addColorStop(1, palsu ? '#6a1fc4' : '#cfe2ff');
   g.fillStyle = l;
   g.fillRect(0, 0, 128, 128);
   g.strokeStyle = 'rgba(255,255,255,.95)';
@@ -79,8 +79,17 @@ function gambarTanya() {
   g.font = '900 92px "Arial Black", Arial, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = '#17204a';
-  g.fillText('?', 64, 70);
+  g.fillStyle = palsu ? '#ffffff' : '#17204a';
+  if (palsu) {
+    g.save();
+    g.translate(64, 64);
+    g.rotate(PI);
+    g.fillText('?', 0, 6);
+    g.restore();
+    // lelehan jeli dari tepi atas
+    g.fillStyle = '#ff5ad0';
+    for (const [x, t] of [[14, 40], [38, 24], [62, 34], [90, 20], [112, 46]]) g.beginPath(), g.roundRect(x - 12, -10, 24, t + 10, 12), g.fill();
+  } else g.fillText('?', 64, 70);
   const t = new THREE.CanvasTexture(k);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -112,9 +121,29 @@ export class Efek {
     // roket dan jeli
     const geoRoket = gabung(b(tabung(0.24, 0.24, 1.1, 14), '#f4f6fa', 'plastik', { r: [PI / 2, 0, 0] }), b(new THREE.ConeGeometry(0.24, 0.5, 14), '#ff4f64', 'cat', { p: [0, 0, 0.8], r: [PI / 2, 0, 0] }), ...[0, 1, 2].map((i) => b(kotakHalus(0.06, 0.4, 0.42, 0.02), '#ff4f64', 'cat', { p: [sin(i * 2.1) * 0.3, cos(i * 2.1) * 0.3, -0.42], r: [0, 0, -i * 2.1] })), ...[-1, 1].map((s) => [b(bola(0.09, 10, 8), '#ffffff', 'plastik', { p: [s * 0.14, 0.12, 0.62] }), b(bola(0.045, 8, 6), '#17181d', 'plastik', { p: [s * 0.15, 0.13, 0.7] })]));
     this.roket = Array.from({ length: 6 }, () => Object.assign(new THREE.Mesh(geoRoket, BAHAN.serba), { visible: false }));
-    const mJeli = new THREE.MeshStandardMaterial({ color: '#b06bff', roughness: 0.08, metalness: 0, transparent: true, opacity: 0.82, emissive: '#5a1ab8', emissiveIntensity: 0.4 });
-    this.jeli = Array.from({ length: 12 }, () => Object.assign(new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mJeli), { visible: false, castShadow: true }));
-    scene.add(this.nyala.obj, this.debu.obj, this.jejak, this.kotak, ...this.roket, ...this.jeli);
+    const mJeli = new THREE.MeshStandardMaterial({ map: gambarTanya('palsu'), roughness: 0.18, emissive: '#5a1ab8', emissiveIntensity: 0.35 });
+    const gJeli = new THREE.BoxGeometry(1.75, 1.75, 1.75);
+    this.jeli = Array.from({ length: 12 }, () => Object.assign(new THREE.Mesh(gJeli, mJeli), { visible: false, castShadow: true }));
+    // drone penyelamat
+    const lengan = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    this.drone = new THREE.Mesh(gabung(b(kotakHalus(1.5, 0.55, 1.9, 0.24), '#f4f6fa', 'cat'), b(bola(0.34, 14, 10), '#1a2a44', 'kaca', { p: [0, -0.05, 0.95] }), b(kotakHalus(1.52, 0.16, 1.2, 0.06), '#ff7a1a', 'cat', { p: [0, 0.1, 0] }), ...lengan.map(([x, z]) => gabung(b(tabung(0.08, 0.08, 1.5, 7), '#3a4252', 'baja', { p: [x * 1.1, 0.1, z * 1.1], r: [PI / 2, 0, -Math.atan2(x, z)], }), b(tabung(0.16, 0.16, 0.34, 10), '#23293a', 'baja', { p: [x * 1.6, 0.22, z * 1.6] }), b(new THREE.TorusGeometry(0.95, 0.06, 6, 22), '#ff7a1a', 'cat', { p: [x * 1.6, 0.36, z * 1.6], r: [PI / 2, 0, 0] }))), ...[-1, 1].flatMap((s) => [b(tabung(0.035, 0.035, 1.5, 5), '#23293a', 'baja', { p: [s * 0.55, -0.95, 0], r: [0, 0, s * 0.16] }), b(bola(0.12, 9, 7), '#ffd23c', 'pijar', { p: [s * 0.68, -1.7, 0] })]), b(bola(0.1, 8, 6), '#ff2a2a', 'pijar', { p: [0.6, 0.3, -0.8] }), b(bola(0.1, 8, 6), '#2aff6a', 'pijar', { p: [-0.6, 0.3, -0.8] })), BAHAN.serba);
+    this.drone.scale.setScalar(0.72);
+    this.drone.visible = false;
+    this.drone.castShadow = true;
+    const gBaling = gabung(b(kotakHalus(1.7, 0.03, 0.14, 0.01), '#2a3040', 'plastik'), b(kotakHalus(0.14, 0.03, 1.7, 0.01), '#2a3040', 'plastik'));
+    this.baling = lengan.map(([x, z]) => {
+      const m = new THREE.Mesh(gBaling, BAHAN.serba);
+      m.position.set(x * 1.6, 0.42, z * 1.6);
+      this.drone.add(m);
+      return m;
+    });
+    // panah penunjuk arah
+    const bentuk = new THREE.Shape([[0, 1.5], [1.9, -0.3], [1.9, -1.3], [0, 0.4], [-1.9, -1.3], [-1.9, -0.3]].map(([x, y]) => new THREE.Vector2(x, y)));
+    this.panah = new THREE.InstancedMesh(new THREE.ShapeGeometry(bentuk).rotateX(PI / 2 - 0.95), new THREE.MeshBasicMaterial({ color: '#19e36b', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, fog: false }), 6);
+    this.panah.frustumCulled = false;
+    this.panah.visible = false;
+    this.panah.renderOrder = 7;
+    scene.add(this.nyala.obj, this.debu.obj, this.jejak, this.kotak, ...this.roket, ...this.jeli, this.drone, this.panah);
     this.o = new THREE.Object3D();
     this.t = 0;
   }
@@ -123,7 +152,7 @@ export class Efek {
     this.jejak.geometry.attributes.a.needsUpdate = true;
     this.lalu.clear();
     this.kotak.count = 0;
-    for (const m of [...this.roket, ...this.jeli]) m.visible = false;
+    for (const m of [...this.roket, ...this.jeli, this.drone, this.panah]) m.visible = false;
   }
   /** daftar = [{ x, y, z, a, emas, besar 0–1 }] */
   gambarKotak(daftar) {
@@ -202,14 +231,47 @@ export class Efek {
       if (random() < 0.7) this.nyala.tambah(q.x - sin(q.a) * 0.8, q.y + 1.1, q.z - cos(q.a) * 0.8, acak(1), acak(1), acak(1), '#ff9a3a', { lama: 0.35, u0: 0.7 });
     });
   }
+  petiPecah(x, y, z) {
+    for (let i = 0; i < 44 * this.rinci; i++) this.debu.tambah(x + acak(3), y + 1 + acak(1), z + acak(3), acak(9), 3 + random() * 8, acak(9), ['#b9854a', '#6f4822', '#dcb27c'][i % 3], { lama: 0.9, u0: 0.5, u1: 0.2, berat: 16 });
+  }
+  /** Cipratan saat jatuh: air, lava, atau debu sesuai arena. */
+  cebur(x, y, z, a) {
+    const w = a.cair?.jenis === 'lava' ? ['#ff7a1a', '#ffd04a'] : a.cair ? ['#ffffff', a.cair.warna] : [a.jalan.bahu, '#ffffff'];
+    for (let i = 0; i < 50 * this.rinci; i++) this.debu.tambah(x + acak(1.4), y, z + acak(1.4), acak(4), 4 + random() * 7, acak(4), w[i % 2], { lama: 0.9, u0: 0.35, u1: 0.8, berat: 13, a: 0.8 });
+  }
+  /** Drone penyelamat di atas kart yang sedang dijemput; f = kemajuan 0–1. */
+  gambarDrone(q) {
+    this.drone.visible = !!q;
+    if (!q) return;
+    const turun = Math.max(0, 1 - q.f / 0.2) * 9 + Math.max(0, (q.f - 0.85) / 0.15) * 6;
+    this.drone.position.set(q.x, q.y + 2.75 + turun, q.z);
+    this.drone.rotation.set(sin(this.t * 3) * 0.05, q.a, cos(this.t * 2.6) * 0.05);
+    for (const b of this.baling) b.rotation.y = this.t * 40;
+  }
+  /** Panah melayang yang menunjuk arah yang benar. */
+  gambarPanah(daftar) {
+    const { panah: m, o } = this;
+    m.count = daftar.length;
+    m.visible = m.count > 0;
+    daftar.forEach((q, i) => {
+      o.position.set(q.x, q.y + 1.5 + sin(this.t * 5 - i) * 0.12, q.z);
+      o.rotation.set(0, q.a, 0);
+      o.scale.setScalar(1);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    if (m.count) m.instanceMatrix.needsUpdate = true, (m.material.opacity = 0.68 + 0.24 * sin(this.t * 9));
+  }
+  /** Kotak palsu: mirip kotak soal, tetapi ungu dan tanda tanyanya terbalik. */
   gambarJeli(daftar) {
     this.jeli.forEach((m, i) => {
       const q = daftar[i];
       m.visible = !!q;
       if (!q) return;
-      const g = sin(this.t * 5 + i) * 0.09;
-      m.position.set(q.x, q.y + 0.35, q.z);
-      m.scale.set(1.15 + g, 0.72 - g, 1.15 + g);
+      const g = sin(this.t * 5 + i) * 0.05;
+      m.position.set(q.x, q.y + 1.02 + g, q.z);
+      m.rotation.set(0, (q.a ?? 0) + sin(this.t * 1.3 + i) * 0.25, sin(this.t * 2.2 + i) * 0.07);
+      m.scale.set(1 + g, 1 - g, 1 + g);
     });
   }
   langkah(dt, skala) {

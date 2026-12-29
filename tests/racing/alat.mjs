@@ -59,8 +59,8 @@ export const keKotak = async (s) => {
   await s.evaluate(async () => {
     const b = __racing.main.balap;
     const k = b.L.benda.kotak.find((x) => !((b.pecah.get(`${x.no}:1`) ?? -99) > b.t - 3));
-    b.k.d = Math.floor(b.k.d / b.L.panjang) * b.L.panjang + k.d - 14;
-    Object.assign(b.k, { l: (1 - (k.jumlah - 1) / 2) * 3.3, v: 26, h: 0, vl: 0, kena: 0, psi: 0 });
+    b.loncat(Math.floor(b.k.d / b.L.panjang) * b.L.panjang + k.d - 14, { l: (1 - (k.jumlah - 1) / 2) * 3.3, v: 26, kena: 0 });
+    b.efek.aman = 9;
   });
   await s.waitForSelector('.kuis');
 };
@@ -73,9 +73,7 @@ export const jawab = async (s, h) => {
 export const finis = async (s) => {
   await s.evaluate(() => {
     const b = __racing.main.balap;
-    b.k.d = b.total - 12;
-    b.k.l = 0;
-    b.k.v = 26;
+    b.loncat(b.total - 12, { v: 26 });
   });
   await s.waitForFunction(() => __racing.main.fase !== 'balap');
 };

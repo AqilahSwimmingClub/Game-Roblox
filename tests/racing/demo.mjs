@@ -44,7 +44,7 @@ cek('Nitro terpakai', nitro.t > 1 && nitro.item === 0, nitro);
 await s.evaluate(() => { __racing.main.balap.pakai('perisai'); });
 await foto(s, 'siswa-3-item');
 // kotak berikutnya sebelum jatah arena bertambah tetap memberi item, tanpa soal
-await s.evaluate(() => { const m = __racing.main; m.balap.k.d = m.balap.L.panjang * 2 + 30; });
+await s.evaluate(() => { const m = __racing.main; m.balap.loncat(m.balap.L.panjang * 2 + 30); });
 await keKotak(s);
 await jawab(s, 'A');
 cek('salah: tanpa poin, tanpa item, kart langsung melaju', (await s.textContent('#skor')) === '100' && (await s.evaluate(() => __racing.main.item.length === 0 && __racing.main.balap.mode === 'main')));

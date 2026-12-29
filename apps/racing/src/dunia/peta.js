@@ -11,6 +11,10 @@ function skala(L, u, tepi) {
   const garis = new Path2D();
   L.P.forEach((p, i) => garis[i ? 'lineTo' : 'moveTo'](ox + p[0] * s, oz + p[2] * s));
   garis.closePath();
+  if (L.pintas) for (let d = L.pintas.d0 + 1; d < L.pintas.d1; d += 3) {
+    const p = L.titik(d, L.pintasDi(d).l);
+    garis[d < L.pintas.d0 + 2 ? 'moveTo' : 'lineTo'](ox + p.x * s, oz + p.z * s);
+  }
   const hasil = { garis, ke: (d) => ((p) => [ox + p.x * s, oz + p.z * s])(L.di(d)) };
   simpan.set(kunci, hasil);
   return hasil;

@@ -1,4 +1,5 @@
 /** Pembalap simulasi (AI) untuk Mode Demo: melaju, menjawab kuis, dan memakai item. Hanya untuk database lokal. */
+import { BENDA } from '../balap/rintangan.js';
 import { sisaWaktu, statusMisi } from '../../../ekspedisi/src/aturan.js';
 import { NAMA_BOT } from '../../../ekspedisi/src/data/bot-dasar.js';
 import { grid, jatahSoal } from '../atur.js';
@@ -125,6 +126,8 @@ export class KelasSimulasi {
     }
     const dulu = b.d;
     b.d += b.v;
+    // kadang tersandung rintangan, seperti pemain sungguhan
+    if (!b.kuis && !b.kena && b.perisai <= 0 && L.rintangan.some((r) => BENDA.includes(r.j) && r.j !== 'lewat' && r.d > dulu % L.panjang && r.d <= b.d % L.panjang) && Math.random() < 0.12) b.kena = 1;
     b.l += (b.jalur * 2.6 + Math.sin(b.d * 0.011 + i) * 1.6 - b.l) * 0.5;
     this.jeli = this.jeli.filter((j) => !(j.a === b.a && !b.kuis && j.d % L.panjang > dulu % L.panjang && j.d % L.panjang < b.d % L.panjang && Math.abs(j.l - b.l) < 1.6 && ((b.kena = 2), true)));
     if (!b.kuis && !b.kena && [...L.lewat('kotak', dulu, b.d)].length) {

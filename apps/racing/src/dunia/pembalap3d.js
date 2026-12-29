@@ -89,7 +89,7 @@ function kepala(w, raut) {
       break;
     }
     case 'dino':
-      g.push(b(K, dua(0.2, -0.08), 'plastik', { p: [0, 0.03, -0.08], s: [0.94, 0.92, 0.9] }), b(rakit([[0.05, 0.4, -0.3, 0.3, 2.4], [0.4, 0.36, -0.28, 0.14, 2.6], [0.66, 0.28, -0.24, 0.06, 2.6], [0.76, 0.12, -0.18, -0.02, 2.2]]), (_x, y) => C(y < -0.12 ? perut : bulu), 'plastik'), kembar((s) => b(bola(0.035), '#2a5a2c', 'plastik', { p: [s * 0.12, 0.03, 0.72] })), [0, 1, 2, 3].map((i) => b(kerucut(0.1 - i * 0.01, 0.22, 7), '#ffb52e', 'plastik', { p: [0, 0.44 - i * i * 0.075, -0.16 - i * 0.15], r: [-0.4 - i * 0.42, 0, 0], s: [0.55, 1, 1] })), mata(0.27, 0.19, 0.3, 0.12, '#e08a12', raut, 0.4), raut === 'biasa' ? kembar((s) => b(kerucut(0.03, 0.08, 6), '#ffffff', 'plastik', { p: [s * 0.17, -0.2, 0.68], r: [PI, 0, 0] })) : b(bola(0.17), '#8a2f38', 'plastik', { p: [0, -0.22, 0.62], s: [1.2, 0.5, 0.6] }));
+      g.push(b(K, dua(0.2, -0.08), 'sisik', { p: [0, 0.03, -0.08], s: [0.94, 0.92, 0.9] }), b(rakit([[0.05, 0.4, -0.3, 0.3, 2.4], [0.4, 0.36, -0.28, 0.14, 2.6], [0.66, 0.28, -0.24, 0.06, 2.6], [0.76, 0.12, -0.18, -0.02, 2.2]]), (_x, y) => C(y < -0.12 ? perut : bulu), 'sisik'), kembar((s) => b(bola(0.035), '#2a5a2c', 'plastik', { p: [s * 0.12, 0.03, 0.72] })), [0, 1, 2, 3].map((i) => b(kerucut(0.1 - i * 0.01, 0.22, 7), '#ffb52e', 'plastik', { p: [0, 0.44 - i * i * 0.075, -0.16 - i * 0.15], r: [-0.4 - i * 0.42, 0, 0], s: [0.55, 1, 1] })), mata(0.27, 0.19, 0.3, 0.12, '#e08a12', raut, 0.4), raut === 'biasa' ? kembar((s) => b(kerucut(0.03, 0.08, 6), '#ffffff', 'plastik', { p: [s * 0.17, -0.2, 0.68], r: [PI, 0, 0] })) : b(bola(0.17), '#8a2f38', 'plastik', { p: [0, -0.22, 0.62], s: [1.2, 0.5, 0.6] }));
       break;
     case 'kucing':
     case 'harimau': {
@@ -101,10 +101,10 @@ function kepala(w, raut) {
       g.push(b(K, dua(0.22, -0.06), 'bulu', { s: [0.98, 0.95, 0.94] }), kembar((s) => [b(kapsul(0.115, 0.56), bulu, 'bulu', { p: [s * 0.2, 0.78, -0.08], r: [-0.18, 0, -s * 0.16], s: [1, 1, 0.55] }), b(kapsul(0.065, 0.46), '#ffb3c2', 'bulu', { p: [s * 0.2, 0.77, -0.025], r: [-0.18, 0, -s * 0.16], s: [1, 1, 0.4] })]), moncong(perut, '#ff8fa6', { l: 0.18, t: 0.12, p: 0.13 }), kembar((s) => b(balok(0.055, 0.1, 0.03, 0.01), '#ffffff', 'plastik', { p: [s * 0.03, -0.27, 0.53] })), mata(0.2, 0.08, 0.4, 0.11, '#6a3fb0', raut), raut === 'biasa' ? null : mulut(-0.3, 0.47, raut, 0.07));
       break;
     case 'aksolotl':
-      g.push(b(K, dua(0.2, -0.1), 'plastik', { s: [1.18, 0.86, 0.92] }), kembar((s) => [0, 1, 2].map((i) => [b(kapsul(0.05, 0.3), bulu, 'plastik', { p: [s * 0.66, 0.26 - i * 0.2, -0.1], r: [0, 0, s * (-0.8 - i * 0.42)] }), [0, 1, 2].map((j) => b(bola(0.07, 8, 6), '#f0568a', 'bulu', { p: [s * (0.6 + j * 0.1), 0.3 - i * 0.22 + j * (0.09 - i * 0.06), -0.13], s: [0.9, 1.4, 0.7] }))])), mata(0.3, 0.06, 0.37, 0.09, '#1f1420', raut, 0.4), b(cincin(0.2, 0.016, PI * 0.8), '#b8456c', 'plastik', { p: [0, 0.0, 0.42], r: [0.15, 0, PI * 1.1] }), kembar((s) => b(bola(0.06), '#ff7fa4', 'plastik', { p: [s * 0.4, -0.1, 0.32], s: [1, 0.6, 0.4] })), raut === 'biasa' ? null : mulut(-0.17, 0.44, raut, 0.1));
+      g.push(b(K, dua(0.2, -0.1), 'kulit', { s: [1.18, 0.86, 0.92] }), kembar((s) => [0, 1, 2].map((i) => [b(kapsul(0.05, 0.3), bulu, 'plastik', { p: [s * 0.66, 0.26 - i * 0.2, -0.1], r: [0, 0, s * (-0.8 - i * 0.42)] }), [0, 1, 2].map((j) => b(bola(0.07, 8, 6), '#f0568a', 'bulu', { p: [s * (0.6 + j * 0.1), 0.3 - i * 0.22 + j * (0.09 - i * 0.06), -0.13], s: [0.9, 1.4, 0.7] }))])), mata(0.3, 0.06, 0.37, 0.09, '#1f1420', raut, 0.4), b(cincin(0.2, 0.016, PI * 0.8), '#b8456c', 'plastik', { p: [0, 0.0, 0.42], r: [0.15, 0, PI * 1.1] }), kembar((s) => b(bola(0.06), '#ff7fa4', 'plastik', { p: [s * 0.4, -0.1, 0.32], s: [1, 0.6, 0.4] })), raut === 'biasa' ? null : mulut(-0.17, 0.44, raut, 0.1));
       break;
     case 'kura':
-      g.push(b(K, dua(0.24, -0.1), 'plastik', { s: [0.94, 0.92, 0.98] }), mata(0.2, 0.08, 0.4, 0.115, '#7a4a1a', raut), mulut(-0.22, 0.47, raut, 0.12, '#4a6a2a'), kembar((s) => b(bola(0.02), '#3f6a2a', 'plastik', { p: [s * 0.05, -0.05, 0.49] })));
+      g.push(b(K, dua(0.24, -0.1), 'sisik', { s: [0.94, 0.92, 0.98] }), mata(0.2, 0.08, 0.4, 0.115, '#7a4a1a', raut), mulut(-0.22, 0.47, raut, 0.12, '#4a6a2a'), kembar((s) => b(bola(0.02), '#3f6a2a', 'plastik', { p: [s * 0.05, -0.05, 0.49] })));
       break;
     case 'ayam':
       g.push(b(K, bulu, 'bulu'), [0, 1, 2].map((i) => b(bola(0.1 - i * 0.012), '#e8352e', 'plastik', { p: [0, 0.52 - i * 0.03, 0.1 - i * 0.14], s: [0.6, 1.3, 1] })), b(kerucut(0.13, 0.26, 10), '#ff8a1e', 'plastik', { p: [0, -0.05, 0.58], r: [PI / 2, 0, 0], s: [1.1, 1, 0.7] }), raut === 'biasa' ? null : b(kerucut(0.1, 0.18, 10), '#e06a10', 'plastik', { p: [0, -0.17, 0.53], r: [PI / 2 + 0.5, 0, 0], s: [1, 1, 0.6] }), mata(0.21, 0.08, 0.41, 0.11, '#2b1a12', raut), kembar((s) => b(bola(0.07), '#ffab4a', 'bulu', { p: [s * 0.33, -0.1, 0.36], s: [1, 0.7, 0.4] })));
@@ -116,7 +116,7 @@ function kepala(w, raut) {
       g.push(b(K, bulu, 'bulu', { s: [1.06, 0.96, 0.94] }), kembar((s) => [b(kerucut(0.13, 0.4, 8), bulu, 'bulu', { p: [s * 0.36, 0.42, 0.04], r: [0.1, 0, -s * 0.7], s: [1, 1, 0.5] }), b(bola(0.24, 18, 12), perut, 'bulu', { p: [s * 0.2, 0.04, 0.33], s: [1, 1.05, 0.45] })]), b(kerucut(0.07, 0.17, 8), '#ffa82e', 'plastik', { p: [0, -0.08, 0.5], r: [2.5, 0, 0] }), mata(0.2, 0.05, 0.43, 0.145, '#ffb81e', raut, 0.2));
       break;
     case 'hiu':
-      g.push(b(rakit([[-0.42, 0.24, -0.26, 0.24, 2.3], [-0.2, 0.44, -0.4, 0.42, 2.3], [0.1, 0.5, -0.42, 0.42, 2.3], [0.42, 0.38, -0.3, 0.3, 2.3], [0.66, 0.2, -0.08, 0.2, 2.2], [0.78, 0.06, 0.02, 0.13, 2]], 26), (_x, y, z) => C(y < -0.02 - max(0, z) * -0.12 ? perut : bulu), 'plastik'), b(kerucut(0.2, 0.44, 10), bulu, 'plastik', { p: [0, 0.54, -0.14], r: [-0.5, 0, 0], s: [0.3, 1, 1] }), kembar((s) => [0, 1, 2].map((i) => b(balok(0.02, 0.18, 0.03, 0.008), '#35688f', 'plastik', { p: [s * (0.495 - i * 0.012), -0.04, -0.06 - i * 0.08], r: [0.2, 0, 0] }))), [0, 1, 2, 3, 4, 5, 6].map((i) => b(kerucut(0.032, 0.075, 5), '#ffffff', 'plastik', { p: [(i - 3) * 0.07, -0.13 - abs(i - 3) * 0.004, 0.52 - abs(i - 3) ** 2 * 0.013], r: [PI, 0, 0] })), b(bola(0.2), raut === 'biasa' ? '#7a3340' : '#a83a48', 'plastik', { p: [0, -0.2, 0.32], s: [1.1, raut === 'biasa' ? 0.3 : 0.62, 0.75] }), mata(0.34, 0.12, 0.31, 0.1, '#152a3c', raut, 0.6));
+      g.push(b(rakit([[-0.42, 0.24, -0.26, 0.24, 2.3], [-0.2, 0.44, -0.4, 0.42, 2.3], [0.1, 0.5, -0.42, 0.42, 2.3], [0.42, 0.38, -0.3, 0.3, 2.3], [0.66, 0.2, -0.08, 0.2, 2.2], [0.78, 0.06, 0.02, 0.13, 2]], 26), (_x, y, z) => C(y < -0.02 - max(0, z) * -0.12 ? perut : bulu), 'kulit'), b(kerucut(0.2, 0.44, 10), bulu, 'plastik', { p: [0, 0.54, -0.14], r: [-0.5, 0, 0], s: [0.3, 1, 1] }), kembar((s) => [0, 1, 2].map((i) => b(balok(0.02, 0.18, 0.03, 0.008), '#35688f', 'plastik', { p: [s * (0.495 - i * 0.012), -0.04, -0.06 - i * 0.08], r: [0.2, 0, 0] }))), [0, 1, 2, 3, 4, 5, 6].map((i) => b(kerucut(0.032, 0.075, 5), '#ffffff', 'plastik', { p: [(i - 3) * 0.07, -0.13 - abs(i - 3) * 0.004, 0.52 - abs(i - 3) ** 2 * 0.013], r: [PI, 0, 0] })), b(bola(0.2), raut === 'biasa' ? '#7a3340' : '#a83a48', 'plastik', { p: [0, -0.2, 0.32], s: [1.1, raut === 'biasa' ? 0.3 : 0.62, 0.75] }), mata(0.34, 0.12, 0.31, 0.1, '#152a3c', raut, 0.6));
       break;
     case 'monyet':
       g.push(b(K, bulu, 'bulu'), kembar((s) => [b(bola(0.19), bulu, 'bulu', { p: [s * 0.52, 0.02, -0.02], s: [0.7, 1, 0.45] }), b(bola(0.13), perut, 'bulu', { p: [s * 0.54, 0.02, 0.03], s: [0.7, 1, 0.4] }), b(bola(0.23), perut, 'kain', { p: [s * 0.16, 0.08, 0.31], s: [1, 1.1, 0.62] })]), b(bola(0.29), perut, 'kain', { p: [0, -0.17, 0.32], s: [1.1, 0.75, 0.75] }), kembar((s) => b(bola(0.018), '#7a4a34', 'plastik', { p: [s * 0.04, -0.07, 0.53] })), b(kerucut(0.09, 0.26, 7), bulu, 'bulu', { p: [0, 0.56, 0.02], r: [0.5, 0, 0] }), mata(0.17, 0.08, 0.42, 0.1, '#3a2216', raut), mulut(-0.24, 0.53, raut, 0.12));
@@ -128,16 +128,16 @@ function kepala(w, raut) {
       // anak
       const { kulit, rambut, warnaRambut: h } = w;
       if (rambut === 'hijab') {
-        g.push(b(bola(0.44, 24, 18), kulit, [0, 0.55, 0], { p: [0, -0.02, 0.07], s: [0.96, 1, 0.94] }), b(new THREE.SphereGeometry(0.535, n(28), n(20), PI / 2 + 0.98, PI * 2 - 1.96), h, 'kain', { p: [0, 0.03, -0.01], s: [1, 1.04, 1] }), b(cincin(0.44, 0.05, PI * 2, 28), C(h).multiplyScalar(1.14), 'kain', { p: [0, 0.02, 0.2], s: [0.98, 1.06, 1.2] }), b(rakit([[-0.3, 0.3, -0.62, -0.3, 2.2], [-0.1, 0.42, -0.66, -0.26, 2.2], [0.16, 0.42, -0.66, -0.34, 2.2], [0.34, 0.26, -0.62, -0.42, 2.2]]), C(h).multiplyScalar(0.94), 'kain'), b(bola(0.045), '#ffd84a', 'krom', { p: [0.3, -0.36, 0.33] }));
+        g.push(b(bola(0.44, 24, 18), kulit, 'kulit', { p: [0, -0.02, 0.07], s: [0.96, 1, 0.94] }), b(new THREE.SphereGeometry(0.535, n(28), n(20), PI / 2 + 0.98, PI * 2 - 1.96), h, 'kain', { p: [0, 0.03, -0.01], s: [1, 1.04, 1] }), b(cincin(0.44, 0.05, PI * 2, 28), C(h).multiplyScalar(1.14), 'kain', { p: [0, 0.02, 0.2], s: [0.98, 1.06, 1.2] }), b(rakit([[-0.3, 0.3, -0.62, -0.3, 2.2], [-0.1, 0.42, -0.66, -0.26, 2.2], [0.16, 0.42, -0.66, -0.34, 2.2], [0.34, 0.26, -0.62, -0.42, 2.2]]), C(h).multiplyScalar(0.94), 'kain'), b(bola(0.045), '#ffd84a', 'krom', { p: [0.3, -0.36, 0.33] }));
       } else {
-        g.push(b(bola(0.47, 26, 18), kulit, [0, 0.55, 0], { s: [0.97, 1, 0.95] }), kembar((s) => b(bola(0.1), kulit, [0, 0.55, 0], { p: [s * 0.46, -0.03, 0], s: [0.55, 1, 0.8] })));
-        const tempurung = (r, y, ry = 0.98) => b(new THREE.SphereGeometry(r, n(26), n(14), 0, PI * 2, 0, PI * 0.56), h, [0, 0.62, 0], { p: [0, y, -0.045], r: [-0.42, 0, 0], s: [1.03, ry, 1.02] });
+        g.push(b(bola(0.47, 26, 18), kulit, 'kulit', { s: [0.97, 1, 0.95] }), kembar((s) => b(bola(0.1), kulit, 'kulit', { p: [s * 0.46, -0.03, 0], s: [0.55, 1, 0.8] })));
+        const tempurung = (r, y, ry = 0.98) => b(new THREE.SphereGeometry(r, n(26), n(14), 0, PI * 2, 0, PI * 0.56), h, 'rambut', { p: [0, y, -0.045], r: [-0.42, 0, 0], s: [1.03, ry, 1.02] });
         g.push(tempurung(0.5, 0.02));
-        if (rambut === 'cepol') g.push(kembar((s) => [b(bola(0.19), h, [0, 0.62, 0], { p: [s * 0.36, 0.46, -0.1] }), b(cincin(0.12, 0.035), '#35e0ff', 'plastik', { p: [s * 0.3, 0.37, -0.07], r: [PI / 2, s * 0.7, 0] })]), [0, 1, 2].map((i) => b(bola(0.16), h, [0, 0.62, 0], { p: [(i - 1) * 0.2, 0.31, 0.33], s: [1.1, 0.5, 0.6], r: [0, 0, (1 - i) * 0.4] })));
-        if (rambut === 'jabrik') g.push(Array.from({ length: 15 }, (_, i) => { const a = i * 2.4; const q = 0.1 + (i / 15) * 0.4; return b(kerucut(0.13, 0.36, 7), C(h).multiplyScalar(0.88 + (i % 3) * 0.12), [0, 0.6, 0], { p: [cos(a) * q, 0.5 - q * q * 1.1, sin(a) * q - 0.1], r: [sin(a) * q * 2.2 - 0.25, 0, -cos(a) * q * 2.2] }); }), [0, 1, 2, 3].map((i) => b(kerucut(0.085, 0.26, 6), h, [0, 0.6, 0], { p: [(i - 1.5) * 0.17, 0.25, 0.41], r: [2.6, 0, (i - 1.5) * 0.22] })));
-        if (rambut === 'pendek') g.push([0, 1, 2, 3, 4].map((i) => b(bola(0.13), h, [0, 0.62, 0], { p: [(i - 2) * 0.16, 0.33 - abs(i - 2) * 0.03, 0.33], s: [1.1, 0.7, 0.7], r: [0, 0, 0.4] })));
+        if (rambut === 'cepol') g.push(kembar((s) => [b(bola(0.19), h, 'rambut', { p: [s * 0.36, 0.46, -0.1] }), b(cincin(0.12, 0.035), '#35e0ff', 'plastik', { p: [s * 0.3, 0.37, -0.07], r: [PI / 2, s * 0.7, 0] })]), [0, 1, 2].map((i) => b(bola(0.16), h, 'rambut', { p: [(i - 1) * 0.2, 0.31, 0.33], s: [1.1, 0.5, 0.6], r: [0, 0, (1 - i) * 0.4] })));
+        if (rambut === 'jabrik') g.push(Array.from({ length: 15 }, (_, i) => { const a = i * 2.4; const q = 0.1 + (i / 15) * 0.4; return b(kerucut(0.13, 0.36, 7), C(h).multiplyScalar(0.88 + (i % 3) * 0.12), 'rambut', { p: [cos(a) * q, 0.5 - q * q * 1.1, sin(a) * q - 0.1], r: [sin(a) * q * 2.2 - 0.25, 0, -cos(a) * q * 2.2] }); }), [0, 1, 2, 3].map((i) => b(kerucut(0.085, 0.26, 6), h, 'rambut', { p: [(i - 1.5) * 0.17, 0.25, 0.41], r: [2.6, 0, (i - 1.5) * 0.22] })));
+        if (rambut === 'pendek') g.push([0, 1, 2, 3, 4].map((i) => b(bola(0.13), h, 'rambut', { p: [(i - 2) * 0.16, 0.33 - abs(i - 2) * 0.03, 0.33], s: [1.1, 0.7, 0.7], r: [0, 0, 0.4] })));
       }
-      g.push(mata(0.17, 0.02, 0.4, 0.105, w.jenis === 'anak' && h === '#2f7de0' ? '#2f7de0' : '#4a2c1a', raut, 0.22), b(bola(0.04), C(kulit).multiplyScalar(0.92), [0, 0.5, 0], { p: [0, -0.08, 0.47] }), kembar((s) => [b(bola(0.065), '#ff9a8a', [0, 0.7, 0], { p: [s * 0.28, -0.12, 0.365], s: [1, 0.6, 0.35] }), b(balok(0.14, 0.028, 0.03, 0.01), rambut === 'hijab' ? '#3a2620' : h, 'kain', { p: [s * 0.17, raut === 'kaget' ? 0.23 : 0.185, 0.43], r: [0, s * 0.25, s * (raut === 'kaget' ? -0.12 : 0.1)] })]), mulut(-0.22, 0.42, raut, 0.085));
+      g.push(mata(0.17, 0.02, 0.4, 0.105, w.jenis === 'anak' && h === '#2f7de0' ? '#2f7de0' : '#4a2c1a', raut, 0.22), b(bola(0.04), C(kulit).multiplyScalar(0.92), 'kulit', { p: [0, -0.08, 0.47] }), kembar((s) => [b(bola(0.065), '#ff9a8a', [0, 0.7, 0], { p: [s * 0.28, -0.12, 0.365], s: [1, 0.6, 0.35] }), b(balok(0.14, 0.028, 0.03, 0.01), rambut === 'hijab' ? '#3a2620' : h, 'kain', { p: [s * 0.17, raut === 'kaget' ? 0.23 : 0.185, 0.43], r: [0, s * 0.25, s * (raut === 'kaget' ? -0.12 : 0.1)] })]), mulut(-0.22, 0.42, raut, 0.085));
     }
   }
   // penutup kepala
@@ -179,13 +179,15 @@ function badan(w, [, cat, kedua]) {
   if (w.topi === 'headphone' || w.jenis === 'robot') g.push(b(balok(0.4, 0.4, 0.16, 0.05), kedua, 'cat', { p: [0, 0.86, -0.5] }), kembar((s) => b(tabung(0.06, 0.06, 0.05), '#35e0ff', 'pijar', { p: [s * 0.1, 0.86, -0.59], r: [PI / 2, 0, 0] })));
   return gabung(g);
 }
+const LICIN = { dino: 'sisik', aksolotl: 'kulit', hiu: 'kulit', kura: 'sisik', robot: 'cat', anak: 'kain' };
+const kulitHewan = (j) => LICIN[j] ?? 'bulu';
 /** Lengan dari bahu (pusat putar) ke setir. s = −1 / 1. */
 function lengan(w, s) {
   const j = w.jenis;
   const lapis = j === 'anak' || j === 'robot' ? w.baju : w.bulu;
   const tangan = j === 'anak' ? w.kulit : j === 'robot' ? '#9aa3b3' : j === 'panda' ? '#1d1f25' : C(w.bulu).multiplyScalar(0.9);
   if (j === 'panda') return gabung(b(kapsul(0.095, 0.4), '#1d1f25', 'bulu', { p: [-s * 0.05, -0.09, 0.26], r: [PI / 2 + 0.32, 0, s * 0.2] }), b(bola(0.125), '#23252c', 'bulu', { p: [-s * 0.1, -0.17, 0.53] }));
-  return gabung(b(bola(0.125), lapis, j === 'robot' ? 'cat' : 'kain'), b(kapsul(0.09, 0.38), lapis, j === 'robot' ? 'cat' : 'kain', { p: [-s * 0.05, -0.09, 0.26], r: [PI / 2 + 0.32, 0, s * 0.2] }), b(cincin(0.09, 0.03), w.perut ?? '#ffffff', 'kain', { p: [-s * 0.09, -0.15, 0.45], r: [0.32, 0, 0] }), b(bola(0.12), tangan, j === 'anak' ? [0, 0.55, 0] : 'bulu', { p: [-s * 0.1, -0.17, 0.53] }));
+  return gabung(b(bola(0.125), lapis, kulitHewan(j)), b(kapsul(0.09, 0.38), lapis, kulitHewan(j), { p: [-s * 0.05, -0.09, 0.26], r: [PI / 2 + 0.32, 0, s * 0.2] }), b(cincin(0.09, 0.03), w.perut ?? '#ffffff', 'kain', { p: [-s * 0.09, -0.15, 0.45], r: [0.32, 0, 0] }), b(bola(0.12), tangan, j === 'anak' ? 'kulit' : kulitHewan(j), { p: [-s * 0.1, -0.17, 0.53] }));
 }
 
 // ---------- kart ----------
@@ -282,9 +284,24 @@ const geoTopeng = () => (topeng ??= Object.assign(gabung(b(new THREE.SphereGeome
 
 const bahanKart = serba({ envMapIntensity: 1.25 });
 bahanKart.userData.tetap = true;
+/** Bulu sungguhan: beberapa lapis tipis di atas kulit, hanya untuk pembalap yang sedang dilihat dari dekat. */
+const selubung = new Map();
+const bahanSelubung = (n) => {
+  if (!selubung.has(n)) selubung.set(n, Object.assign(serba({ selubung: n }), { userData: { tetap: true } }));
+  return selubung.get(n);
+};
+const berbulu = (g) => (g.userData.berbulu ??= g.attributes.sifat.array.some((x, i) => i % 4 === 3 && Math.abs(x - 12) < 0.1));
+/** Bayangan sentuh di bawah kart: membuatnya menapak di jalan pada semua mutu gambar. */
+let bayanganSentuh;
+const bayang = () => (bayanganSentuh ??= (() => {
+  const g = new THREE.PlaneGeometry(2.9, 3.7).rotateX(-PI / 2);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; void main(){ vec2 q = max(abs(u) - vec2(.42, .5), 0.) / vec2(.58, .5); gl_FragColor = vec4(0., 0., .01, .62 * pow(max(0., 1. - length(q)), 1.6)); }' });
+  g.userData.tetap = m.userData.tetap = true;
+  return [g, m];
+})());
 export class Kart3D {
   /** k = nomor pembalap; ringan: selalu satu gabungan (HP lemah, kart siswa lain). */
-  constructor(k, { ringan = false, bayangan = true, rinci = 1 } = {}) {
+  constructor(k, { ringan = false, bayangan = true, rinci = 1, bulu = 0 } = {}) {
     this.k = k;
     const w = PEMBALAP[k].wujud;
     this.obj = new THREE.Group();
@@ -296,6 +313,18 @@ export class Kart3D {
       const o = new THREE.Mesh(g, bahanKart);
       o.castShadow = bayangan;
       return o;
+    };
+    this.alas = new THREE.Mesh(...bayang());
+    this.alas.position.y = 0.06;
+    this.obj.add(this.alas);
+    const lapisi = (o) => {
+      if (!bulu || !berbulu(o.geometry)) return null;
+      const x = new THREE.InstancedMesh(o.geometry, bahanSelubung(bulu), bulu);
+      const e = new THREE.Matrix4();
+      for (let i = 0; i < bulu; i++) x.setMatrixAt(i, e);
+      x.frustumCulled = false;
+      o.add(x);
+      return x;
     };
     const jauh = geometri(k, 0.5);
     this.utuh = m(jauh.utuh);
@@ -319,6 +348,8 @@ export class Kart3D {
         return o;
       });
       this.orang.add(badanM, this.kepala, ...this.lengan);
+      this.buluKepala = lapisi(this.kepala);
+      for (const o of [badanM, ...this.lengan]) lapisi(o);
       this.rodaDepan = [-1, 1].map((x) => {
         const p = new THREE.Group();
         p.position.set(x * 0.76, g.r1, 0.86);
@@ -371,7 +402,10 @@ export class Kart3D {
     this.lamaRaut -= dt;
     const raut = kena > 0 ? 'kaget' : this.lamaRaut > 0 ? this.raut : turbo > 0 ? 'senang' : 'biasa';
     const g = this.g.kepala[raut];
-    if (this.kepala.geometry !== g) this.kepala.geometry = g;
+    if (this.kepala.geometry !== g) {
+      this.kepala.geometry = g;
+      if (this.buluKepala) this.buluKepala.geometry = g;
+    }
     this.rodaBelakang.rotation.x += (v * dt) / this.g.r2;
     for (const r of this.rodaDepan) (r.rotation.y += (-setir * 0.42 + drift * 0.35 - r.rotation.y) * min(1, dt * 10)), (r.children[0].rotation.x += (v * dt) / this.g.r1);
     this.orang.rotation.z += (setir * 0.2 + drift * 0.12 - this.orang.rotation.z) * min(1, dt * 7);

@@ -53,7 +53,7 @@ await skorGuru('Ani', p1);
 cek('jawaban kedua untuk soal yang sama tidak mengubah hasil', (await jawab(ani, 'q1', K.q1 === 'A' ? 'B' : 'A').catch(() => 'ditolak')) !== undefined && (await skorGuru('Ani', p1)));
 
 // ---------- ganti HP di tengah balapan ----------
-await ani.evaluate(() => { const b = __racing.main.balap; b.k.d = b.total - 12; b.k.v = 26; b.k.l = 0; });
+await ani.evaluate(() => { const b = __racing.main.balap; b.loncat(b.total - 12, { v: 26 }); });
 cek('bonus finis arena 1', await skorGuru('Ani', p1 + 100));
 await ani.context().close();
 ani = await buka('Ani HP baru', 740, 360);
@@ -95,11 +95,11 @@ const buruk = await budi.evaluate(async () => {
     main.kendali.sentuh = Math.floor(r() * 3) - 1;
     r() < 0.5 ? main.kendali.tekan.add('drift') : main.kendali.tekan.delete('drift');
     if (r() < 0.3) for (const i of ['nitro', 'topeng', 'perisai', 'jeli']) b.pakai(i);
-    if (r() < 0.1) b.k.d += r() * 300;
+    if (r() < 0.1) b.loncat(b.k.d + r() * 300);
     await new Promise((k) => setTimeout(k, 90));
     const o = b.saya.obj.position;
     const c = mesin.sirkuit.kamera.position;
-    if (![b.k.d, b.k.l, b.k.h, b.k.v, o.x, o.y, o.z, c.x, c.y, c.z].every(Number.isFinite) || Math.abs(b.k.l) > 12 || b.k.h > 30 || b.k.v > 70) return [b.k, o, c];
+    if (![b.k.d, b.k.l, b.k.h, b.k.v, o.x, o.y, o.z, c.x, c.y, c.z].every(Number.isFinite) || Math.abs(b.k.l) > 22 || b.k.h > 30 || b.k.v > 70) return [b.k, o, c];
     if (main.fase !== 'balap') break;
   }
   return null;

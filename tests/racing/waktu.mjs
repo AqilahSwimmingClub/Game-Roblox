@@ -10,7 +10,7 @@ await fase(s, 'balap');
 await s.bringToFront();
 await keKotak(s);
 await jawab(s, 'B');
-await s.evaluate(() => { const m = __racing.main; m.balap.k.d = m.balap.L.panjang * 2 + 30; });
+await s.evaluate(() => { const m = __racing.main; m.balap.loncat(m.balap.L.panjang * 2 + 30); });
 await keKotak(s);
 await s.evaluate(async () => { const { sesi } = __racing.main; await sesi.toko.perbarui({ [`${sesi.akar}/meta/berakhir`]: sesi.sekarang() + 4000 }); }); // Mode Demo: jam dipercepat
 await s.waitForSelector('.kuis', { state: 'detached' });

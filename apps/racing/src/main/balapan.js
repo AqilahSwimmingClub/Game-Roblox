@@ -4,7 +4,9 @@ import { grid, lebihDepan } from '../atur.js';
 import { PUTARAN } from '../data/aturan.js';
 import { KEADAAN, tulisKart } from '../data/pos.js';
 import { statistik } from '../data/pembalap.js';
-import { TEPI, beriTurbo, kartBaru, langkah, tingkatDrift } from '../balap/fisika.js';
+import { beriTurbo, kartBaru, langkah, pental, tingkatDrift } from '../balap/fisika.js';
+import { ArahSalah, Putaran } from '../balap/putaran.js';
+import { permukaan, sentuh } from '../balap/rintangan.js';
 import { Kart3D } from '../dunia/pembalap3d.js';
 import { berdebu } from '../dunia/sirkuit.js';
 import { bunyiMesin, suara } from './suara.js';
@@ -14,6 +16,9 @@ export const JARAK_KOTAK = 3.3;
 const letakKotak = (b, i) => (i - (b.jumlah - 1) / 2) * JARAK_KOTAK;
 const MUNCUL = 2.5; // kotak kembali setelah sekian detik
 const LAMA_ROKET = 1.7;
+const LAMA_TOLONG = 1.1; // drone mengangkat, membawa, menurunkan
+const BIASA = { lambat: 1, cengkeram: 1, angin: 0, jenis: null };
+const halus = (t) => t * t * (3 - 2 * t);
 const jepit = (x, a, b) => max(a, min(b, x));
 const lewatTitik = (p, d, s0, s1) => s1 > s0 && floor((s1 - d) / p) > floor((s0 - d) / p);
 
@@ -43,7 +48,7 @@ function papanNama(nama, warna) {
 }
 
 export class Balapan {
-  /** saat = { kotak(emas), putaran(n), finis(), kabar(jenis, isi) } */
+  /** saat = { kotak(emas), putaran(n), finis(), kabar(jenis, isi), jam() } — jam: detik bersama semua HP, untuk letak rintangan. */
   constructor(sirkuit, { uid, k, tim, nama, warna }, saat) {
     Object.assign(this, { S: sirkuit, uid, tim, nama, warna, saat });
     this.lawan = new Map();
@@ -57,6 +62,8 @@ export class Balapan {
     this.noEv = 0;
     this.mode = 'diam';
     this.posisi = 1;
+    this.salah = new ArahSalah();
+    this.kenal = new Set();
     this.k = kartBaru(grid(0));
     this.gantiPembalap(k);
   }
@@ -64,7 +71,7 @@ export class Balapan {
     if (this.saya) this.S.scene.remove(this.saya.obj);
     this.pilihan = k;
     this.stat = statistik(k);
-    this.saya = new Kart3D(k, { rinci: max(0.75, this.S.k.rinci), bayangan: true });
+    this.saya = new Kart3D(k, { rinci: max(0.75, this.S.k.rinci), bayangan: true, bulu: this.S.k.bulu });
     this.saya.obj.userData.kart = true;
     this.S.scene.add(this.saya.obj);
   }
@@ -75,7 +82,7 @@ export class Balapan {
     return this.L ? this.L.panjang * PUTARAN : 1;
   }
   get putaran() {
-    return jepit(floor(this.k.d / (this.L?.panjang ?? 1)) + 1, 1, PUTARAN);
+    return jepit((this.sah?.lap ?? 0) + 1, 1, PUTARAN);
   }
   get maju() {
     return jepit(this.k.d / this.total, 0, 1);
@@ -87,7 +94,17 @@ export class Balapan {
     this.roket = [];
     this.pecah.clear();
     this.efek = { perisai: 0, topeng: 0, aman: 0 };
+    this.tolong = null;
+    this.salah = new ArahSalah();
+    this.sah = this.L ? new Putaran(this.L.panjang, this.k.d) : null;
     this.S.kam = null;
+  }
+  /** Detik untuk letak rintangan: sama di semua HP. */
+  get T() {
+    return this.saat.jam?.() ?? this.t;
+  }
+  get kebal() {
+    return this.efek.perisai > 0 || this.efek.topeng > 0;
   }
   bersihArena() {
     this.pecah.clear();
@@ -254,6 +271,62 @@ export class Balapan {
     this.saat.kabar('kena', jenis);
   }
 
+  // ---------- rintangan dan penyelamatan ----------
+  /** Terpental ringan. Perisai dan Topeng Sakti membuat kart menembusnya tanpa habis terpakai. */
+  #rintangan({ r, b }) {
+    const { k, efek: e } = this;
+    if (e.aman > 0) return;
+    e.aman = 2.6;
+    if (this.kebal) return suara.tahan();
+    const q = this.L.titik(k.d + 1, k.l, 0.6);
+    this.S.efek.ledak(q.x, q.y, q.z, '#ffe08a');
+    pental(k, r.j === 'gerbang' ? -b.sisi : abs(k.l - b.l) > 0.3 ? Math.sign(k.l - b.l) : k.l > 0 ? -1 : 1);
+    this.S.goyang = 0.6;
+    this.saya.ekspresi('kaget', 1);
+    suara.pental();
+    this.saat.kabar('rintangan', r);
+  }
+  /** Drone penyelamat menjemput kart lalu menurunkannya di titik terakhir, menghadap arah yang benar. */
+  #jemput(sebab) {
+    const { k } = this;
+    const { x, y, z } = this.L.titik(k.d, k.l, 0);
+    if (sebab === 'jatuh') this.S.efek.cebur(x, y - 0.6, z, this.S.K.a);
+    Object.assign(k, { v: 0, vl: 0, vh: 0, turbo: 0, kuat: 0, drift: 0, isi: 0, kena: 0, balik: false, tahan: 0 });
+    this.tolong = { t: 0, sebab, dari: { d: k.d, l: k.l, h: k.h, psi: k.psi }, ke: min(k.d, this.sah.tempat) };
+    this.salah.lama = 0;
+    suara.jemput();
+    this.saat.kabar('jemput', sebab);
+    this.kirimLagi = true;
+  }
+  #tolongMaju(dt) {
+    const { k, tolong: o } = this;
+    o.t += dt;
+    const f = min(1, o.t / LAMA_TOLONG);
+    const g = halus(jepit((f - 0.22) / 0.56, 0, 1));
+    k.d = o.dari.d + (o.ke - o.dari.d) * g;
+    k.l = o.dari.l * (1 - g);
+    k.h = f < 0.25 ? o.dari.h + (2.8 - o.dari.h) * halus(f / 0.25) - (o.sebab === 'jatuh' ? 1.8 * Math.sin((f / 0.25) * Math.PI) : 0) : f < 0.75 ? 2.8 : 2.8 * (1 - halus((f - 0.75) / 0.25));
+    k.psi = Math.atan2(Math.sin(o.dari.psi), Math.cos(o.dari.psi)) * (1 - g);
+    k.pintas = g > 0.3 ? null : k.pintas;
+    if (f < 1) return;
+    this.tolong = null;
+    Object.assign(k, { h: 0, psi: 0, l: 0, v: 15, pintas: null });
+    this.efek.aman = 2.6;
+    this.kirimLagi = true;
+  }
+  #arah(dt) {
+    const { k } = this;
+    const x = this.salah.langkah(dt, k.maju, k.psi);
+    if (x === 'jemput') return this.#jemput('arah');
+    if (!this.salah.tampil) return void (this.bunyiSalah = 0);
+    if ((this.bunyiSalah = (this.bunyiSalah ?? 0) - dt) <= 0) (this.bunyiSalah = 0.7), suara.salahArah();
+  }
+  /** Pindah tempat dengan sah (dipakai uji otomatis). */
+  loncat(d, isi = {}) {
+    Object.assign(this.k, { d, l: 0, h: 0, vl: 0, psi: 0, pintas: null, ...isi });
+    this.sah = new Putaran(this.L.panjang, d);
+  }
+
   // ---------- putaran ----------
   /** mode: 'main' (dikendalikan siswa), 'kuis' (jalan sendiri pelan, kebal), 'santai' (setelah finis), 'diam'. */
   langkah(dt, masukan) {
@@ -266,9 +339,16 @@ export class Balapan {
     if (mode === 'diam') {
       Object.assign(k, { v: 0, vl: 0, turbo: 0, drift: 0, isi: 0 });
       k.setir += (masukan.belok - k.setir) * min(1, dt * 8);
-    } else {
+    } else if (this.tolong) this.#tolongMaju(dt);
+    else {
+      const T = this.T;
+      const p = L.panjang;
+      if (this.sah?.p !== p) this.sah = new Putaran(p, k.d);
+      const pr = mode === 'main' && !this.kebal ? permukaan(L.rintangan, k, T, p) : BIASA;
+      if (pr.jenis && !this.kenal.has(pr.jenis)) this.kenal.add(pr.jenis), this.saat.kabar('permukaan', pr.jenis);
+      this.permukaan = pr.jenis;
       const susul = this.jumlah > 1 ? 1 + 0.05 * ((this.posisi - 1) / (this.jumlah - 1)) : 1;
-      const o = { cengkeram: a.cengkeram, gravitasi: a.gravitasi, batas: a.laju * (mode === 'kuis' ? 0.22 : mode === 'santai' ? 0.45 : susul), otomatis: mode !== 'main', tujuL: jepit(k.l, -6, 6) };
+      const o = { cengkeram: a.cengkeram * pr.cengkeram, gravitasi: a.gravitasi, angin: pr.angin, tembus: this.kebal, batas: a.laju * (mode === 'kuis' ? 0.22 : mode === 'santai' ? 0.45 : susul * (k.turbo > 0 ? 0.5 + pr.lambat / 2 : pr.lambat)), otomatis: mode !== 'main', tujuL: jepit(k.l, -6, 6) };
       for (let sisa = dt; sisa > 1e-4; sisa -= 1 / 30) {
         const dulu = k.d;
         const kejadian = langkah(k, masukan, min(sisa, 1 / 30), L, this.stat, o);
@@ -282,10 +362,18 @@ export class Balapan {
         }
         for (const j of this.jeli)
           if (j.a === this.a && j.dari !== this.uid && (!this.tim || j.tim !== this.tim) && k.h < 0.6 && abs(j.l - k.l) < 1.7 && lewatTitik(L.panjang, j.d, dulu, k.d)) (j.sisa = 0), this.#kena('jeli');
-        if (dulu > 0 && floor(k.d / L.panjang) > floor(dulu / L.panjang)) k.d < this.total ? this.saat.putaran(this.putaran) : this.saat.finis();
+        const s = this.sah.langkah(dulu, k.d);
+        if (s === 'putaran') this.sah.lap < PUTARAN ? this.saat.putaran(this.putaran) : this.saat.finis();
+        if (s === 'taksah') (k.d -= p), this.saat.kabar('taksah');
+        if (kejadian.includes('jatuh') || s === 'taksah') {
+          if (s !== 'taksah') this.#jemput('jatuh');
+          break;
+        }
         if (this.mode !== 'main') break;
+        const x = sentuh(L.rintangan, k, T, p);
+        if (x) this.#rintangan(x);
       }
-      if (this.mode === 'main') this.#senggol(dt);
+      if (this.mode === 'main' && !this.tolong) this.#senggol(dt), this.#arah(dt);
     }
     this.jeli = this.jeli.filter((j) => (j.sisa -= dt) > 0);
   }
@@ -295,6 +383,13 @@ export class Balapan {
       if (x === 'lompat') suara.lompat(), this.saya.ekspresi('senang', 1);
       if (x === 'dorong' || x.startsWith('turbo')) suara.miniTurbo();
       if (x === 'turbo2') this.saat.kabar('turbo2');
+      if (x.startsWith('peti')) {
+        const q = this.L.titik(this.k.d + 1, this.k.l, 0.4);
+        this.S.K.petiPecah = this.t;
+        this.S.efek.petiPecah(q.x, q.y, q.z);
+        suara.peti();
+        if (x === 'petiTabrak' && !this.kebal) pental(this.k, 0, 1), (this.S.goyang = 0.6), this.saat.kabar('peti');
+      }
     }
   }
   /** Kart yang bersenggolan saling bergeser pelan, tanpa merugikan siapa pun. */
@@ -304,7 +399,8 @@ export class Balapan {
       if (r.o.a !== this.a || r.o.s === KEADAAN.kuis || r.o.s === KEADAAN.selesai) continue;
       const [dd, dl] = [r.d - k.d, r.l - k.l];
       if (abs(dd) > 2.4 || abs(dl) > 1.8 || abs(r.h - k.h) > 1.5) continue;
-      k.l = jepit(k.l - (dl >= 0 ? 1 : -1) * (1.8 - abs(dl)) * min(1, dt * 7), -TEPI, TEPI);
+      const t = this.L.batas(k.d, k.l, k.pintas);
+      k.l = jepit(k.l - (dl >= 0 ? 1 : -1) * (1.8 - abs(dl)) * min(1, dt * 7), t.kiri, t.kanan);
       if (this.t - (this.senggolT ?? -9) > 0.6) (this.senggolT = this.t), suara.pagar();
     }
   }
@@ -320,6 +416,9 @@ export class Balapan {
     this.saya.gerak(dt, { v: k.v, setir: k.setir, drift: k.drift, kena: k.kena, perisai: e.perisai > 0 || kuis, topeng: e.topeng > 0, turbo });
     const letak = { x: t.x, y: t.y, z: t.z, a: t.a - k.psi };
     S.efek.kart('saya', letak, { v: k.v, drift: k.drift, isi: k.isi, turbo, bahu: abs(k.l) > 9, h: k.h, basah: S.K.a.jalan.basah, sembur: this.saya.sembur, warnaDebu: berdebu(S.K.a) }, dt);
+    S.efek.gambarDrone(this.tolong ? { ...letak, f: this.tolong.t / LAMA_TOLONG } : null);
+    S.efek.gambarPanah(this.salah.tampil && !this.tolong ? [1, 2, 3, 4, 5].map((i) => { const c = Math.cos(k.psi) < 0 ? -1 : 1; return { ...L.titik(k.d + c * (4 + i * 5.5), k.l * 0.6, 0.25) }; }) : []);
+    S.T = this.T;
     const jumlah = { n: 0, maks: { rendah: 9, sedang: 16 }[S.tingkat] ?? 40, baru: false };
     for (const r of [...this.lawan.values()].sort((x, y) => abs(x.jarak ?? 999) - abs(y.jarak ?? 999))) this.#lawanMaju(r, dt, jumlah);
     // roket di udara
@@ -370,7 +469,7 @@ export class Balapan {
   tulis() {
     const { k, efek: e } = this;
     const selesai = this.fin[this.a];
-    const s = selesai ? KEADAAN.selesai : this.mode === 'kuis' ? KEADAAN.kuis : k.kena > 0 ? KEADAAN.kena : e.topeng > 0 ? KEADAAN.topeng : e.perisai > 0 ? KEADAAN.perisai : k.turbo > 0 ? KEADAAN.turbo : KEADAAN.biasa;
+    const s = selesai ? KEADAAN.selesai : this.mode === 'kuis' ? KEADAAN.kuis : k.kena > 0 || this.tolong ? KEADAAN.kena : e.topeng > 0 ? KEADAAN.topeng : e.perisai > 0 ? KEADAAN.perisai : k.turbo > 0 ? KEADAAN.turbo : KEADAAN.biasa;
     return tulisKart({ a: this.a, d: selesai ? this.total : k.d, l: k.l, v: selesai ? 0 : k.v, h: k.h, k: this.pilihan, s, fin: this.fin, ev: this.ev });
   }
 }

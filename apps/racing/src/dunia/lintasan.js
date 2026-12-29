@@ -1,9 +1,12 @@
 /** Lintasan tertutup dari titik kendali: letak, arah, lengkungan, dan benda di jalan. Murni hitungan, tanpa Three.js. */
+import { siapkan } from '../balap/rintangan.js';
 const { abs, floor, hypot, atan2, sin, cos, PI, max, min, sqrt } = Math;
 const LANGKAH = 2;
 const mod = (x, n) => ((x % n) + n) % n;
 const catmull = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
+/** Ukuran jalan pintas (m): jarak tengah jalur dari tengah jalan utama, setengah lebar, panjang peralihan. */
+export const PINTAS = { jauh: 17.6, lebar: 3.8, awal: 6, naik: 46 };
 const JARI = 23; // jari-jari tikungan paling tajam (m)
 /** Titik berjarak sama di sepanjang garis tertutup. */
 function bagiRata(garis) {
@@ -80,6 +83,55 @@ export class Lintasan {
       lompat: (arena.lompat ?? []).map(([f, l = 0, kuat = 1]) => ({ d: d(f), l, lebar: l ? 3.4 : 5.2, kuat })),
       dorong: (arena.dorong ?? []).map(([f, l = 0]) => ({ d: d(f), l, lebar: 2.4 })),
     };
+    this.rintangan = siapkan(arena.rintangan, this.panjang);
+    this.#pasangPintas(arena.pintas);
+  }
+  /**
+   * Jalan pintas di sisi dalam tikungan: jalur kedua yang terpisah pulau, tetap memakai koordinat (d, l) lintasan utama.
+   * Karena letaknya di sisi dalam, tiap meter di sana memajukan kart lebih jauh. pintas = [f0, f1, sisi, 'lompat' | 'nitro'].
+   */
+  #pasangPintas(x) {
+    if (!x) return;
+    const [f0, f1, sisi, jenis] = x;
+    const c = (this.pintas = { d0: f0 * this.panjang, d1: f1 * this.panjang, sisi, jenis });
+    if (jenis === 'lompat') {
+      c.bibir = c.d0 + 46;
+      c.jurang = [c.bibir + 2, c.bibir + 13];
+      this.benda.lompat.push({ d: c.bibir, l: sisi * PINTAS.jauh, lebar: PINTAS.lebar - 0.3, kuat: 1, pintas: true });
+    } else {
+      c.peti = c.d0 + 50;
+      this.benda.dorong.push({ d: c.peti + 14, l: sisi * PINTAS.jauh, lebar: 2.4, pintas: true });
+    }
+  }
+  /** Jalur pintas pada jarak d: { l (tengah jalur), dl (kemiringan arah), pisah (sudah terpisah pulau) } atau null. */
+  pintasDi(d) {
+    const c = this.pintas;
+    if (!c) return null;
+    const s = mod(d, this.panjang);
+    if (s <= c.d0 || s >= c.d1) return null;
+    const { jauh, awal, naik, lebar } = PINTAS;
+    const [a, z] = [min(1, (s - c.d0) / naik), min(1, (c.d1 - s) / naik)];
+    const h = (t) => t * t * (3 - 2 * t);
+    const x = awal + (jauh - awal) * h(a) * h(z);
+    const dx = (jauh - awal) * ((6 * a * (1 - a)) / naik - (6 * z * (1 - z)) / naik);
+    return { l: c.sisi * x, dl: c.sisi * dx, pisah: x - lebar > 11.4, dalam: x - lebar, luar: x + lebar, s };
+  }
+  /** Batas geser kart [kiri, kanan] di jarak d. diPintas = kart sedang di jalur pintas. */
+  batas(d, l, diPintas) {
+    const q = this.pintasDi(d);
+    if (!q) return { kiri: -11, kanan: 11, pintas: false, q };
+    const s = this.pintas.sisi;
+    const pintas = q.pisah ? (diPintas ?? s * l > (11 + q.dalam) / 2) : s * l > 11;
+    const [a, z] = q.pisah && pintas ? [q.dalam, q.luar] : q.pisah ? [-11, 11] : [-11, max(11, q.luar)];
+    return { kiri: s > 0 ? a : -z, kanan: s > 0 ? z : -a, pintas, q };
+  }
+  /** Letak (x, z) terhadap jalan pintas memakai titik terdekat dk: null, atau { q, l } dengan l = geser searah sisi pintas. */
+  dekatPintas(x, z, { i }) {
+    const q = this.pintasDi(i * this.langkah);
+    if (!q) return null;
+    const a = this.arah[i];
+    const l = this.pintas.sisi * (-(x - this.P[i][0]) * cos(a) + (z - this.P[i][2]) * sin(a));
+    return { q, l };
   }
   /** Letak pada jarak s: { x, y, z, a (arah), miring }. */
   di(s, isi = {}) {
@@ -130,5 +182,7 @@ export class Lintasan {
     return { i, r: sqrt(r2) };
   }
 }
+/** Selisih jarak terpendek di lintasan tertutup, −p/2 … p/2. */
+export const bungkusJarak = (x, p) => mod(x + p / 2, p) - p / 2;
 export const bungkus = (a) => atan2(sin(a), cos(a));
 export { PI };

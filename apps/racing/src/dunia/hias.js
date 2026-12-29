@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { acakBenih } from '../../../ekspedisi/src/aturan.js';
 import { TEPI } from '../balap/fisika.js';
-import { BAHAN, b, bahanGedung, bola, gabung, gumpal, helai, kotak, kotakHalus, tabung, taruh } from './bahan.js';
+import { cemaraDaun, pakis, palemDaun, pohonDaun, rumputDaun, semakDaun, tajuk } from './daun.js';
+import { uDaun } from './tekstur.js';
+import { BAHAN, b, bahanGedung, bayanganDaun, bola, gabung, gumpal, helai, kotak, kotakHalus, tabung, taruh } from './bahan.js';
 
 const { PI, sin, cos, atan2, hypot, max, min } = Math;
 const C = (x) => new THREE.Color(x);
@@ -12,27 +14,18 @@ const kerucut = (r, t, n = 8) => new THREE.ConeGeometry(r, t, n);
 const cincin = (r, k, a = 6, n = 24, busur = PI * 2) => new THREE.TorusGeometry(r, k, a, n, busur);
 
 // ---------- tanaman dan batu ----------
-const batang = (tinggi, r, warna, lengkung = 0.2, ruas = 5) => Array.from({ length: ruas }, (_, i) => b(tabung(r * (1 - (i + 1) / ruas * 0.45), r * (1 - i / ruas * 0.45), tinggi / ruas + 0.1, 7), i % 2 ? warna : C(warna).multiplyScalar(0.84), 'kayu', { p: [lengkung * (i / ruas) ** 2 * tinggi * 0.5, (i + 0.5) * (tinggi / ruas), 0], r: [0, 0, -lengkung * (i / ruas)] }));
-const palem = (hijau = '#3f9b3a', t = 8) => {
-  const x = 0.2 * 0.64 * t * 0.5;
-  return gabung(batang(t, 0.3, '#9a7a52'), ...Array.from({ length: 11 }, (_, i) => b(helai(4, 0.55, 0.75, 5), (_x) => C(hijau).multiplyScalar(0.72 + 0.5 * min(1, hypot(_x) / 4)), 'daun', { p: [x, t, 0], r: [0, (i / 11) * PI * 2, 0.12 * (i % 3)] })), ...[0, 1, 2].map((i) => b(bola(0.24, 7, 6), '#5e3d20', 'kayu', { p: [x + cos(i * 2.1) * 0.35, t - 0.35, sin(i * 2.1) * 0.35] })));
-};
-const pohon = (daun, { t = 6, r = 2.4, n = 5, kayu = '#6b4a30', benih = 1 } = {}) => gabung(b(tabung(0.22, 0.42, t, 7), kayu, 'kayu', { p: [0, t / 2, 0] }), ...Array.from({ length: n }, (_, i) => {
-  const a = i * 2.4 + benih;
-  const j = i ? r * 0.62 : 0;
-  const g = gumpal(r * (i ? 0.72 : 1), 2, 0.75, benih + i * 3);
-  return b(g, (_x, y) => C(daun[i % daun.length]).multiplyScalar(0.62 + 0.5 * min(1, max(0, (y - t * 0.75) / (r * 1.8)))), 'daun', { p: [cos(a) * j, t + (i % 3) * r * 0.32, sin(a) * j] });
-}));
-const cemara = (hijau, salju = false) => gabung(b(tabung(0.18, 0.3, 1.6, 6), '#5b4030', 'kayu', { p: [0, 0.8, 0] }), ...[0, 1, 2, 3].map((i) => b(kerucut(2.1 - i * 0.45, 2.3, 9), salju ? (_x, y, _z, ny) => (ny > 0.32 && (y * 7) % 1 > 0.25 ? C('#f2f8fd') : C(hijau)) : hijau, 'daun', { p: [0, 2 + i * 1.45, 0], r: [0, i, 0] })), ...(salju ? [0, 1, 2, 3].map((i) => b(kerucut(1.5 - i * 0.34, 0.9, 9), '#f6fafd', 'daun', { p: [0, 2.85 + i * 1.45, 0], r: [0, i, 0] })) : []));
-const semak = (w, r = 0.9) => gabung(...[0, 1, 2].map((i) => b(gumpal(r * (1 - i * 0.18), 1, 0.7, i * 5), C(w).multiplyScalar(0.8 + i * 0.14), 'daun', { p: [cos(i * 2.2) * r * 0.6, r * 0.45, sin(i * 2.2) * r * 0.6] })));
-const rumput = (w, t = 0.9) => gabung(...Array.from({ length: 7 }, (_, i) => b(helai(t, 0.06, 0.25, 3), w, 'daun', { r: [0, i * 0.9, 1.05 + (i % 3) * 0.12] })));
-const batu = (w, r = 1.4, kasar = 0.95) => b(gumpal(r, 1, 0.9, 3), (_x, y) => C(w).multiplyScalar(0.72 + 0.42 * min(1, max(0, y / r + 0.4))), [0, kasar, 0], { s: [1, 0.72, 1.15] });
+const palem = (hijau, t) => gabung(palemDaun(hijau, t));
+const pohon = (daun, o) => gabung(pohonDaun(daun, o));
+const cemara = (hijau, salju) => gabung(cemaraDaun(hijau, salju));
+const semak = semakDaun;
+const rumput = rumputDaun;
+const batu = (w, r = 1.4, sifat = 'batu') => b(gumpal(r, 3, 0.95, 3), (_x, y) => C(w).multiplyScalar(0.72 + 0.42 * min(1, max(0, y / r + 0.4))), sifat, { s: [1, 0.72, 1.15] });
 const kristal = (w, t = 3) => gabung(...[0, 1, 2, 3, 4].map((i) => b(new THREE.OctahedronGeometry(0.6, 0), C(w[i % w.length]), 'es', { p: [cos(i * 1.4) * 0.8 * (i ? 1 : 0), t * 0.3 * (i ? 0.7 : 1), sin(i * 1.4) * 0.8 * (i ? 1 : 0)], r: [0.35 * sin(i * 3), i, 0.35 * cos(i * 2) * (i ? 1 : 0)], s: [0.8, t * (i ? 0.55 : 0.9), 0.8] })));
 
 // ---------- bangunan ----------
 const atap = (l, t, p) => new THREE.CylinderGeometry(0.001, 1, 1, 4, 1).rotateY(PI / 4).scale(l * 0.72, t, p * 0.72);
 const gubuk = (dinding, genteng) => gabung(b(kotakHalus(4.4, 2.6, 3.6, 0.1), dinding, 'kayu', { p: [0, 1.9, 0] }), b(kotak(5, 0.2, 4.2), '#6a4a2c', 'kayu', { p: [0, 0.6, 0] }), ...[-2, 2].flatMap((x) => [-1.6, 1.6].map((z) => b(tabung(0.14, 0.14, 2, 6), '#5d4027', 'kayu', { p: [x, -0.2, z] }))), b(atap(6.6, 2.4, 5.6), genteng, 'daun', { p: [0, 4.3, 0] }), b(kotak(1, 1.7, 0.1), '#4a321e', 'kayu', { p: [0, 1.55, 1.82] }), ...[-1.4, 1.4].map((x) => b(kotak(0.8, 0.8, 0.1), '#ffd98a', 'redup', { p: [x, 2, 1.82] })));
-const pilar = (w, patah = false) => gabung(b(kotakHalus(2, 0.6, 2, 0.08), w, 'batu', { p: [0, 0.3, 0] }), ...Array.from({ length: patah ? 3 : 5 }, (_, i) => b(tabung(0.7, 0.76, 1.6, 12), C(w).multiplyScalar(i % 2 ? 0.88 : 1), 'batu', { p: [patah && i === 2 ? 0.2 : 0, 1.4 + i * 1.6, 0], r: [0, 0, patah && i === 2 ? 0.16 : 0] })), patah ? null : b(kotakHalus(2.1, 0.6, 2.1, 0.08), w, 'batu', { p: [0, 8.9, 0] }));
+const pilar = (w, patah = false) => gabung(b(kotakHalus(2, 0.6, 2, 0.08), w, 'cadas', { p: [0, 0.3, 0] }), ...Array.from({ length: patah ? 3 : 5 }, (_, i) => b(tabung(0.7, 0.76, 1.6, 12), C(w).multiplyScalar(i % 2 ? 0.88 : 1), 'cadas', { p: [patah && i === 2 ? 0.2 : 0, 1.4 + i * 1.6, 0], r: [0, 0, patah && i === 2 ? 0.16 : 0] })), patah ? null : b(kotakHalus(2.1, 0.6, 2.1, 0.08), w, 'cadas', { p: [0, 8.9, 0] }));
 const lampuJalan = (w, tiang = '#3b4252', t = 7) => gabung(b(tabung(0.09, 0.15, t, 7), tiang, 'baja', { p: [0, t / 2, 0] }), b(kotakHalus(0.14, 0.14, 2.4, 0.04), tiang, 'baja', { p: [0, t, 1.1] }), b(kotakHalus(0.42, 0.14, 1, 0.05), w, 'pijar', { p: [0, t - 0.1, 2.1] }));
 const lampion = (w) => gabung(b(bola(0.62, 14, 10), w, [0, 0.6, 0.85], { s: [1, 0.86, 1] }), ...[-0.5, 0.5].map((y) => b(tabung(0.24, 0.24, 0.12, 10), '#d9a441', 'krom', { p: [0, y, 0] })), b(kerucut(0.1, 0.6, 6), '#ffcf5a', 'kain', { p: [0, -0.85, 0], r: [PI, 0, 0] }));
 const kontainer = (w) => gabung(b(kotak(2.5, 2.6, 6.1), w, [0.35, 0.5, 0]), ...Array.from({ length: 12 }, (_, i) => [-1, 1].map((s) => b(kotak(0.07, 2.3, 0.22), C(w).multiplyScalar(0.78), [0.35, 0.5, 0], { p: [s * 1.27, 0, -2.75 + i * 0.5] }))), ...[-1, 1].map((s) => b(kotak(0.08, 2.3, 0.05), '#c9ced6', 'krom', { p: [s * 0.4, 0, 3.08] })));
@@ -49,6 +42,10 @@ export function hiasi(K) {
   const r = (x, y) => x + (y - x) * acak();
   const layang = a.alam === 'layang';
   const t = {};
+  const diPintas = (x, z, dk, lebih = 3) => {
+    const p = L.dekatPintas(x, z, dk);
+    return !!p && p.l > 0 && p.l < Math.max(TEPI, p.q.luar) + lebih;
+  };
   /** Tebarkan n benda di sisi jalan. sisi: 0 = dua-duanya. dy = tambahan tinggi; hadap: menghadap jalan. */
   const tebar = (geo, n, { dari = TEPI + 3, sampai = 60, skala = [0.8, 1.3], bahan = BAHAN.serba, dy = 0, dalam = 0.15, hadap = false, warna, kering = true, bayang = true, regang, rapat = false, sisi = 0, putar } = {}) => {
     const isi = Array.from({ length: BAGI }, () => []);
@@ -60,7 +57,7 @@ export function hiasi(K) {
       L.titik(d, s * l, 0, t);
       const [x, z] = [t.x, t.z];
       const dk = L.dekat(x, z, 3);
-      if (dk.r < dari - 1) continue;
+      if (dk.r < dari - 1 || diPintas(x, z, dk)) continue;
       const y = layang ? t.y : M.tinggi(x, z, dk);
       if (!layang && kering && a.cair && y < a.cair.y + 0.35) continue;
       const sk = r(...skala);
@@ -83,6 +80,7 @@ export function hiasi(K) {
       });
       m.computeBoundingSphere();
       m.castShadow = bayang && K.k.bayangan > 0;
+      if (bahan === BAHAN.rimbun) (bayanganDaun.map = uDaun.value), (m.customDepthMaterial = bayanganDaun);
       m.receiveShadow = true;
       scene.add(m);
     }
@@ -100,6 +98,12 @@ export function hiasi(K) {
   };
   /** Gapura melintang di atas jalan. */
   const lintang = (geo, f, bahan = BAHAN.serba) => {
+    // tiangnya tidak boleh berdiri di jalan pintas: digeser ke luar mulutnya
+    const c = L.pintas;
+    if (c) {
+      const [f0, f1] = [(c.d0 - 5) / L.panjang, (c.d1 + 5) / L.panjang];
+      if (f > f0 && f < f1) f = f - f0 < f1 - f ? f0 : f1;
+    }
     L.titik(f * L.panjang, 0, 0, t);
     const m = new THREE.Mesh(geo, bahan);
     m.position.set(t.x, t.y, t.z);
@@ -117,7 +121,7 @@ export function hiasi(K) {
       return [cx + cos(s) * j, y, cz + sin(s) * j, acak() * 6, r(...skala), regang?.(acak)];
     })], null, false);
   };
-  const gunungJauh = (w1, w2, tinggi = 90, salju) => b(gumpal(100, 2, 0.8, 4), (x, y) => (salju && y > tinggi * 0.52 + sin(x * 0.2) * 5 ? C(salju) : C(w1).lerp(C(w2), min(1, max(0, y / tinggi)))), 'batu', { s: [1, tinggi / 100, 0.8] });
+  const gunungJauh = (w1, w2, tinggi = 90, salju) => b(gumpal(100, 5, 0.95, 4), (x, y) => (salju && y > tinggi * 0.52 + sin(x * 0.2) * 5 ? C(salju) : C(w1).lerp(C(w2), min(1, max(0, y / tinggi)))), [0, 0.95, 0, 13.6], { s: [1, tinggi / 100, 0.8] });
   const balon = (w) => gabung(b(bola(3.4, 18, 14), (x, _y, z) => C(w[Math.floor(((atan2(x, z) + PI) / (PI * 2)) * 10) % w.length]), 'kain', { p: [0, 7, 0], s: [1, 1.12, 1] }), b(kotakHalus(1.4, 1, 1.4, 0.1), '#8a5b34', 'kayu', { p: [0, 0.6, 0] }), ...[-0.6, 0.6].flatMap((x) => [-0.6, 0.6].map((z) => b(tabung(0.03, 0.03, 3.2, 4), '#4d3521', 'kayu', { p: [x * 1.5, 2.6, z * 1.5], r: [z * 0.4, 0, -x * 0.4] }))));
   const melayang = (geo, n, { tinggi = [14, 30], jarak = [24, 90], skala = [0.8, 1.4], naik = 1.2, bahan } = {}) => {
     for (let i = 0; i < n; i++) {
@@ -129,8 +133,9 @@ export function hiasi(K) {
 
   ({
     pantai() {
-      tebar(palem(), 92, { dari: TEPI + 3.5, sampai: 48, bahan: BAHAN.daun, skala: [0.75, 1.25] });
-      tebar(semak('#4fa544'), 120, { sampai: 40, bahan: BAHAN.daun });
+      tebar(rumput('#8fbf4e', 0.8), 700, { dari: TEPI + 2.6, sampai: 44, bahan: BAHAN.rumput, bayang: false, skala: [0.7, 1.4] });
+      tebar(palem(), 92, { dari: TEPI + 3.5, sampai: 48, bahan: BAHAN.rimbun, skala: [0.75, 1.25] });
+      tebar(semak('#4fa544'), 120, { sampai: 40, bahan: BAHAN.rimbun });
       tebar(batu('#b9a689'), 50, { sampai: 70, skala: [0.4, 1.5] });
       tebar(gabung(b(tabung(0.05, 0.05, 2.6, 6), '#f5f0e2', 'kayu', { p: [0, 1.3, 0] }), b(kerucut(1.8, 0.75, 10), (x, _y, z) => C(Math.floor(((atan2(x, z) + PI) / (PI * 2)) * 10) % 2 ? '#ffffff' : '#ff5a52'), 'kain', { p: [0, 2.6, 0] }), b(kotakHalus(0.8, 0.16, 2, 0.05), '#38b6e8', 'kain', { p: [1.3, 0.35, 0], r: [0.12, 0, 0] })), 30, { dari: TEPI + 4, sampai: 28, skala: [0.95, 1.1] });
       tebar(gubuk('#e2c48f', '#b98a46'), 9, { dari: TEPI + 10, sampai: 34, hadap: true, skala: [1, 1.25], rapat: true });
@@ -150,20 +155,22 @@ export function hiasi(K) {
       melayang(balon(['#ff5a52', '#ffd23c', '#ffffff']), 3);
     },
     hutan() {
-      tebar(pohon(['#2f6b2c', '#3e8236', '#28592a'], { t: 11, r: 4.2, n: 6, kayu: '#53402e' }), 190, { dari: TEPI + 5, sampai: 70, bahan: BAHAN.daun, skala: [0.75, 1.4] });
-      tebar(palem('#2f7a34', 6), 95, { dari: TEPI + 3.5, sampai: 40, bahan: BAHAN.daun });
-      tebar(gabung(...Array.from({ length: 8 }, (_, i) => b(helai(2, 0.4, 0.9, 4), '#3b8a3c', 'daun', { p: [0, 0.2, 0], r: [0, i * 0.785, 0.5] }))), 210, { sampai: 30, bahan: BAHAN.daun });
-      tebar(batu('#5e6a55'), 60, { sampai: 50, skala: [0.5, 1.8] });
+      tebar(rumput('#5f9a44', 0.9), 1300, { dari: TEPI + 1.8, sampai: 40, bahan: BAHAN.rumput, bayang: false, skala: [0.7, 1.5] });
+      tebar(semak('#4b8a3e', 1), 150, { dari: TEPI + 2.8, sampai: 34, bahan: BAHAN.rimbun, bayang: false, skala: [0.8, 1.7] });
+      tebar(pohon(['#2f6b2c', '#3e8236', '#28592a'], { t: 11, r: 4.2, n: 6, kayu: '#53402e' }), 190, { dari: TEPI + 5, sampai: 70, bahan: BAHAN.rimbun, skala: [0.75, 1.4] });
+      tebar(palem('#2f7a34', 6), 95, { dari: TEPI + 3.5, sampai: 40, bahan: BAHAN.rimbun });
+      tebar(pakis('#4a9a45'), 260, { sampai: 30, bahan: BAHAN.rimbun, bayang: false });
+      tebar(batu('#6d7a62', 1.4, [0, 0.9, 0, 3]), 60, { sampai: 50, skala: [0.5, 1.8] });
       const candi = gabung(...[0, 1, 2, 3].map((i) => b(kotakHalus(16 - i * 3.6, 2.4, 16 - i * 3.6, 0.2), C('#6d705f').multiplyScalar(1 - i * 0.05), 'batu', { p: [0, 1 + i * 2.4, 0] })), b(kotakHalus(4, 4, 4, 0.2), '#777a68', 'batu', { p: [0, 11, 0] }), b(kerucut(3, 5, 8), '#6a6d5c', 'batu', { p: [0, 15, 0] }), ...[0, 1, 2, 3].flatMap((i) => [-1, 1].map((s) => b(bola(0.8, 10, 8), '#7c806c', 'batu', { p: [s * (6.6 - i * 1.7), 3 + i * 2.4, 7 - i * 1.7], s: [1, 1.25, 1] }))), b(kotak(1.8, 2.6, 0.3), '#22241e', 'batu', { p: [0, 10.6, 2] }));
       satu(candi, 0.42, -34, { dy: -0.6, putar: 0.4 });
       satu(candi, 0.88, 36, { dy: -0.6, s: 0.8 });
-      const akar = gabung(...[-1, 1].map((s) => b(tabung(0.8, 1.5, 13, 9), '#4c3b2a', 'kayu', { p: [s * 13.4, 5.6, 0], r: [0, 0, s * 0.1] })), b(cincin(13.2, 1, 8, 26, PI), '#55432f', 'kayu', { p: [0, 10.6, 0], s: [1, 0.34, 1] }), ...Array.from({ length: 14 }, (_, i) => b(gumpal(1.9, 1, 0.8, i), i % 2 ? '#33702f' : '#417f38', 'daun', { p: [-12.4 + i * 1.9, 11.4 + sin((i / 13) * PI) * 4, (i % 3) - 1] })), ...Array.from({ length: 9 }, (_, i) => b(tabung(0.05, 0.05, 2 + (i % 3) * 1.4, 4), '#4b7a35', 'daun', { p: [-10 + i * 2.5, 12.6 - (i % 3) * 0.7, 0] })));
-      for (const f of [0.17, 0.5, 0.76]) lintang(akar, f);
+      const akar = gabung(...[-1, 1].map((s) => b(tabung(0.8, 1.5, 13, 9), '#4c3b2a', 'batang', { p: [s * 13.4, 5.6, 0], r: [0, 0, s * 0.1] })), b(cincin(13.2, 1, 8, 26, PI), '#55432f', 'batang', { p: [0, 10.6, 0], s: [1, 0.34, 1] }), ...Array.from({ length: 12 }, (_, i) => tajuk([-12.4 + i * 2.25, 11.4 + sin((i / 11) * PI) * 4, (i % 3) - 1], [1.8, 1.3], 8, 1.4, ['#3d7c37', '#4f9145', '#2f6a2c'], i)), ...Array.from({ length: 9 }, (_, i) => b(tabung(0.05, 0.05, 2 + (i % 3) * 1.4, 4), '#4b7a35', 'daun', { p: [-10 + i * 2.5, 12.6 - (i % 3) * 0.7, 0] })));
+      for (const f of [0.17, 0.5, 0.76]) lintang(akar, f, BAHAN.rimbun);
     },
     sawah() {
-      tebar(rumput('#a9c04a', 1.15), 1500, { dari: TEPI + 4, sampai: 70, bahan: BAHAN.gemulai, bayang: false, skala: [0.9, 1.5] });
-      tebar(palem('#6f9a35', 9), 46, { dari: TEPI + 6, sampai: 70, bahan: BAHAN.daun });
-      tebar(pohon(['#7f9a38', '#95a83e'], { t: 5, r: 2.8 }), 40, { dari: TEPI + 7, sampai: 80, bahan: BAHAN.daun });
+      tebar(rumput('#b9cc52', 1.3), 1500, { dari: TEPI + 2.6, sampai: 70, bahan: BAHAN.rumput, bayang: false, skala: [0.9, 1.5] });
+      tebar(palem('#6f9a35', 9), 46, { dari: TEPI + 6, sampai: 70, bahan: BAHAN.rimbun });
+      tebar(pohon(['#7f9a38', '#95a83e'], { t: 5, r: 2.8 }), 40, { dari: TEPI + 7, sampai: 80, bahan: BAHAN.rimbun });
       tebar(gubuk('#c79a5c', '#8c6a34'), 15, { dari: TEPI + 9, sampai: 45, hadap: true, rapat: true });
       tebar(gabung(b(tabung(0.07, 0.07, 2.2, 5), '#8a6a3a', 'kayu', { p: [0, 1.1, 0] }), b(kotak(1.7, 0.12, 0.12), '#8a6a3a', 'kayu', { p: [0, 1.6, 0] }), b(kotakHalus(0.9, 1, 0.3, 0.1), '#c4452e', 'kain', { p: [0, 1.35, 0] }), b(bola(0.28, 9, 7), '#e8c88a', 'kain', { p: [0, 2.15, 0] }), b(kerucut(0.55, 0.42, 9), '#d9b45a', 'kain', { p: [0, 2.45, 0] })), 26, { dari: TEPI + 4, sampai: 34, hadap: true, bahan: BAHAN.gemulai });
       const penjor = gabung(b(tabung(0.05, 0.12, 8, 6), '#d8c26a', 'kayu', { p: [0, 4, 0] }), ...Array.from({ length: 6 }, (_, i) => b(tabung(0.04, 0.05, 1.1, 5), '#e4cf78', 'kayu', { p: [0, 8.3 + sin(i * 0.4) * 0.9, i * 0.75 + 0.3], r: [1.2 + i * 0.16, 0, 0] })), b(kerucut(0.35, 1.8, 6), '#ffd84a', 'kain', { p: [0, 7.4, 4.5], r: [PI, 0, 0] }), ...[2, 4, 6].map((y) => b(kotak(0.5, 0.7, 0.06), y === 4 ? '#ffffff' : '#ff6b3a', 'kain', { p: [0.3, y, 0] })));
@@ -176,7 +183,7 @@ export function hiasi(K) {
     gunung() {
       tebar(batu('#3d3233'), 200, { dari: TEPI + 3, sampai: 90, skala: [0.6, 3.6] });
       tebar(gabung(b(gumpal(1.5, 1, 0.9, 2), '#2c2424', 'batu', { s: [1, 0.8, 1] }), b(gumpal(1.25, 1, 0.9, 6), '#ff5a14', 'pijar', { p: [0.1, 0.12, 0.1], s: [1.06, 0.72, 1.06] })), 90, { sampai: 40, skala: [0.4, 1.2] });
-      tebar(gabung(b(tabung(0.12, 0.34, 5, 6), '#1c1516', 'kayu', { p: [0, 2.5, 0] }), ...[0, 1, 2, 3].map((i) => b(tabung(0.04, 0.12, 2.2, 5), '#1f1718', 'kayu', { p: [cos(i * 1.7) * 0.7, 3 + i * 0.55, sin(i * 1.7) * 0.7], r: [sin(i * 1.7) * 0.9, 0, -cos(i * 1.7) * 0.9] }))), 60, { dari: TEPI + 4, sampai: 50 });
+      tebar(gabung(b(tabung(0.12, 0.34, 5, 6), '#1c1516', 'batang', { p: [0, 2.5, 0] }), ...[0, 1, 2, 3].map((i) => b(tabung(0.04, 0.12, 2.2, 5), '#1f1718', 'kayu', { p: [cos(i * 1.7) * 0.7, 3 + i * 0.55, sin(i * 1.7) * 0.7], r: [sin(i * 1.7) * 0.9, 0, -cos(i * 1.7) * 0.9] }))), 60, { dari: TEPI + 4, sampai: 50 });
       tebar(gabung(b(tabung(0.12, 0.17, 2.3, 7), '#4a3426', 'kayu', { p: [0, 1.15, 0] }), b(tabung(0.36, 0.2, 0.45, 8), '#6b6258', 'baja', { p: [0, 2.4, 0] }), b(kerucut(0.3, 1, 7), '#ffa52a', 'pijar', { p: [0, 3, 0] })), 60, { dari: TEPI + 1.6, sampai: TEPI + 1.9, rapat: true, skala: [1, 1] });
       const kawah = gabung(b(tabung(46, 170, 165, 28), (x, y, z) => C('#1a1214').lerp(C('#4a221a'), max(0, y / 165)).multiplyScalar(0.8 + 0.4 * sin(atan2(x, z) * 11 + y * 0.05) ** 2), 'batu', { p: [0, 60, 0] }), b(tabung(43, 43, 2, 24), '#ff7a1e', 'pijar', { p: [0, 142.5, 0] }), ...[0.4, 1.9, 3.4, 5].map((s) => b(kotak(9, 175, 3), '#ff4a0c', 'pijar', { p: [cos(s) * 108, 60, sin(s) * 108], r: [0, -s + PI / 2, 0] }).rotateX(0)));
       const g = new THREE.Mesh(kawah, BAHAN.serba);
@@ -220,14 +227,14 @@ export function hiasi(K) {
       }
     },
     tol() {
-      const tiang = gabung(b(tabung(1.7, 2.2, 60, 12), '#b9bec6', 'batu', { p: [0, -31, 0] }), b(kotakHalus(19, 2, 3.4, 0.3), '#c8ccd3', 'batu', { p: [0, -3.4, 0] }));
+      const tiang = gabung(b(tabung(1.7, 2.2, 60, 12), '#b9bec6', 'beton', { p: [0, -31, 0] }), b(kotakHalus(19, 2, 3.4, 0.3), '#c8ccd3', 'beton', { p: [0, -3.4, 0] }));
       const n = 16;
       pasang(tiang, BAHAN.serba, Array.from({ length: n }, (_, i) => (L.titik((i / n) * L.panjang, 0, 0, t), [[t.x, t.y, t.z, t.a, 1]])));
       tebar(lampuJalan('#fff0cf', '#dfe4ea', 8), 44, { dari: TEPI + 1.1, sampai: TEPI + 1.2, hadap: true, rapat: true, skala: [1, 1] });
       const papan = gapura(12.4, { tiang: (s) => b(kotakHalus(0.6, 9, 0.6, 0.08), '#e6ebf0', 'baja', { p: [s, 4.2, 0] }), palang: (l) => gabung(b(kotakHalus(l * 2 + 0.6, 0.6, 0.6, 0.08), '#e6ebf0', 'baja', { p: [0, 8.8, 0] }), ...[-6, 5].map((x, i) => gabung(b(kotakHalus(i ? 8 : 7, 2.8, 0.2, 0.1), '#127a4a', 'plastik', { p: [x, 7.2, -0.35] }), b(kotak(4, 0.3, 0.06), '#ffffff', 'redup', { p: [x - 0.6, 7.8, -0.48] }), b(kotak(2.8, 0.3, 0.06), '#ffffff', 'redup', { p: [x - 1.2, 7, -0.48] }), b(kerucut(0.6, 1, 3), '#ffffff', 'redup', { p: [x + 2.4, 7.2, -0.48], s: [1, 1, 0.1] })))) });
       for (const f of [0.12, 0.44, 0.8]) lintang(papan, f);
       // menara jembatan gantung menembus awan
-      const menara = gabung(...[-1, 1].map((s) => b(kotakHalus(2.4, 74, 3, 0.3), '#f2f4f7', 'batu', { p: [s * 14.5, 8, 0] })), ...[14, 32].map((y) => b(kotakHalus(29, 2.2, 2.4, 0.3), '#e4e8ee', 'batu', { p: [0, y, 0] })), ...[-1, 1].flatMap((s) => [-1, 1].flatMap((z) => [1, 2, 3, 4, 5].map((i) => {
+      const menara = gabung(...[-1, 1].map((s) => b(kotakHalus(2.4, 74, 3, 0.3), '#f2f4f7', 'beton', { p: [s * 14.5, 8, 0] })), ...[14, 32].map((y) => b(kotakHalus(29, 2.2, 2.4, 0.3), '#e4e8ee', 'beton', { p: [0, y, 0] })), ...[-1, 1].flatMap((s) => [-1, 1].flatMap((z) => [1, 2, 3, 4, 5].map((i) => {
         const j = i * 9;
         const y = 42 - i;
         return b(tabung(0.12, 0.12, hypot(j, y), 5), '#dfe5ec', 'baja', { p: [s * 13, y / 2, (z * j) / 2], r: [-z * atan2(j, y), 0, 0] });
@@ -240,6 +247,7 @@ export function hiasi(K) {
       melayang(balon(['#2f7fe6', '#ffffff', '#ffb02e']), 6, { jarak: [32, 90] });
     },
     lampion() {
+      tebar(rumput('#7f9a4c', 0.7), 700, { dari: TEPI + 1.8, sampai: 50, bahan: BAHAN.rumput, bayang: false, skala: [0.7, 1.3] });
       const w = ['#ff4a2e', '#ffb02e', '#ff7a3a', '#ffd860', '#ff5f7a'];
       const kios = (kain, lain) => gabung(b(kotakHalus(4, 1.1, 1.6, 0.1), '#8a5a34', 'kayu', { p: [0, 0.55, 0.6] }), ...[-1.9, 1.9].flatMap((x) => [-1.2, 1.3].map((z) => b(tabung(0.07, 0.08, 3, 6), '#6a4326', 'kayu', { p: [x, 1.5, z] }))), ...Array.from({ length: 8 }, (_, i) => b(kotak(0.56, 0.08, 3.4), i % 2 ? kain : lain, 'kain', { p: [-1.96 + i * 0.56, 3.1, 0.2], r: [0.22, 0, 0] })), b(kotak(3.8, 0.1, 0.1), '#ffcf7a', 'pijar', { p: [0, 2.7, 1.4] }), b(kotak(3.8, 2, 0.1), '#6b3f2a', 'kayu', { p: [0, 1.9, -1.2] }), ...Array.from({ length: 7 }, (_, i) => b(bola(0.2, 7, 6), ['#ff5a3a', '#ffd23c', '#5ac84a'][i % 3], 'plastik', { p: [-1.5 + i * 0.5, 1.25, 0.6 + (i % 2) * 0.3] })));
       for (const [x, y] of [['#e63c36', '#fff3dc'], ['#2a8fd8', '#fff3dc'], ['#33a35a', '#fff0c4'], ['#ff9a2e', '#fff6e0']]) tebar(kios(x, y), 32, { dari: TEPI + 4.2, sampai: TEPI + 8, hadap: true, rapat: true, skala: [1, 1.15] });
@@ -261,7 +269,7 @@ export function hiasi(K) {
       rd.position.y = 16;
       dudukan.add(rd);
       animasi.push((n) => (rd.rotation.z = n * 0.12));
-      tebar(pohon(['#46593a', '#51633e'], { t: 6, r: 2.8 }), 44, { dari: TEPI + 14, sampai: 80, bahan: BAHAN.daun });
+      tebar(pohon(['#46593a', '#51633e'], { t: 6, r: 2.8 }), 44, { dari: TEPI + 14, sampai: 80, bahan: BAHAN.rimbun });
       jauh(gunungJauh('#1f1a38', '#3a2a50', 80), 7, 520, { y: -8 });
     },
     pelabuhan() {
@@ -273,7 +281,7 @@ export function hiasi(K) {
         L.titik(d, s * r(TEPI + 6, 48), 0, t);
         const [x, z] = [t.x, t.z];
         const dk = L.dekat(x, z);
-        if (dk.r < TEPI + 5) continue;
+        if (dk.r < TEPI + 5 || diPintas(x, z, dk, 5)) continue;
         const y = M.tinggi(x, z, dk);
         if (y < 0) continue;
         const h = 1 + Math.floor(acak() * 4);
@@ -300,11 +308,12 @@ export function hiasi(K) {
       for (const f of [0.24, 0.74]) lintang(palang, f);
     },
     gurun() {
+      tebar(rumput('#c9b46a', 0.9), 260, { dari: TEPI + 2, sampai: 46, bahan: BAHAN.rumput, bayang: false, skala: [0.7, 1.5] });
       tebar(gabung(b(new THREE.CapsuleGeometry(0.42, 3, 4, 9), '#5f8a42', 'daun', { p: [0, 1.7, 0] }), ...[-1, 1].map((s) => gabung(b(new THREE.CapsuleGeometry(0.26, 0.8, 3, 7), '#5f8a42', 'daun', { p: [s * 0.75, 1.6 + s * 0.3, 0], r: [0, 0, PI / 2] }), b(new THREE.CapsuleGeometry(0.26, 1, 3, 7), '#6a964a', 'daun', { p: [s * 1.2, 2.3 + s * 0.3, 0] })))), 74, { sampai: 60, skala: [0.8, 1.7] });
-      tebar(batu('#b06a38'), 90, { sampai: 80, skala: [0.5, 3] });
+      tebar(batu('#b06a38', 1.4, 'cadas'), 90, { sampai: 80, skala: [0.5, 3] });
       tebar(pilar('#d9b27a'), 26, { dari: TEPI + 4, sampai: 40, rapat: true });
       tebar(pilar('#cfa56c', true), 30, { dari: TEPI + 4, sampai: 46, rapat: true });
-      const piramida = b(new THREE.CylinderGeometry(0.4, 40, 46, 4, 14).rotateY(PI / 4), (_x, y) => C('#d2a462').multiplyScalar(0.82 + 0.22 * (((y + 60) * 0.42) % 1)), 'batu', { p: [0, 20, 0] });
+      const piramida = b(new THREE.CylinderGeometry(0.4, 40, 46, 4, 14).rotateY(PI / 4), (_x, y) => C('#d2a462').multiplyScalar(0.82 + 0.22 * (((y + 60) * 0.42) % 1)), 'cadas', { p: [0, 20, 0] });
       const [cx, cz] = [(M.x0 + M.x1) / 2, (M.z0 + M.z1) / 2];
       [[cx - 60, M.z0 - 20, 1.3], [cx + 40, M.z0 - 60, 1.9], [M.x1 + 70, cz, 1.5], [M.x0 - 60, cz + 70, 1.7]].forEach(([x, z, s]) => {
         const m = new THREE.Mesh(piramida, BAHAN.serba);
@@ -312,16 +321,16 @@ export function hiasi(K) {
         m.scale.setScalar(s);
         scene.add(m);
       });
-      const gerbang = gapura(13, { tiang: (s) => gabung(b(kotakHalus(4, 13, 4, 0.2), '#cfa066', 'batu', { p: [s + Math.sign(s) * 1.2, 5.5, 0] }), b(kotakHalus(1.8, 5, 0.5, 0.1), '#8c5a30', 'batu', { p: [s + Math.sign(s) * 1.2, 6, -2.05] })), palang: (l) => gabung(b(kotakHalus(l * 2 + 7, 2.4, 4.4, 0.2), '#d8ab70', 'batu', { p: [0, 12.6, 0] }), b(cincin(1.5, 0.35, 7, 20), '#38b6c8', 'plastik', { p: [0, 14.8, 0] }), b(bola(0.7, 12, 9), '#ffd23c', 'krom', { p: [0, 14.8, 0] })) });
+      const gerbang = gapura(13, { tiang: (s) => gabung(b(kotakHalus(4, 13, 4, 0.2), '#cfa066', 'cadas', { p: [s + Math.sign(s) * 1.2, 5.5, 0] }), b(kotakHalus(1.8, 5, 0.5, 0.1), '#8c5a30', 'cadas', { p: [s + Math.sign(s) * 1.2, 6, -2.05] })), palang: (l) => gabung(b(kotakHalus(l * 2 + 7, 2.4, 4.4, 0.2), '#d8ab70', 'cadas', { p: [0, 12.6, 0] }), b(cincin(1.5, 0.35, 7, 20), '#38b6c8', 'plastik', { p: [0, 14.8, 0] }), b(bola(0.7, 12, 9), '#ffd23c', 'krom', { p: [0, 14.8, 0] })) });
       for (const f of [0.15, 0.5, 0.76]) lintang(gerbang, f);
-      const kepala = gabung(b(kotakHalus(9, 7, 18, 1.2), '#cb9a5c', 'batu', { p: [0, 3, 0] }), b(kotakHalus(5.5, 7, 5.5, 1), '#d5a668', 'batu', { p: [0, 10, 8] }), ...[-1, 1].flatMap((s) => [b(kotakHalus(2, 7.4, 4, 0.5), '#b98549', 'batu', { p: [s * 3.2, 9.4, 7] }), b(bola(0.5, 8, 6), '#3a2616', 'batu', { p: [s * 1.3, 11, 10.8] }), b(kotakHalus(2.4, 2.4, 9, 0.6), '#cb9a5c', 'batu', { p: [s * 3, 0.8, 13] })]), b(kotakHalus(1.6, 0.4, 0.4, 0.1), '#8a5c30', 'batu', { p: [0, 8.8, 10.8] }));
+      const kepala = gabung(b(kotakHalus(9, 7, 18, 1.2), '#cb9a5c', 'cadas', { p: [0, 3, 0] }), b(kotakHalus(5.5, 7, 5.5, 1), '#d5a668', 'cadas', { p: [0, 10, 8] }), ...[-1, 1].flatMap((s) => [b(kotakHalus(2, 7.4, 4, 0.5), '#b98549', 'cadas', { p: [s * 3.2, 9.4, 7] }), b(bola(0.5, 8, 6), '#3a2616', 'cadas', { p: [s * 1.3, 11, 10.8] }), b(kotakHalus(2.4, 2.4, 9, 0.6), '#cb9a5c', 'cadas', { p: [s * 3, 0.8, 13] })]), b(kotakHalus(1.6, 0.4, 0.4, 0.1), '#8a5c30', 'cadas', { p: [0, 8.8, 10.8] }));
       satu(kepala, 0.32, 40, { putar: -1.2, s: 1.2 });
     },
     salju() {
-      tebar(cemara('#2f5a4a', true), 190, { dari: TEPI + 5, sampai: 80, bahan: BAHAN.daun, skala: [0.8, 1.9] });
-      tebar(batu('#8fa3b5', 1.4), 60, { sampai: 70, skala: [0.6, 2.6] });
+      tebar(cemara('#2f5a4a', true), 190, { dari: TEPI + 5, sampai: 80, bahan: BAHAN.rimbun, skala: [0.8, 1.9] });
+      tebar(batu('#8fa3b5'), 60, { sampai: 70, skala: [0.6, 2.6] });
       tebar(kristal(['#a9dcff', '#e2f4ff', '#7fc4f4']), 80, { sampai: 34, skala: [0.7, 2] });
-      tebar(gabung(b(bola(0.85, 14, 10), '#f5f9fd', 'batu', { p: [0, 0.7, 0] }), b(bola(0.62, 12, 9), '#f9fcff', 'batu', { p: [0, 1.85, 0] }), b(bola(0.44, 12, 9), '#ffffff', 'batu', { p: [0, 2.7, 0] }), b(kerucut(0.09, 0.6, 6), '#ff8a2a', 'plastik', { p: [0, 2.7, 0.6], r: [PI / 2, 0, 0] }), ...[-1, 1].map((s) => b(bola(0.06, 6, 5), '#1c222a', 'plastik', { p: [s * 0.16, 2.84, 0.4] })), b(cincin(0.45, 0.12, 6, 16), '#e23b3a', 'kain', { p: [0, 2.32, 0], r: [PI / 2, 0, 0] }), b(tabung(0.3, 0.3, 0.5, 12), '#23303e', 'kain', { p: [0, 3.25, 0] }), b(tabung(0.5, 0.5, 0.06, 14), '#23303e', 'kain', { p: [0, 3.02, 0] })), 18, { dari: TEPI + 3, sampai: 22, hadap: true, rapat: true });
+      tebar(gabung(b(bola(0.85, 14, 10), '#f5f9fd', 'salju', { p: [0, 0.7, 0] }), b(bola(0.62, 12, 9), '#f9fcff', 'salju', { p: [0, 1.85, 0] }), b(bola(0.44, 12, 9), '#ffffff', 'salju', { p: [0, 2.7, 0] }), b(kerucut(0.09, 0.6, 6), '#ff8a2a', 'plastik', { p: [0, 2.7, 0.6], r: [PI / 2, 0, 0] }), ...[-1, 1].map((s) => b(bola(0.06, 6, 5), '#1c222a', 'plastik', { p: [s * 0.16, 2.84, 0.4] })), b(cincin(0.45, 0.12, 6, 16), '#e23b3a', 'kain', { p: [0, 2.32, 0], r: [PI / 2, 0, 0] }), b(tabung(0.3, 0.3, 0.5, 12), '#23303e', 'kain', { p: [0, 3.25, 0] }), b(tabung(0.5, 0.5, 0.06, 14), '#23303e', 'kain', { p: [0, 3.02, 0] })), 18, { dari: TEPI + 3, sampai: 22, hadap: true, rapat: true });
       jauh(gunungJauh('#7f95ab', '#c5d4e2', 190, '#ffffff'), 9, 560, { skala: [0.9, 1.7], y: -30 });
       // gua gletser: lorong es biru yang tembus cahaya
       const [g0, g1] = a.gua;
@@ -341,9 +350,9 @@ export function hiasi(K) {
       scene.add(gua);
     },
     rawa() {
-      const bakau = gabung(b(tabung(0.35, 0.6, 8, 8), '#4a3d2e', 'kayu', { p: [0, 5, 0] }), ...Array.from({ length: 7 }, (_, i) => b(tabung(0.1, 0.16, 3.4, 5), '#44382a', 'kayu', { p: [cos(i * 0.9) * 1.1, 1, sin(i * 0.9) * 1.1], r: [-sin(i * 0.9) * 0.55, 0, cos(i * 0.9) * 0.55] })), ...[0, 1, 2, 3, 4].map((i) => b(gumpal(2.2, 1, 0.8, i), i % 2 ? '#2c4a30' : '#3b5a35', 'daun', { p: [cos(i * 1.3) * 2, 9 + (i % 2), sin(i * 1.3) * 2], s: [1.2, 0.6, 1.2] })), ...Array.from({ length: 12 }, (_, i) => b(kotak(0.16, 2 + (i % 4) * 0.8, 0.04), '#5d7a4a', 'daun', { p: [cos(i * 0.55) * 3, 7.4 - (i % 4) * 0.4, sin(i * 0.55) * 3] })));
-      tebar(bakau, 110, { dari: TEPI + 5, sampai: 75, bahan: BAHAN.daun, kering: false, skala: [0.8, 1.5] });
-      tebar(rumput('#5f7a42', 2), 420, { sampai: 34, bahan: BAHAN.gemulai, kering: false, bayang: false });
+      const bakau = gabung(b(tabung(0.35, 0.6, 8, 8), '#4a3d2e', 'batang', { p: [0, 5, 0] }), ...Array.from({ length: 7 }, (_, i) => b(tabung(0.1, 0.16, 3.4, 5), '#44382a', 'batang', { p: [cos(i * 0.9) * 1.1, 1, sin(i * 0.9) * 1.1], r: [-sin(i * 0.9) * 0.55, 0, cos(i * 0.9) * 0.55] })), ...[0, 1, 2, 3].map((i) => tajuk([cos(i * 1.57) * 2, 9 + (i % 2) * 0.8, sin(i * 1.57) * 2], [2.6, 1.3], 12, 1.7, ['#3a6040', '#4c7244', '#335638'], i)), ...Array.from({ length: 12 }, (_, i) => b(kotak(0.16, 2 + (i % 4) * 0.8, 0.04), '#5d7a4a', 'daun', { p: [cos(i * 0.55) * 3, 7.4 - (i % 4) * 0.4, sin(i * 0.55) * 3] })));
+      tebar(bakau, 110, { dari: TEPI + 5, sampai: 75, bahan: BAHAN.rimbun, kering: false, skala: [0.8, 1.5] });
+      tebar(rumput('#6f8a4c', 2.1), 420, { sampai: 34, bahan: BAHAN.rumput, kering: false, bayang: false });
       tebar(gabung(b(new THREE.CylinderGeometry(1, 1, 0.07, 14, 1, false, 0.4, 5.6), '#4c8a4c', 'daun'), b(kerucut(0.3, 0.5, 7), '#ff8ab8', [0, 0.6, 0.25], { p: [0.2, 0.3, 0.1] })), 120, { dari: TEPI + 5, sampai: 50, kering: false, bayang: false, dy: 0, skala: [0.7, 1.4] });
       tebar(gabung(b(tabung(0.2, 0.24, 0.7, 8), '#e9e2cc', 'kain', { p: [0, 0.35, 0] }), b(bola(0.55, 12, 8), '#2ae0b0', [0, 0.5, 0.75], { p: [0, 0.7, 0], s: [1, 0.6, 1] })), 130, { dari: TEPI + 1.8, sampai: 22, kering: false, skala: [0.6, 1.8] });
       tebar(gabung(b(tabung(0.1, 0.13, 3.2, 7), '#4a3626', 'kayu', { p: [0, 1.6, 0] }), b(kotakHalus(0.6, 0.75, 0.6, 0.1), '#ffd27a', 'pijar', { p: [0, 3.4, 0] }), b(kerucut(0.6, 0.45, 4), '#33271d', 'kayu', { p: [0, 4, 0] })), 54, { dari: TEPI + 1.4, sampai: TEPI + 1.6, kering: false, rapat: true, skala: [1, 1] });
@@ -352,12 +361,13 @@ export function hiasi(K) {
       tebar(buaya, 14, { dari: TEPI + 7, sampai: 40, kering: false, rapat: true });
     },
     ngarai() {
+      tebar(rumput('#d09a3c', 0.85), 900, { dari: TEPI + 1.8, sampai: 40, bahan: BAHAN.rumput, bayang: false, skala: [0.7, 1.4] });
       const w = [['#e8481c', '#f0762a', '#d1301a'], ['#f59a22', '#ffc23c', '#e8781c'], ['#c92a1a', '#e24a24', '#a82218']];
-      w.forEach((x, i) => tebar(pohon(x, { t: 5.5 + i, r: 2.9, n: 6, kayu: '#5a3f33', benih: i }), 74, { dari: TEPI + 4.5, sampai: 80, bahan: BAHAN.daun, skala: [0.75, 1.4] }));
-      tebar(cemara('#5a6b3a'), 40, { dari: TEPI + 8, sampai: 80, bahan: BAHAN.daun });
-      tebar(batu('#a06a4a'), 80, { sampai: 70, skala: [0.6, 3] });
-      tebar(semak('#e8902a', 0.6), 170, { sampai: 28, bahan: BAHAN.daun, bayang: false });
-      const tebing = (h) => gabung(...Array.from({ length: 7 }, (_, i) => b(tabung(12.4 - i * 0.7 + (i % 2) * 1.3, 13.6 - i * 0.7, h / 7 + 0.6, 9), C(['#a75c38', '#c9794c', '#b56640', '#dc9562'][i % 4]), 'batu', { p: [sin(i * 2) * 1.1, i * (h / 7), cos(i * 3) * 1.1], r: [0, i * 0.7, 0] })));
+      w.forEach((x, i) => tebar(pohon(x, { t: 5.5 + i, r: 2.9, n: 6, kayu: '#5a3f33', benih: i }), 74, { dari: TEPI + 4.5, sampai: 80, bahan: BAHAN.rimbun, skala: [0.75, 1.4] }));
+      tebar(cemara('#5a6b3a'), 40, { dari: TEPI + 8, sampai: 80, bahan: BAHAN.rimbun });
+      tebar(batu('#a06a4a', 1.4, 'cadas'), 80, { sampai: 70, skala: [0.6, 3] });
+      tebar(semak('#e8902a', 0.6), 170, { sampai: 28, bahan: BAHAN.rimbun, bayang: false });
+      const tebing = (h) => gabung(...Array.from({ length: 7 }, (_, i) => b(tabung(12.4 - i * 0.7 + (i % 2) * 1.3, 13.6 - i * 0.7, h / 7 + 0.6, 9), C(['#a75c38', '#c9794c', '#b56640', '#dc9562'][i % 4]), 'cadas', { p: [sin(i * 2) * 1.1, i * (h / 7), cos(i * 3) * 1.1], r: [0, i * 0.7, 0] })));
       jauh(tebing(60), 22, 235, { skala: [0.8, 1.7], y: -6 });
       jauh(tebing(80), 12, 420, { skala: [1.6, 2.8], y: -10 });
       const lengkung = gabung(b(cincin(16, 3.4, 8, 18, PI), (x, y) => C('#b0643e').lerp(C('#d58a5a'), 0.5 + 0.5 * sin(y * 1.4)), 'batu', { p: [0, -2, 0], s: [1, 0.95, 1.4] }));
@@ -380,7 +390,7 @@ export function hiasi(K) {
       for (let i = 0; i < 9; i++) lintang(busur, (i + 0.6) / 9);
     },
     jupiter() {
-      const pulau = (w) => gabung(b(tabung(9, 5.5, 4, 14), '#e8c9a6', 'batu', { p: [0, -2, 0] }), b(kerucut(5.6, 9, 12), '#b88462', 'batu', { p: [0, -8.4, 0], r: [PI, 0, 0] }), b(tabung(9.2, 9.2, 0.4, 14), '#fff0da', 'batu', { p: [0, 0.1, 0] }), b(tabung(2.4, 3, 13, 14), '#fdf0de', 'plastik', { p: [0, 6.6, 0] }), b(new THREE.SphereGeometry(3.6, 18, 10, 0, PI * 2, 0, PI / 2), w, [0.7, 0.25, 0], { p: [0, 13, 0] }), b(kerucut(0.3, 5, 8), '#ffe6b0', 'krom', { p: [0, 18.4, 0] }), ...[0, 1, 2, 3].map((i) => gabung(b(tabung(1.1, 1.4, 6 + i, 10), '#f8e6cf', 'plastik', { p: [cos(i * 1.57 + 0.5) * 6, 3.2 + i / 2, sin(i * 1.57 + 0.5) * 6] }), b(new THREE.SphereGeometry(1.6, 12, 8, 0, PI * 2, 0, PI / 2), w, [0.7, 0.25, 0], { p: [cos(i * 1.57 + 0.5) * 6, 6.2 + i, sin(i * 1.57 + 0.5) * 6] }))), ...[3, 6, 9].map((y) => b(cincin(2.9, 0.16, 6, 24), '#ffd27a', 'pijar', { p: [0, y, 0], r: [PI / 2, 0, 0] })));
+      const pulau = (w) => gabung(b(tabung(9, 5.5, 4, 14), '#e8c9a6', 'cadas', { p: [0, -2, 0] }), b(kerucut(5.6, 9, 12), '#b88462', 'cadas', { p: [0, -8.4, 0], r: [PI, 0, 0] }), b(tabung(9.2, 9.2, 0.4, 14), '#fff0da', 'cadas', { p: [0, 0.1, 0] }), b(tabung(2.4, 3, 13, 14), '#fdf0de', 'plastik', { p: [0, 6.6, 0] }), b(new THREE.SphereGeometry(3.6, 18, 10, 0, PI * 2, 0, PI / 2), w, [0.7, 0.25, 0], { p: [0, 13, 0] }), b(kerucut(0.3, 5, 8), '#ffe6b0', 'krom', { p: [0, 18.4, 0] }), ...[0, 1, 2, 3].map((i) => gabung(b(tabung(1.1, 1.4, 6 + i, 10), '#f8e6cf', 'plastik', { p: [cos(i * 1.57 + 0.5) * 6, 3.2 + i / 2, sin(i * 1.57 + 0.5) * 6] }), b(new THREE.SphereGeometry(1.6, 12, 8, 0, PI * 2, 0, PI / 2), w, [0.7, 0.25, 0], { p: [cos(i * 1.57 + 0.5) * 6, 6.2 + i, sin(i * 1.57 + 0.5) * 6] }))), ...[3, 6, 9].map((y) => b(cincin(2.9, 0.16, 6, 24), '#ffd27a', 'pijar', { p: [0, y, 0], r: [PI / 2, 0, 0] })));
       melayang(pulau('#e8964a'), 9, { tinggi: [-10, 14], jarak: [36, 100], skala: [0.9, 2.1] });
       melayang(pulau('#8f6ad8'), 8, { tinggi: [-14, 10], jarak: [36, 100], skala: [0.8, 1.8] });
       const cincinE = gabung(b(cincin(14, 0.6, 9, 44), '#ffe2b8', [0.9, 0.2, 0]), b(cincin(13.2, 0.16, 6, 44), '#8f6aff', 'pijar'), ...Array.from({ length: 10 }, (_, i) => b(kotakHalus(1.4, 2.2, 1.6, 0.2), '#ffb45a', [0.8, 0.25, 0.2], { p: [cos((i / 10) * PI * 2) * 14.2, sin((i / 10) * PI * 2) * 14.2, 0], r: [0, 0, (i / 10) * PI * 2 + PI / 2] })));
@@ -393,8 +403,8 @@ export function hiasi(K) {
     },
     saturnus() {
       tebar(kristal(['#b8ccff', '#f0f4ff', '#d9c4ff', '#ffe9c0'], 5), 170, { dari: TEPI + 6, sampai: 90, dy: (ac) => ac() * 24 - 15, skala: [0.7, 3.4], bayang: false });
-      tebar(b(gumpal(1.6, 1, 0.8, 3), '#a9b8e0', [0.1, 0.35, 0]), 320, { dari: TEPI + 5, sampai: 130, dy: (ac) => ac() * 34 - 20, skala: [0.3, 3.4], bayang: false });
-      const bongkah = gabung(b(gumpal(9, 2, 0.75, 7), (_x, y) => C('#6f82bb').lerp(C('#eef3ff'), min(1, max(0, y / 9 + 0.4))), [0.1, 0.4, 0], { s: [1.3, 0.8, 1] }), ...[0, 1, 2].map((i) => taruh(kristal(['#cddcff', '#ffffff', '#cbb6ff'], 6), cos(i * 2) * 4, 5, sin(i * 2) * 4, i, 1.3)));
+      tebar(b(gumpal(1.6, 1, 0.8, 3), '#a9b8e0', [0.1, 0.5, 0, 13]), 320, { dari: TEPI + 5, sampai: 130, dy: (ac) => ac() * 34 - 20, skala: [0.3, 3.4], bayang: false });
+      const bongkah = gabung(b(gumpal(9, 2, 0.75, 7), (_x, y) => C('#6f82bb').lerp(C('#eef3ff'), min(1, max(0, y / 9 + 0.4))), [0.1, 0.5, 0, 13], { s: [1.3, 0.8, 1] }), ...[0, 1, 2].map((i) => taruh(kristal(['#cddcff', '#ffffff', '#cbb6ff'], 6), cos(i * 2) * 4, 5, sin(i * 2) * 4, i, 1.3)));
       melayang(bongkah, 14, { tinggi: [-18, 18], jarak: [38, 110], skala: [0.7, 2] });
       const gerbang = gabung(...[-1, 1].flatMap((s) => [0, 1, 2].map((i) => b(new THREE.OctahedronGeometry(1.6, 0), ['#cfe0ff', '#ffffff', '#d8c8ff'][i], 'es', { p: [s * (13 + i * 0.9), 2 + i * 3.4, 0], r: [0, i, -s * 0.25], s: [0.8, 3.4 - i * 0.6, 0.8] }))), b(cincin(13, 0.35, 6, 40, PI), '#ffe0a0', 'pijar', { p: [0, 1, 0], s: [1, 0.92, 1] }));
       for (let i = 0; i < 9; i++) lintang(gerbang, (i + 0.5) / 9);

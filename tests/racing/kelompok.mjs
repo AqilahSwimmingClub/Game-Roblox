@@ -52,11 +52,11 @@ cek('perisai menahan roket', await tembak(true), await d.textContent('.kabar'));
 // ---------- jeli ----------
 await atur(d, 500, 0); // jauh dari jeli sampai gilirannya
 await a.bringToFront();
-await a.evaluate(() => { const m = __racing.main; m.balap.k.d = 150; m.balap.k.l = 0; m.item = ['jeli']; });
+await a.evaluate(() => { const m = __racing.main; m.balap.loncat(150); m.item = ['jeli']; });
 await a.keyboard.press('KeyE');
 await a.waitForTimeout(700);
 await c.bringToFront();
-const teman = await c.evaluate(async () => { const b = __racing.main.balap; Object.assign(b.k, { d: 135, l: 0, v: 26 }); b.efek.aman = 0; for (const t = performance.now(); performance.now() - t < 6000 && b.k.d < 155; ) await new Promise(requestAnimationFrame); return [b.jeli.length, b.k.kena]; });
+const teman = await c.evaluate(async () => { const b = __racing.main.balap; b.loncat(135, { v: 26 }); b.efek.aman = 0; for (const t = performance.now(); performance.now() - t < 6000 && b.k.d < 155; ) await new Promise(requestAnimationFrame); return [b.jeli.length, b.k.kena]; });
 cek('jeli tidak menjebak teman setim', teman[1] === 0, teman);
 await d.bringToFront();
 await d.waitForFunction(() => __racing.main.balap.jeli.length > 0);
