@@ -1,6 +1,94 @@
-/** Halaman depan Djawas EduPlay: katalog game + satu kotak kode yang membuka game pilihan guru. */
+/** Halaman depan Djawas EduPlay: banner, rekomendasi, daftar game, dan satu kotak kode yang membuka game pilihan guru. */
 import { gameTablet } from '@eduverse/shared';
 import { SERVER_URL } from './net/server.js';
+
+/** Game baru: tambah satu baris di sini dan gambar 960×540 di public/katalog/. pusat = letak tokoh dari kiri gambar, dalam persen. */
+interface Game { id: string; url: string; nama: string; jenis: 'petualangan' | 'kendaraan'; ket: string; isi: string; gambar: string; banner?: string; pusat: number; warna: string }
+const GAME: Game[] = [
+  { id: 'city', url: '/city/', nama: 'Djawas City Explorer', jenis: 'kendaraan', ket: 'Kota terbuka penuh misi', isi: 'Jelajahi kota dengan jalan kaki, sepeda, motor, mobil, helikopter, dan jetpack. Selesaikan misinya, jawab soalnya, dan kumpulkan Uang Kota.', gambar: 'city.webp?v=2', banner: 'city-banner.webp', pusat: 26, warna: '#ffb02e' },
+  { id: 'racing', url: '/racing/', nama: 'Djawas Racing', jenis: 'kendaraan', ket: 'Balapan kart di 16 arena', isi: 'Balapan kart di 16 arena. Jawab soal dengan benar untuk mendapat item, lalu rebut podium juara.', gambar: 'racing.webp', pusat: 58, warna: '#ff7a3d' },
+  { id: 'tata-surya', url: '/tata-surya/', nama: 'Jelajah Tata Surya', jenis: 'petualangan', ket: 'Terbang ke planet lain', isi: 'Naik roket ke Bulan, Mars, Jupiter, dan Saturnus. Jelajahi permukaannya dan jawab soal di setiap perjalanan.', gambar: 'tata-surya.webp', pusat: 50, warna: '#a992ff' },
+  { id: 'ekspedisi', url: '/ekspedisi/', nama: 'Ekspedisi Pulau', jenis: 'petualangan', ket: 'Berburu artefak di pulau', isi: 'Berburu artefak di pulau yang penuh hewan, cuaca, dan rahasia bawah laut. Bisa sendiri atau bersama tim.', gambar: 'ekspedisi.webp', pusat: 50, warna: '#2fbf71' },
+  { id: 'eduverse', url: '/eduverse', nama: 'EDUVERSE', jenis: 'petualangan', ket: 'Empat dunia jadi satu', isi: 'Jelajahi empat dunia yang menyatu: kota, hutan, laut, dan luar angkasa. Temukan misi di setiap sudutnya.', gambar: 'eduverse.webp', pusat: 50, warna: '#3ba7ff' },
+];
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const ikon = (n: string) => `<svg aria-hidden="true"><use href="#${n}" /></svg>`;
+const gbr = (g: Game, muat = 'lazy') => `<img src="/katalog/${g.gambar}" alt="" width="960" height="540" loading="${muat}" style="--pusat:${g.pusat}%" />`;
+
+// riwayat dan favorit hanya tersimpan di HP ini
+const ingat = (kunci: string): string[] => {
+  try {
+    const d: unknown = JSON.parse(localStorage.getItem(kunci) ?? '[]');
+    return Array.isArray(d) ? d.filter((x) => GAME.some((g) => g.id === x)) : [];
+  } catch {
+    return [];
+  }
+};
+const simpan = (kunci: string, isi: string[]) => {
+  try {
+    localStorage.setItem(kunci, JSON.stringify(isi));
+  } catch { /* penyimpanan dimatikan: katalog tetap jalan */ }
+};
+const FAVORIT = 'eduplay.favorit';
+const TERAKHIR = 'eduplay.terakhir';
+const dimainkan = (id: string) => GAME.some((g) => g.id === id) && simpan(TERAKHIR, [id, ...ingat(TERAKHIR).filter((x) => x !== id)].slice(0, 3));
+const ambil = (id: string) => GAME.find((g) => g.id === id)!;
+
+let favorit = ingat(FAVORIT);
+let saring = 'semua';
+let tampil = GAME[0]!;
+
+const SARINGAN = [['semua', 'Semua'], ['petualangan', 'Petualangan'], ['kendaraan', 'Kendaraan'], ['favorit', 'Favorit']] as const;
+const lolos = (g: Game) => saring === 'semua' || (saring === 'favorit' ? favorit.includes(g.id) : g.jenis === saring);
+const tombolHati = (g: Game) => `<button type="button" class="hati" data-suka="${g.id}" aria-pressed="${favorit.includes(g.id)}" aria-label="Favoritkan ${g.nama}">${ikon('hati')}</button>`;
+
+function gambarBanner() {
+  const g = tampil;
+  $('.banner').style.setProperty('--warna', g.warna);
+  $('.banner').innerHTML = `<img src="/katalog/${g.banner ?? g.gambar}" alt="" width="960" height="540" style="--pusat:${g.banner ? 78 : g.pusat}%" />
+    <div class="teks">
+      ${g === GAME[0] ? '<span class="lencana">Terbaru</span>' : ''}
+      <strong>${g.nama}</strong><b>${g.ket}</b><p>${g.isi}</p>
+      <div class="aksi"><a class="main" href="${g.url}" data-main="${g.id}">${ikon('putar')}Mainkan</a>${tombolHati(g)}</div>
+    </div>
+    <div class="titik" role="group" aria-label="Ganti game pilihan">${GAME.map((x) => `<button type="button" data-tampil="${x.id}" aria-label="Lihat ${x.nama}" aria-pressed="${x === g}"></button>`).join('')}</div>`;
+}
+function gambarDaftar() {
+  $('.tab').innerHTML = SARINGAN.map(([id, nama]) => `<button type="button" data-saring="${id}" aria-pressed="${saring === id}">${nama}</button>`).join('');
+  $('.daftar').innerHTML = GAME.filter(lolos).map((g) => `<div class="game"><a href="${g.url}" data-main="${g.id}">${gbr(g, 'eager')}<span class="nama"><strong>${g.nama}</strong><span>${g.ket}</span></span></a>${tombolHati(g)}</div>`).join('') || '<p class="kosong">Belum ada favorit. Tekan tanda hati di gambar game yang kamu suka.</p>';
+}
+function gambarSamping() {
+  const akhir = ingat(TERAKHIR);
+  // yang belum pernah dimainkan didahulukan
+  const rek = [...GAME.filter((g) => !akhir.includes(g.id)), ...akhir.map(ambil).reverse()].filter((g) => g !== tampil).slice(0, 3);
+  $('.rekomendasi .isi').innerHTML = rek.map((g) => `<button type="button" data-tampil="${g.id}" aria-label="Lihat ${g.nama}">${gbr(g)}<span>${g.nama}</span></button>`).join('');
+  $('.terakhir .isi').innerHTML = akhir.map(ambil).map((g) => `<a href="${g.url}" data-main="${g.id}" aria-label="Main lagi: ${g.nama}">${gbr(g)}<span><b>${g.nama}</b>Main lagi</span>${ikon('putar')}</a>`).join('') || '<p>Game yang kamu mainkan akan muncul di sini.</p>';
+}
+const gambarSemua = () => (gambarBanner(), gambarDaftar(), gambarSamping());
+gambarSemua();
+
+document.addEventListener('click', (e) => {
+  const t = (e.target as Element).closest<HTMLElement>('[data-main],[data-suka],[data-tampil],[data-saring],[data-ke]');
+  if (!t) return;
+  const { main, suka, tampil: lihat, saring: s, ke } = t.dataset;
+  if (main) return void dimainkan(main);
+  if (suka) {
+    favorit = favorit.includes(suka) ? favorit.filter((x) => x !== suka) : [...favorit, suka];
+    simpan(FAVORIT, favorit);
+  }
+  if (lihat) tampil = ambil(lihat);
+  if (s) saring = s;
+  if (ke === 'kode') return input.focus();
+  if (ke) saring = ke === 'favorit' ? 'favorit' : 'semua';
+  if (ke === 'rumah') tampil = GAME[0]!;
+  const kunci = suka ? `${t.closest('.banner') ? '.banner' : '.daftar'} [data-suka="${suka}"]` : lihat ? `.banner [data-tampil="${lihat}"]` : s ? `[data-saring="${s}"]` : '';
+  gambarSemua();
+  // tombol yang ditekan digambar ulang; fokusnya dikembalikan untuk pengguna papan ketik
+  if (kunci) document.querySelector<HTMLElement>(kunci)?.focus({ preventScroll: true });
+  const atas = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (ke === 'rumah' || (lihat && !t.closest('.banner'))) scrollTo({ top: 0, behavior: atas });
+  if (ke === 'favorit') $('main').scrollIntoView({ behavior: atas, block: 'nearest' });
+});
 
 const form = document.querySelector<HTMLFormElement>('#masuk')!;
 const input = document.querySelector<HTMLInputElement>('#kode')!;
@@ -35,10 +123,12 @@ form.addEventListener('submit', async (e) => {
     pesan.textContent = 'Internet terputus. Periksa Wi-Fi, lalu tekan Masuk lagi.';
     return;
   }
+  dimainkan(game);
   location.href = gameTablet(game) ? `/${game}/?kode=${kode}` : `/?kode=${kode}`;
 });
 // kembali dari game lewat tombol Kembali peramban
 addEventListener('pageshow', () => {
   tombol.disabled = false;
   pesan.textContent = '';
+  gambarSamping();
 });

@@ -13,7 +13,7 @@ Menu dan fungsinya sama dengan aplikasi CBT. Bedanya hanya satu: **ujian dimaink
 
 ## Halaman siswa
 
-Alamat utama membuka **katalog game** (`apps/game/katalog.html`): kotak kode dan kartu setiap game. Siswa cukup mengetik kodenya; game pilihan guru terbuka sendiri. Link dan QR yang sudah berisi kode langsung ke gamenya. Game EDUVERSE tanpa kode ada di `/eduverse`.
+Alamat utama membuka **katalog game** (`apps/game/katalog.html`): kotak kode, banner game pilihan, rekomendasi, riwayat, dan kartu setiap game. Daftar gamenya ada di `apps/game/src/katalog.ts`; favorit dan riwayat hanya tersimpan di perangkat siswa. Siswa cukup mengetik kodenya; game pilihan guru terbuka sendiri. Link dan QR yang sudah berisi kode langsung ke gamenya. Game EDUVERSE tanpa kode ada di `/eduverse`.
 
 ## Alur singkat
 
