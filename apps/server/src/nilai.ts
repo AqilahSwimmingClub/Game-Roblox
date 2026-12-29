@@ -129,7 +129,7 @@ export async function hasilUjian(sessionId: string) {
     getSchool(),
     query<RosterRow>('SELECT r.*, c.nisn FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id WHERE r.session_id = $1', [sessionId]).then((r) => r.rows),
     query<AnswerRow>(
-      'SELECT id, roster_id, question_id, answer, correct, points, attempt, question_snapshot AS snap FROM answers WHERE session_id = $1 ORDER BY id',
+      'SELECT id, roster_id, question_id, answer, correct, points, attempt, question_snapshot AS snap FROM answers WHERE session_id = $1 ORDER BY created_at, id',
       [sessionId],
     ).then((r) => r.rows),
   ]);
@@ -242,7 +242,7 @@ export async function hitungUlang(sessionId: string) {
     const bank = new Map(
       (await c.query<{ id: string; type: QuestionType; options: string[]; answer_key: AnswerKey; points: number }>('SELECT id, type, options, answer_key, points FROM questions WHERE id = ANY($1::uuid[])', [ids])).rows.map((q) => [q.id, q]),
     );
-    const answers = (await c.query<AnswerRow>('SELECT id, roster_id, question_id, answer, correct, points, attempt, question_snapshot AS snap FROM answers WHERE session_id = $1 ORDER BY id', [sessionId])).rows;
+    const answers = (await c.query<AnswerRow>('SELECT id, roster_id, question_id, answer, correct, points, attempt, question_snapshot AS snap FROM answers WHERE session_id = $1 ORDER BY created_at, id', [sessionId])).rows;
     const skipped = new Set<string>();
     const updates: { id: string; correct: boolean; points: number; key: AnswerKey }[] = [];
     const solved = new Set<string>();

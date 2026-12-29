@@ -1,6 +1,7 @@
 /** Mesin 3D: satu kanvas untuk semua planet. muat(id) membuang planet lama dan membangun yang baru; empat dunia tidak pernah ada bersamaan. */
 import * as THREE from 'three';
 import { bagian, satukan, waktu } from '../../../ekspedisi/src/dunia/alat.js';
+import { unduhUlang } from '../../../ekspedisi/src/layar.js';
 import { BAHAN, kumpulkan, rakit, tempatkan } from './bahan.js';
 import { PRA, landasan, roket } from './bangunan.js';
 import { hidupkan } from './hidup.js';
@@ -61,7 +62,7 @@ export class Semesta {
 
   /** Gambar permukaan dari public/tekstur. Yang dipakai semua planet (logam) disimpan; lainnya dibuang bersama planetnya. */
   async #tekstur(nama, { warna = false, ulang = true } = {}) {
-    const t = await pemuat.loadAsync(`${import.meta.env.BASE_URL}tekstur/${nama}.webp`);
+    const t = await unduhUlang(() => pemuat.loadAsync(`${import.meta.env.BASE_URL}tekstur/${nama}.webp`), () => this.sinyalLemah?.());
     if (warna) t.colorSpace = THREE.SRGBColorSpace;
     if (ulang) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = nama === 'cincin' ? 16 : this.k.dpr > 1 ? 4 : 2;

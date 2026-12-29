@@ -8,7 +8,7 @@ import { bacaPosisi, karakterPeserta, karakterSah } from '../../../ekspedisi/src
 import { AWALAN } from '../../../ekspedisi/src/data/nama.js';
 import { Sesi } from '../../../ekspedisi/src/data/sesi.js';
 import { el, h, ikon, konfeti } from '../../../ekspedisi/src/ui.js';
-import { layarMenyala, pulihkanGrafis, tahanGalat } from '../../../ekspedisi/src/layar.js';
+import { galat3D, layarMenyala, pulihkanGrafis, tahanGalat } from '../../../ekspedisi/src/layar.js';
 import { bukaKuis } from '../../../ekspedisi/src/main/kuis.js';
 import { pilihKarakter } from '../../../ekspedisi/src/main/pilih.js';
 import { ingat, ingatRuang, keLobi, lupakanRuang, mulaiLobi, putarHP } from '../../../ekspedisi/src/main/lobi.js';
@@ -41,7 +41,7 @@ const siap3D = (async () => {
 })();
 siap3D.catch((e) => {
   console.error(e);
-  app.append(h('div', { class: 'galat3d', role: 'alert' }, 'HP ini tidak bisa menampilkan dunia 3D. Coba buka lewat Chrome terbaru, atau pakai HP lain.'));
+  app.append(h('div', { class: 'galat3d', role: 'alert' }, galat3D(e)));
 });
 
 let main = null; // permainan yang sedang berlangsung
@@ -110,6 +110,7 @@ class Permainan {
     semesta.sampel = Object.fromEntries(PLANET.map((p) => [p.id, new Set(this.simpanan?.sampel?.[p.id])]));
     semesta.temu = Object.fromEntries(PLANET.map((p) => [p.id, new Set(this.simpanan?.temu?.[p.id])]));
     semesta.kabar = (k) => this.boleh && !this.dekat && this.meta?.status !== 'lobi' && (k.usai && !k.judul ? this.kabarkan(k.usai) : this.kabarkan(k.judul, 'fakta', h('p', null, k.teks)));
+    semesta.sinyalLemah = () => this.kabarkan('Sinyal lemah. Gambar planet sedang dimuat lagi…');
     semesta.guntur = (jarak) => this.boleh && setTimeout(() => suara.guntur(Math.max(0.3, 1.3 - jarak / 400)), jarak * 3);
     this.saya = rombongan.atur(sesi.uid, { nama: siapa.nama, warna: warnaPeserta(siapa, sesi.uid), utama: true, karakter: siapa.karakter });
     this.pemain = new Pemain(this.saya);
@@ -138,6 +139,7 @@ class Permainan {
       }),
     );
     this.jam = setInterval(() => this.#detik(), 250);
+    void import('../dunia/podium.js').catch(() => {}); // diunduh sejak awal: podium tetap tampil walau sinyal sedang hilang saat permainan diakhiri
     if (sendiri) void this.#wasitSendiri();
   }
   async #wasitSendiri() {
@@ -324,7 +326,10 @@ class Permainan {
     hud.classList.add('terbang');
     const p = PLANET[ke];
     this.warp = new mesin.Warp(mesin.semesta, ke, {
-      pindah: (i) => this.#pasangPlanet(i),
+      pindah: (i) => this.#pasangPlanet(i).catch((e) => {
+        location.reload(); // tetap gagal setelah dicoba dua menit: kembali ke planet asal, jawabannya utuh
+        throw e;
+      }),
       kejadian: (k) => {
         if (k === 'naik') suara.roket();
         if (k === 'warp') {

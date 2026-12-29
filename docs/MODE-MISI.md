@@ -55,7 +55,19 @@ Rincian setiap jawaban ada di tabel `answers`. API guru: `GET /api/sessions/:id/
 `GET /api/sessions/:id/export.{xlsx,csv,pdf}`. Kolom waktu ditambahkan migrasi `009_misi_waktu.sql` (hanya menambah kolom,
 berjalan sendiri saat server dimulai).
 
+## Bila ada gangguan di kelas (EDUVERSE)
+
+| Kejadian | Yang terjadi |
+| --- | --- |
+| Balasan server terlambat, siswa menekan JAWAB lagi | Dihitung satu percobaan; hasil yang sama dikirim ulang (`student.terakhir`) |
+| Guru menekan Jeda, atau sinyal putus, saat soal terbuka | Soal itu tetap bisa dijawab setelah dilanjutkan atau tersambung lagi (`student.tertunda`) |
+| HP tidur atau putus saat guru menekan Mulai | Siswa masuk ke dunia sendiri begitu tersambung |
+| Database tersendat | Jawaban dinilai seperti biasa; penyimpanannya diulang di belakang layar tanpa catatan ganda (`simpanJawaban`) |
+| Layar redup, atau memori grafis HP habis | Layar dijaga menyala; halaman dimuat ulang sendiri dan poin tetap (`apps/game/src/layar.ts`) |
+
 ## Uji
+
+- `node tests/e2e/gangguan.mjs`: kejadian di atas lewat browser. Database tersendat diuji di `apps/server/src/integration.test.ts`.
 
 - `apps/game/src/engine/reach.test.ts`: setiap titik misi bisa dicapai dengan berjalan kaki (tidak terkubur/terkunci).
 - `node tests/integration/misi.mjs`: 33 siswa bot, 15 soal, sampai ekspor. `RESTART_CMD` opsional menguji pemulihan server.

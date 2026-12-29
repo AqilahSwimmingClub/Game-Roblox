@@ -21,15 +21,34 @@ export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(tex
 
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
+  let rusak = false;
   try {
     await c.query('BEGIN');
     const r = await fn(c);
     await c.query('COMMIT');
     return r;
   } catch (e) {
-    await c.query('ROLLBACK');
+    // koneksinya sendiri yang putus: buang, dan laporkan galat aslinya
+    await c.query('ROLLBACK').catch(() => (rusak = true));
     throw e;
   } finally {
-    c.release();
+    c.release(rusak);
+  }
+}
+
+/** Jeda (ms) sebelum percobaan ke-2, ke-3, … saat database tersendat. */
+const JEDA_ULANG = [300, 1000, 3000, 6000, 10_000, 15_000, 20_000];
+/** Kesalahan pada perintah atau datanya (kelas SQLSTATE 22, 23, 42) tidak akan sembuh bila diulang. */
+const galatTetap = (e: unknown) => /^(22|23|42)/.test(String((e as { code?: unknown } | null)?.code ?? ''));
+/** Jalankan ulang penyimpanan yang gagal karena koneksi database putus sebentar. Hanya untuk perintah yang aman diulang. */
+export async function ulang<T>(fn: () => Promise<T>, kali = 3): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= Math.min(kali, JEDA_ULANG.length) || galatTetap(e)) throw e;
+      console.warn('[db] diulang:', (e as Error).message);
+      await new Promise((r) => setTimeout(r, JEDA_ULANG[i]));
+    }
   }
 }

@@ -127,25 +127,18 @@ await http(`/sessions/${sesi.id}`, 'PATCH', { settings: { kunciKeluar: false } }
 await sleep(150);
 cek('kunci dimatikan guru: siswa yang terkunci langsung terbuka', b.kunci === false);
 
-// soal yang dihapus di tengah permainan
-// (yang sudah pernah dibuka seorang siswa tetap bisa dikerjakan teman-temannya, supaya soalnya adil)
-const belum = bank.filter((q) => !Object.values(ib).includes(q.prompt));
-const sisa = belum.find((q) => !dibuka.has(q.prompt)) ?? belum[0];
-const tetap = dibuka.has(sisa.prompt);
-await http('/questions/delete', 'POST', { ids: [sisa.id] });
+// soal yang sedang dipakai ujian tidak bisa dihapus dari Bank Soal, jadi misi setiap siswa tetap utuh
+const tolak = await http('/questions/delete', 'POST', { ids: [bank[0].id] }).then(() => '', (e) => e.message);
+cek('soal yang sedang dipakai ujian tidak bisa dihapus', /sedang dipakai ujian/.test(tolak), tolak);
 const lewat = new Set(dekat.map((p) => p.id));
 let hilang = false;
 for (let p; (p = terdekat(b, lewat)); ) {
   const q = await buka(b, p);
   lewat.add(p.id);
-  if (!q.ok) {
-    hilang = true;
-    break;
-  }
-  await emit(b.s, 'answer:submit', { token: q.question.token, answer: q.question.type === 'pg' ? { type: 'pg', index: 0 } : q.question.type === 'pgk' ? { type: 'pgk', indices: [0, 2] } : { type: 'kategori', values: [0, 1] } });
+  if (!q.ok) hilang = true;
+  else await emit(b.s, 'answer:submit', { token: q.question.token, answer: q.question.type === 'pg' ? { type: 'pg', index: 0 } : q.question.type === 'pgk' ? { type: 'pgk', indices: [0, 2] } : { type: 'kategori', values: [0, 1] } });
 }
-await sleep(200);
-cek(tetap ? 'soal yang dihapus tetapi sudah pernah dibuka: tetap bisa dikerjakan' : 'soal yang dihapus: titiknya hilang untuk siswa itu, sisanya tetap', hilang === !tetap && b.titik.length === (tetap ? 7 : 6), [hilang, b.titik.length, tetap]);
+cek('semua misi siswa tetap bisa dibuka', !hilang && b.titik.length === 7, [hilang, b.titik.length]);
 
 // nilai disembunyikan lalu ditampilkan
 await http(`/sessions/${sesi.id}/end`, 'POST', {});

@@ -232,8 +232,9 @@ export class NetClient {
     return this.call<{ ok: true; question: PublicQuestion }>(EV.interact, { pointId });
   }
 
-  answer(token: string, answer: AnswerPayload) {
-    return this.call<{ ok: true; result: AnswerResultMsg }>(EV.answer, { token, answer });
+  /** `ke` = percobaan ke berapa menurut layar siswa: kiriman ulang percobaan yang sama tidak dihitung dua kali oleh server. */
+  answer(token: string, answer: AnswerPayload, ke: number) {
+    return this.call<{ ok: true; result: AnswerResultMsg }>(EV.answer, { token, answer, ke });
   }
 
   closeQuestion() {

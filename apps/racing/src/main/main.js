@@ -5,7 +5,7 @@ import { TIM, menit, sisaWaktu, statusMisi, urutkanTim } from '../../../ekspedis
 import { AWALAN } from '../../../ekspedisi/src/data/nama.js';
 import { Sesi } from '../../../ekspedisi/src/data/sesi.js';
 import { bacaKunci, el, h, ikon, konfeti } from '../../../ekspedisi/src/ui.js';
-import { layarMenyala, pulihkanGrafis, tahanGalat } from '../../../ekspedisi/src/layar.js';
+import { galat3D, layarMenyala, pulihkanGrafis, tahanGalat } from '../../../ekspedisi/src/layar.js';
 import { bukaKuis } from '../../../ekspedisi/src/main/kuis.js';
 import { ingat, ingatRuang, keLobi, lupakanRuang, mulaiLobi, putarHP } from '../../../ekspedisi/src/main/lobi.js';
 import { aturBisu, bisu, guntur, siapkanSuara } from '../../../ekspedisi/src/main/suara.js';
@@ -53,7 +53,7 @@ const siap3D = (async () => {
 })();
 siap3D.catch((e) => {
   console.error(e);
-  app.append(h('div', { class: 'galat3d', role: 'alert' }, 'HP ini tidak bisa menampilkan dunia 3D. Coba buka lewat Chrome terbaru, atau pakai HP lain.'));
+  app.append(h('div', { class: 'galat3d', role: 'alert' }, galat3D(e)));
 });
 
 function putaran() {
@@ -167,6 +167,7 @@ class Permainan {
       }),
     );
     this.jam = setInterval(() => this.#detik(), 250);
+    void import('../dunia/podium.js').catch(() => {}); // diunduh sejak awal: podium tetap tampil walau sinyal sedang hilang saat permainan diakhiri
     if (sendiri) void this.#wasitSendiri();
   }
   async #wasitSendiri() {

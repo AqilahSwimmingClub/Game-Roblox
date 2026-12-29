@@ -172,6 +172,7 @@ export function pilihAvatar(current: AvatarConfig, nameTag: string, save: (cfg: 
         alive = false;
         avatar.dispose();
         renderer.dispose();
+        renderer.forceContextLoss(); // browser membatasi jumlah kanvas 3D (HP: 8) dan mematikan yang tertua, yaitu dunia permainan
         scr.remove();
         resolve(cfg);
       } catch (err) {

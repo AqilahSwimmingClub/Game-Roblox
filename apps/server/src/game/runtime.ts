@@ -74,7 +74,7 @@ import {
   type SpawnMarker,
   bagianBenar,
 } from '@eduverse/shared';
-import { query, tx } from '../db/pool.js';
+import { query, tx, ulang } from '../db/pool.js';
 import { getQuestion, loadQuestionPage, missionQuestions } from '../questionsRepo.js';
 import { gameName, type ClassStudent } from '../classStudents.js';
 import { nilaiDari } from '../nilai.js';
@@ -160,6 +160,12 @@ export interface Student {
   leftCount: number;
   /** Sudah diperingatkan sekali; keluar berikutnya langsung terkunci. */
   warned: boolean;
+  /** Soal yang terbuka saat guru menjeda atau sinyalnya putus: jawabannya masih diterima sesudahnya. */
+  tertunda: Pending | null;
+  /** Jawaban terakhir yang sudah dinilai: kiriman ulang karena balasannya hilang di jalan tidak dihitung dua kali. */
+  terakhir: { token: string; ke: number; hasil: AnswerResultMsg; simpan: Promise<void> } | null;
+  /** Naik saat guru mengulang siswa dari awal: jawaban lama yang belum tersimpan dibatalkan. */
+  putaran: number;
 }
 
 interface Pending {
@@ -321,6 +327,9 @@ export class SessionRuntime {
       locked: !!r.locked,
       leftCount: r.left_count ?? 0,
       warned: false,
+      tertunda: null,
+      terakhir: null,
+      putaran: 0,
       ready: false,
     };
   }
@@ -608,7 +617,7 @@ export class SessionRuntime {
     if (this.settings.kunciKeluar) s.warned = true;
     if (kunci) {
       s.locked = true;
-      p.pending = null;
+      p.pending = s.tertunda = null;
       socket.emit(EV.locked, { locked: true });
     }
     await query('UPDATE session_roster SET locked = $2, left_count = $3 WHERE id = $1', [s.rosterId, s.locked, s.leftCount]);
@@ -639,7 +648,7 @@ export class SessionRuntime {
         p.socket.disconnect(true);
       }
     }
-    Object.assign(s, { claimHash: null, socketId: null, score: 0, correct: 0, answered: 0, lastCorrectAt: null, streak: 0, playMs: 0, finishMs: null, lastScene: 'lobi', lastPos: null, ready: false, locked: false, leftCount: 0, warned: false });
+    Object.assign(s, { claimHash: null, socketId: null, score: 0, correct: 0, answered: 0, lastCorrectAt: null, streak: 0, playMs: 0, finishMs: null, lastScene: 'lobi', lastPos: null, ready: false, locked: false, leftCount: 0, warned: false, tertunda: null, terakhir: null, putaran: s.putaran + 1 });
     s.seen.clear();
     s.done.clear();
     s.tries.clear();
@@ -676,6 +685,7 @@ export class SessionRuntime {
       p.student.socketId = null;
       p.student.lastScene = p.scene;
       p.student.lastPos = { x: p.x, y: p.y, z: p.z };
+      if (p.pending) p.student.tertunda = p.pending;
     }
     this.players.delete(socket.id);
     for (const o of this.players.values()) o.known.delete(socket.id);
@@ -1461,8 +1471,7 @@ export class SessionRuntime {
           }).then((page) => {
             wp.pool.push(...page);
             if (page.length < POOL_PAGE) wp.poolExhausted = true;
-            wp.poolLoading = null;
-          });
+          }).finally(() => (wp.poolLoading = null)); // gagal sekali: permintaan berikutnya memuat lagi
         }
         await wp.poolLoading;
         continue;
@@ -1504,6 +1513,7 @@ export class SessionRuntime {
     if (student.locked) return { ok: false, error: TERKUNCI };
     if (p.student !== student || p.scene !== world) return { ok: false, error: 'Mendekatlah ke objek.' };
     p.interactTimes.push(now);
+    student.tertunda = null;
     student.seen.add(q.id);
     const pend: Pending = {
       token: crypto.randomBytes(12).toString('base64url'),
@@ -1552,6 +1562,7 @@ export class SessionRuntime {
 
   closeQuestion(socket: Socket) {
     const p = this.players.get(socket.id);
+    if (p?.student) p.student.tertunda = null;
     if (p) p.pending = null; // soal yang ditutup tetap dihitung "terlihat" (tidak diulang)
   }
 
@@ -1559,10 +1570,18 @@ export class SessionRuntime {
     const p = this.players.get(socket.id);
     if (!p?.student) return { ok: false, error: 'Pilih identitas dahulu.' };
     if (p.student.locked) return { ok: false, error: TERKUNCI };
+    const msg = (raw ?? {}) as { token?: unknown; answer?: unknown; ke?: unknown };
+    const lalu = p.student.terakhir;
+    if (lalu && msg.token === lalu.token && msg.ke === lalu.ke) {
+      await lalu.simpan;
+      return { ok: true, result: lalu.hasil };
+    }
+    if (this.status !== 'berjalan') return { ok: false, error: this.status === 'jeda' ? 'Permainan sedang dijeda guru. Jawab lagi setelah dilanjutkan.' : 'Permainan tidak sedang berjalan.' };
+    const lama = p.student.tertunda;
+    if (lama && msg.token === lama.token && lama.world === p.scene && !p.student.done.has(lama.pointId)) p.pending = lama;
     const pd = p.pending;
-    const msg = (raw ?? {}) as { token?: unknown; answer?: unknown };
-    if (!pd || msg.token !== pd.token) return { ok: false, error: 'Soal ini sudah tidak berlaku.' };
-    if (this.status !== 'berjalan') return { ok: false, error: 'Permainan tidak sedang berjalan.' };
+    if (!pd || msg.token !== pd.token) return { ok: false, error: 'Soal ini sudah tidak berlaku. Tutup, lalu buka lagi misinya.' };
+    p.student.tertunda = null;
     const q = pd.question;
     const count = q.options.length; // dipakai tipe berpilihan; diabaikan untuk B/S & isian
     const ans = parseAnswer(msg.answer, q.type, count);
@@ -1570,6 +1589,7 @@ export class SessionRuntime {
     const mapped: AnswerPayload = ans.type === 'pg' && pd.optionPerm ? { type: 'pg', index: pd.optionPerm[ans.index]! } : ans.type === 'pgk' && pd.optionPerm ? { type: 'pgk', indices: ans.indices.map((i) => pd.optionPerm![i]!) } : ans;
     const correct = checkAnswer(q.key, mapped, pd.rightOrder ?? undefined);
     const s = p.student;
+    const ke = pd.attempt;
     const now = Date.now();
     const elapsed = now - pd.shownAt;
     let points = 0;
@@ -1609,33 +1629,6 @@ export class SessionRuntime {
       pd.attempt = 2;
       pd.shownAt = now;
     }
-    // Persistensi: setiap percobaan dicatat; skor siswa diperbarui atomik
-    await query(
-      `INSERT INTO answers (session_id, roster_id, question_id, point_id, world, zone, answer, correct, points, attempt, elapsed_ms, question_snapshot)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [
-        this.id,
-        s.rosterId,
-        q.id,
-        pd.pointId,
-        pd.world,
-        pd.zone,
-        JSON.stringify(mapped),
-        correct,
-        points,
-        pd.attempt === 2 && !finalAttempt ? 1 : pd.attempt,
-        Math.min(elapsed, 2_000_000_000),
-        // cuplikan soal saat dijawab: riwayat sesi tidak berubah walau soal di bank diedit/dihapus kemudian
-        JSON.stringify({ subject: q.subject, topic: q.topic, prompt: q.prompt, ...(q.stimulus ? { stimulus: q.stimulus } : {}), type: q.type, options: q.options, right: q.right, key: q.key, explanation: q.explanation }),
-      ],
-    );
-    if (finalAttempt) {
-      await query(
-        'UPDATE session_roster SET score = $2, correct = $3, answered = $4, last_correct_at = $5, wallet = $6, play_ms = GREATEST(play_ms, $7), finish_ms = $8 WHERE id = $1',
-        [s.rosterId, s.score, s.correct, s.answered, s.lastCorrectAt ? new Date(s.lastCorrectAt) : null, s.wallet, Math.round(s.playMs), s.finishMs],
-      );
-      if (correct) socket.emit(EV.wallet, this.walletOf(s));
-    }
     this.lbDirty = true;
     this.lastActivity = now;
     if (correct && !this.missions && this.settings.pointMode === 'rebutan') this.consumePoint(pd.world, pd.pointId);
@@ -1651,6 +1644,27 @@ export class SessionRuntime {
       totalScore: s.score,
       answeredCorrect: s.correct,
     };
+    // Persistensi: setiap percobaan dicatat; skor siswa diperbarui atomik. Nilainya sudah pasti di memori, jadi database yang
+    // tersendat tidak menggagalkan jawaban siswa: penyimpanan diulang di belakang layar, dan siswa ditahan paling lama 3 detik.
+    const simpan = this.simpanJawaban(s, finalAttempt, [
+      this.id,
+      s.rosterId,
+      q.id,
+      pd.pointId,
+      pd.world,
+      pd.zone,
+      JSON.stringify(mapped),
+      correct,
+      points,
+      ke,
+      Math.min(elapsed, 2_000_000_000),
+      // cuplikan soal saat dijawab: riwayat sesi tidak berubah walau soal di bank diedit/dihapus kemudian
+      JSON.stringify({ subject: q.subject, topic: q.topic, prompt: q.prompt, ...(q.stimulus ? { stimulus: q.stimulus } : {}), type: q.type, options: q.options, right: q.right, key: q.key, explanation: q.explanation }),
+      new Date(now),
+    ]);
+    s.terakhir = { token: pd.token, ke, hasil: result, simpan };
+    await simpan;
+    if (finalAttempt && correct) socket.emit(EV.wallet, this.walletOf(s));
     this.teacher.to(this.teacherRoom).emit(EV.answerFeed, {
       at: now,
       absen: s.absen,
@@ -1660,11 +1674,35 @@ export class SessionRuntime {
       prompt: plainText(q.prompt).slice(0, 120),
       correct,
       points,
-      attempt: finalAttempt && !correct && pd.attempt === 2 ? 2 : correct ? pd.attempt : 1,
+      attempt: ke,
       zone: pd.zone,
       world: pd.world,
     });
     return { ok: true, result };
+  }
+
+  private belumTersimpan = new Set<Promise<void>>();
+  /** Catat satu percobaan dan skor siswa. Selesai saat tersimpan, atau setelah 3 detik bila database lambat (tetap diulang di belakang layar). */
+  private simpanJawaban(s: Student, akhir: boolean, isi: unknown[]): Promise<void> {
+    const putaran = s.putaran;
+    const kerja: Promise<void> = ulang(async () => {
+      if (s.putaran !== putaran) return;
+      // waktu jawabannya menjadi penanda: percobaan ulang tidak mencatat jawaban yang sama dua kali
+      await query(
+        `INSERT INTO answers (session_id, roster_id, question_id, point_id, world, zone, answer, correct, points, attempt, elapsed_ms, question_snapshot, created_at)
+         SELECT $1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7::jsonb,$8::boolean,$9::int,$10::int,$11::int,$12::jsonb,$13::timestamptz
+          WHERE NOT EXISTS (SELECT 1 FROM answers WHERE roster_id = $2::uuid AND point_id = $4 AND attempt = $10::int AND created_at = $13::timestamptz)`,
+        isi,
+      );
+      if (akhir)
+        await query('UPDATE session_roster SET score = $2, correct = $3, answered = $4, last_correct_at = $5, wallet = $6, play_ms = GREATEST(play_ms, $7), finish_ms = $8 WHERE id = $1', [
+          s.rosterId, s.score, s.correct, s.answered, s.lastCorrectAt ? new Date(s.lastCorrectAt) : null, s.wallet, Math.round(s.playMs), s.finishMs,
+        ]);
+    }, 7)
+      .catch((e) => console.error('[jawaban] gagal disimpan', e))
+      .finally(() => this.belumTersimpan.delete(kerja));
+    this.belumTersimpan.add(kerja);
+    return Promise.race([kerja, new Promise<void>((r) => setTimeout(r, 3000).unref())]);
   }
 
   /** Kunci dalam urutan tampilan siswa (hanya dikirim setelah percobaan terakhir salah). */
@@ -1741,7 +1779,8 @@ export class SessionRuntime {
       this.status = 'berjalan';
       this.endsAt = Date.now() + this.settings.durationMinutes * 60_000;
       this.nextSurpriseAt = Date.now() + 120_000;
-      void query("UPDATE sessions SET status = 'berjalan', started_at = now(), ends_at = $2 WHERE id = $1", [this.id, new Date(this.endsAt)]);
+      const berakhir = new Date(this.endsAt);
+      void ulang(() => query("UPDATE sessions SET status = 'berjalan', started_at = COALESCE(started_at, now()), ends_at = $2 WHERE id = $1 AND status = 'menunggu'", [this.id, berakhir]), 7).catch((e) => console.error('[mulai]', e));
       this.play.to(this.room).emit(EV.countdown, { n: 0 });
       this.broadcastState();
       this.notifyAll('Permainan dimulai! Masuk ke portal dan temukan soal.', 'sukses');
@@ -1753,10 +1792,13 @@ export class SessionRuntime {
     if (this.status !== 'berjalan' || !this.endsAt) return 'Permainan tidak sedang berjalan.';
     this.pausedRemainingMs = Math.max(0, this.endsAt - Date.now());
     this.status = 'jeda';
-    for (const p of this.players.values()) p.pending = null;
-    await query("UPDATE sessions SET status = 'jeda', paused_remaining_ms = $2 WHERE id = $1", [this.id, this.pausedRemainingMs]);
+    for (const p of this.players.values()) {
+      if (p.pending && p.student) p.student.tertunda = p.pending;
+      p.pending = null;
+    }
     this.broadcastState();
     this.notifyAll('Guru menjeda permainan sebentar.', 'peringatan');
+    await ulang(() => query("UPDATE sessions SET status = 'jeda', paused_remaining_ms = $2 WHERE id = $1", [this.id, this.pausedRemainingMs]));
     return null;
   }
 
@@ -1765,9 +1807,10 @@ export class SessionRuntime {
     this.endsAt = Date.now() + (this.pausedRemainingMs ?? 0);
     this.pausedRemainingMs = null;
     this.status = 'berjalan';
-    await query("UPDATE sessions SET status = 'berjalan', ends_at = $2, paused_remaining_ms = NULL WHERE id = $1", [this.id, new Date(this.endsAt)]);
+    const berakhir = new Date(this.endsAt);
     this.broadcastState();
     this.notifyAll('Permainan dilanjutkan!', 'sukses');
+    await ulang(() => query("UPDATE sessions SET status = 'berjalan', ends_at = $2, paused_remaining_ms = NULL WHERE id = $1", [this.id, berakhir]));
     return null;
   }
 
@@ -1831,23 +1874,30 @@ export class SessionRuntime {
     this.status = 'selesai';
     this.endsAt = null;
     for (const p of this.players.values()) p.pending = null;
-    await query("UPDATE sessions SET status = 'selesai', ended_at = now(), paused_remaining_ms = NULL WHERE id = $1", [this.id]);
-    // Simpan skor akhir semua siswa (sumber kebenaran ada di DB)
-    for (const s of this.students.values()) {
-      await query('UPDATE session_roster SET score = $2, correct = $3, answered = $4, last_correct_at = $5, play_ms = GREATEST(play_ms, $6), finish_ms = $7 WHERE id = $1', [
-        s.rosterId,
-        s.score,
-        s.correct,
-        s.answered,
-        s.lastCorrectAt ? new Date(s.lastCorrectAt) : null,
-        s.playMs,
-        s.finishMs,
-      ]);
-    }
+    for (const s of this.students.values()) s.tertunda = null;
+    // siswa menerima hasilnya dari memori, tanpa menunggu database
     await this.kirimHasil();
     this.broadcastState();
     this.lbDirty = true;
     this.pushTeacher();
+    await ulang(() => query("UPDATE sessions SET status = 'selesai', ended_at = now(), paused_remaining_ms = NULL WHERE id = $1", [this.id]));
+    await Promise.race([Promise.all(this.belumTersimpan), new Promise((r) => setTimeout(r, 8000).unref())]);
+    // Simpan skor akhir semua siswa (sumber kebenaran ada di DB)
+    await Promise.all(
+      [...this.students.values()].map((s) =>
+        ulang(() =>
+          query('UPDATE session_roster SET score = $2, correct = $3, answered = $4, last_correct_at = $5, play_ms = GREATEST(play_ms, $6), finish_ms = $7 WHERE id = $1', [
+            s.rosterId,
+            s.score,
+            s.correct,
+            s.answered,
+            s.lastCorrectAt ? new Date(s.lastCorrectAt) : null,
+            s.playMs,
+            s.finishMs,
+          ]),
+        ),
+      ),
+    );
     return null;
   }
 
@@ -1855,7 +1905,7 @@ export class SessionRuntime {
   private async kirimHasil() {
     const ranked = this.ranking();
     const top3 = this.top3(ranked);
-    const total = this.settings.tampilNilai === false ? null : ((await query<{ total_points: number | null }>('SELECT total_points FROM sessions WHERE id = $1', [this.id])).rows[0]?.total_points ?? null);
+    const total = this.settings.tampilNilai === false ? null : ((await ulang(() => query<{ total_points: number | null }>('SELECT total_points FROM sessions WHERE id = $1', [this.id])).catch(() => null))?.rows[0]?.total_points ?? null);
     for (const p of this.players.values()) {
       if (!p.student) continue;
       const me = ranked.find((r) => r.absen === p.student!.absen);

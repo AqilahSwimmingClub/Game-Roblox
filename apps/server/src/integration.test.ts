@@ -5,7 +5,7 @@
  * Tanpa DATABASE_URL uji ini dilewati (bukan dianggap lulus).
  */
 import fs from 'node:fs';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { io as ioc, type Socket } from 'socket.io-client';
 import ExcelJS from 'exceljs';
@@ -353,4 +353,56 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     const hist = await api('/sessions');
     expect(hist.body.items[0]).toMatchObject({ code, status: 'selesai', students: 2, answers: 3 });
   });
+
+  it('database tersendat saat menjawab dan mengakhiri: tidak ada jawaban atau hasil yang hilang, tidak ada yang dobel', async () => {
+    const buat = (prompt: string) => api('/questions', { method: 'POST', body: JSON.stringify({ subject: 'Uji DB', grade: 5, topic: 'Putus', type: 'isian', prompt, options: [], key: { type: 'isian', accepted: ['5'] }, points: 10 }) }).then((r) => r.body.id as string);
+    const questionIds = [await buat('2 + 3 = …')];
+    const u = (await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'DB Putus', className: '5A', settings: { durationMinutes: 10, worlds: ['kota'], questionMode: 'misi', requireApproval: false }, questionIds }) })).body;
+    const s = ioc(`${base}/play`, { transports: ['websocket'], forceNew: true });
+    sockets.push(s);
+    await emit(s, 'join', { code: u.code });
+    expect((await emit(s, 'identity:claim', { absen: 4, nama: 'Tono' })).ok).toBe(true);
+    await api(`/sessions/${u.id}/start`, { method: 'POST' });
+    await waitFor<any>(s, 'session:state', (d) => d.status === 'berjalan');
+    const w = (await emit(s, 'world:enter', { scene: 'kota' })) as any;
+    const pt = w.points[0];
+    const pos = { ...w.spawn };
+    while (Math.hypot(pt.x - pos.x, pt.z - pos.z) > 1.5 || Math.abs(pt.y - pos.y) > 2) {
+      const k = Math.min(1, 2 / (Math.hypot(pt.x - pos.x, pt.z - pos.z) || 1));
+      pos.x += (pt.x - pos.x) * k;
+      pos.z += (pt.z - pos.z) * k;
+      pos.y += Math.max(-1.5, Math.min(1.5, pt.y - pos.y));
+      s.emit('player:state', { scene: 'kota', ...pos, ry: 0, anim: 1, riding: false });
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const q = (await emit(s, 'point:interact', { pointId: pt.id })) as any;
+    expect(q.ok).toBe(true);
+
+    const { pool: db } = await import('./db/pool.js');
+    const asli = db.query.bind(db) as any;
+    const sisa: [RegExp, number][] = [[/INSERT INTO answers/, 2], [/status = 'selesai'/, 1]];
+    const mata = vi.spyOn(db, 'query').mockImplementation(((t: any, ...a: any[]) => {
+      const r = sisa.find(([re, n]) => n > 0 && re.test(String(t)));
+      if (!r) return asli(t, ...a);
+      r[1]--;
+      return Promise.reject(Object.assign(new Error('koneksi putus'), { code: 'ECONNRESET' }));
+    }) as any);
+    try {
+      const kirim = (text: string, ke: number) => emit(s, 'answer:submit', { token: q.question.token, ke, answer: { type: 'isian', text } }) as Promise<any>;
+      // salah sekali, dan kiriman yang sama diulang: tetap satu percobaan
+      const salah = await Promise.all([kirim('7', 1), kirim('7', 1)]);
+      expect(salah.map((r) => r.result?.canRetry)).toEqual([true, true]);
+      const benar = await Promise.all([kirim('5', 2), kirim('5', 2)]);
+      expect(benar.map((r) => r.result?.totalScore)).toEqual([5, 5]);
+      const usai = waitFor<any>(s, 'game:ended');
+      expect((await api(`/sessions/${u.id}/end`, { method: 'POST' })).status).toBe(200);
+      expect((await usai).nilai).toBe(50);
+      expect(sisa.map(([, n]) => n)).toEqual([0, 0]);
+    } finally {
+      mata.mockRestore();
+    }
+    const catatan = await pool.query('SELECT attempt, correct, points FROM answers WHERE session_id = $1 ORDER BY attempt', [u.id]);
+    expect(catatan.rows).toEqual([{ attempt: 1, correct: false, points: 0 }, { attempt: 2, correct: true, points: 5 }]);
+    expect((await pool.query('SELECT s.status, r.score FROM sessions s JOIN session_roster r ON r.session_id = s.id WHERE s.id = $1', [u.id])).rows).toEqual([{ status: 'selesai', score: 5 }]);
+  }, 60_000);
 });

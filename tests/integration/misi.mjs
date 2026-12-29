@@ -286,16 +286,17 @@ await check('Akhiri → hasil pribadi, podium, dan ekspor memakai urutan juara y
   expect(baris.length === N + 1 && baris[0].includes('Peringkat,No Absen,Nama,Kelas,NISN,Nilai,Capaian,Total Poin,Misi Selesai') && baris[1].startsWith(`1,${juara[0]},`), baris.slice(0, 2).join(' | '));
   for (const f of ['xlsx', 'pdf']) expect((await http(`/sessions/${sess.id}/export.${f}`, { raw: true })).status === 200, `ekspor ${f}`);
 });
-await check('Lebih dari 100 soal ditolak dengan saran yang jelas; soal yang ditambah kemudian tidak mengubah misi sesi', async () => {
+await check('Lebih dari 100 soal ditolak dengan saran yang jelas; soal yang dipakai ujian tidak bisa dihapus; soal yang ditambah kemudian tidak mengubah misi sesi', async () => {
   const s2 = (await http('/sessions', { method: 'POST', body: { title: 'Kedua', className: '5B', settings } })).body;
   const soal = (i) => ({ subject: 'Matematika', grade: 5, phase: 'C', topic: 'Tambahan', learningOutcome: '', type: 'pg', prompt: `Tambahan ${i}`, options: ['1', '2'], right: [], key: { type: 'pg', index: 0 }, explanation: '', difficulty: 'sedang', points: 10, world: 'semua' });
   await http('/questions/import/commit', { method: 'POST', body: { filename: 'x', questions: Array.from({ length: 90 }, (_, i) => soal(i)), duplicateMode: 'lewati' } });
   const r = await http('/sessions', { method: 'POST', body: { title: 'Kebanyakan', className: '5B', settings } });
   expect(r.status === 400 && /paling banyak 100/.test(r.body.error), JSON.stringify(r));
-  await http('/questions/delete', { method: 'POST', body: { ids: [ids[0]] } });
+  const hapus = await http('/questions/delete', { method: 'POST', body: { ids: [ids[0]] } });
+  expect(!String(hapus.status).startsWith('2') && /sedang dipakai ujian/.test(hapus.body.error), JSON.stringify(hapus));
   await http(`/sessions/${s2.id}/start`, { method: 'POST' });
   const d = (await http(`/sessions/${s2.id}`)).body.live.state;
-  expect(d.progressTarget === SOAL - 1, `misi ${d.progressTarget}`);
+  expect(d.progressTarget === SOAL, `misi ${d.progressTarget}`);
 });
 for (const k of kelas) k.s.disconnect();
 console.log(gagal ? `\nGAGAL — ${gagal} pemeriksaan` : '\nLULUS — mode Misi');

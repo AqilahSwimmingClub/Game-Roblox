@@ -20,6 +20,25 @@ export function layarMenyala() {
   void minta();
 }
 
+/** Unduhan yang gagal karena sinyal kelas putus sebentar dicoba lagi, sampai sekitar dua menit. `kabar` dipanggil setelah gagal ketiga kalinya. */
+export async function unduhUlang(fn, kabar = () => {}, kali = 40) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= kali) throw e;
+      if (i === 3) kabar();
+      await new Promise((r) => setTimeout(r, Math.min(3000, 400 * i)));
+    }
+  }
+}
+
+/** Pesan saat dunia 3D gagal disiapkan: bedakan sinyal putus dari HP yang tidak mampu. */
+export const galat3D = (e) =>
+  !navigator.onLine || e?.type === 'error' || /fetch|import|network|load/i.test(e?.message ?? '')
+    ? 'Sinyal terputus saat memuat permainan. Periksa internet, lalu muat ulang halaman ini.'
+    : 'HP ini tidak bisa menampilkan dunia 3D. Coba buka lewat Chrome terbaru, atau pakai HP lain.';
+
 /** Satu bingkai yang gagal tidak menghentikan permainan. Galatnya tetap dilaporkan (tiga pertama saja). */
 export function tahanGalat(gambar) {
   let n = 0;

@@ -7,7 +7,7 @@ import { AWALAN } from '../data/nama.js';
 import { Sesi } from '../data/sesi.js';
 import { CUACA, MUSIM, iklimPada } from '../dunia/cuaca.js';
 import { el, h, ikon, konfeti } from '../ui.js';
-import { layarMenyala, pulihkanGrafis, tahanGalat } from '../layar.js';
+import { galat3D, layarMenyala, pulihkanGrafis, tahanGalat } from '../layar.js';
 import { bukaKuis } from './kuis.js';
 import { pilihKarakter } from './pilih.js';
 import { ingat, ingatRuang, keLobi, lupakanRuang, mulaiLobi, putarHP } from './lobi.js';
@@ -30,7 +30,7 @@ const siap3D = (async () => {
 })();
 siap3D.catch((e) => {
   console.error(e);
-  app.append(h('div', { class: 'galat3d', role: 'alert' }, 'HP ini tidak bisa menampilkan dunia 3D. Coba buka lewat Chrome terbaru, atau pakai HP lain.'));
+  app.append(h('div', { class: 'galat3d', role: 'alert' }, galat3D(e)));
 });
 
 let main = null; // permainan yang sedang berlangsung
@@ -132,6 +132,7 @@ class Permainan {
       }),
     );
     this.jam = setInterval(() => this.#detik(), 250);
+    void import('../dunia/podium3d.js').catch(() => {}); // diunduh sejak awal: podium tetap tampil walau sinyal sedang hilang saat permainan diakhiri
     if (sendiri) this.#wasitSendiri();
   }
   async #wasitSendiri() {

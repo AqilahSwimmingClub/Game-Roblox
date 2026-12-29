@@ -3,6 +3,8 @@
  * Alur: Splash → Welcome → Masuk Sesi → Pilih Identitas → (Menunggu Guru) → Pilih Avatar → Lobi 3D
  *       → Pilih Dunia → Ruang Tunggu → hitung mundur → Dunia Kota → Hasil Akhir → Podium.
  */
+import { layarMenyala, pulihkanGrafis } from './layar.js';
+import { saveQualitySetting } from './engine/quality.js';
 import './ui/styles.css';
 import * as THREE from 'three';
 import { GAME_NAMA, gameTablet, JETPACK, EV, LIMITS, WORLDS, WORLD_ENV, OXYGEN_SECONDS, isWorldId, zoneIn, SHOP, CATALOG, buildKota, buildLobby, DEFAULT_AVATAR, type MisiSisa, type ItemOffer, type WalletMsg, type VehicleStateMsg, type Vendor, type ActivePoint, type AvatarConfig, type FinalResultMsg, type LeaderboardRow, type PodiumEntry, type PodiumShowMsg, type RosterEntry, type SceneId, type SessionPublicState, type WorldId } from '@eduverse/shared';
@@ -37,6 +39,7 @@ try {
   blocker('Perangkat belum didukung', 'Browser ini tidak mendukung WebGL. Buka Djawas EduPlay dengan Google Chrome versi terbaru.');
   throw e;
 }
+pulihkanGrafis(canvas, () => saveQualitySetting('rendah'));
 const input = new Input(canvas);
 document.body.appendChild(input.controls);
 if (input.touch) document.body.classList.add('touch');
@@ -343,11 +346,13 @@ async function openQuestion(pointId: string) {
     notify(r.error, 'peringatan');
     return;
   }
+  let ke = r.question.attempt;
   showQuestion(
     r.question,
     async (a) => {
-      const res = await net.answer(r.question.token, a);
+      const res = await net.answer(r.question.token, a, ke);
       if (!res.ok) return res.error;
+      if (res.result.canRetry) ke = 2;
       if (!res.result.canRetry) {
         stage?.points?.markDone(pointId);
         if (pointId.startsWith('V')) stage?.living?.vendors.done.add(pointId);
@@ -411,6 +416,16 @@ async function changeAvatar() {
     hud.setMode(stage?.scene === 'lobi' ? 'lobi' : 'dunia');
     lockInput('avatar', false);
   }
+}
+
+/** Permainan sudah berjalan tetapi siswa masih di Ruang Tunggu (HP-nya tidur atau putus saat hitungan mundur): susulkan ke dunia. */
+async function susulkan() {
+  if (!waiting || (session?.status !== 'berjalan' && session?.status !== 'jeda')) return;
+  const w = pendingWorld ?? startWorld();
+  waiting.close();
+  waiting = null;
+  pendingWorld = null;
+  if (!(await goScene(w))) void enterWorldFlow(w);
 }
 
 // ───────────────────────── event server ─────────────────────────
@@ -560,7 +575,11 @@ async function rejoin(attempt = 1): Promise<void> {
     }
     session = r.state;
     roster = r.roster;
-    if (!r.me) return;
+    if (!r.me) {
+      // identitasnya dilepas guru selama HP ini putus: tanpa ini siswa bermain sendirian tanpa nilai
+      blocker('Masuk lagi, ya', 'Gurumu mengatur ulang tempatmu saat sinyalmu putus. Tekan Muat Ulang, lalu masuk lagi.', { label: 'Muat Ulang', fn: () => location.reload() });
+      return;
+    }
     me = r.me;
     lastScore.poin = me.poin ?? lastScore.poin;
     hud.setScore(lastScore.poin, lastScore.rank, lastScore.total);
@@ -591,9 +610,12 @@ async function rejoin(attempt = 1): Promise<void> {
     input.reset();
     reconnects++;
     notify('Tersambung kembali!', 'sukses');
+    void susulkan();
     if (r.podium) void runPodium(r.podium); // id sama → acara yang berjalan dilanjutkan, tidak diulang
-  } catch {
-    if (attempt < 5 && net.connected) setTimeout(() => void rejoin(attempt + 1), 600 * attempt);
+  } catch (e) {
+    // dicoba terus selama tersambung: berhenti mencoba berarti siswa bermain tanpa nilainya tercatat
+    if (attempt === 5) notify(`${(e as Error).message} Kamu sedang dimasukkan kembali…`, 'peringatan');
+    if (net.connected) setTimeout(() => void rejoin(attempt + 1), Math.min(5000, 600 * attempt));
   } finally {
     rejoining = false;
   }
@@ -861,6 +883,7 @@ function exposeState() {
 // ───────────────────────── alur pembuka ─────────────────────────
 async function boot() {
   engine.start();
+  layarMenyala();
   await splash(async (progress) => {
     progress(0.2);
     await new Promise((r) => setTimeout(r, 30));

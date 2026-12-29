@@ -161,4 +161,5 @@ Berlaku untuk Ekspedisi Pulau dan Jelajah Tata Surya. Semuanya diuji di `tests/e
 | Sinyal putus setelah menekan JAWAB | Pilihannya sudah tercatat; hasilnya dinilai tablet guru dalam 4 detik, atau saat permainan berakhir (`Wasit.tuntaskan`) |
 | Login guru habis (12 jam) saat permainan berjalan | Halaman tidak berpindah. Tulisan "Login habis" membuka halaman masuk di tab baru, lalu nilai terkirim sendiri |
 | Memori grafis HP habis (layar hitam) | Halaman dimuat ulang dan siswa kembali ke tempatnya; bila terulang, grafis diturunkan ke Rendah |
+| Sinyal putus saat gambar planet diunduh | Unduhan dicoba lagi sampai sekitar dua menit, lalu halaman dimuat ulang di planet asal (`tests/tata-surya/sinyal.mjs`) |
 | Layar redup | Layar HP siswa dan tablet guru dijaga tetap menyala selama permainan |

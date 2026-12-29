@@ -45,6 +45,7 @@ html, body { background: #03060f; }
 .kabar-isi.fakta p { margin: 0; }
 .kabar-isi.fakta b { color: #ffd75e; }
 .hud.terbang > * { visibility: hidden; }
+.hud.terbang > .kabar { visibility: visible; }
 .kilat { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: #eaf6ff; opacity: 0; }
 .kilat.nyala { animation: kilat .9s ease-out; }
 @keyframes kilat { from { opacity: 1; } to { opacity: 0; } }
