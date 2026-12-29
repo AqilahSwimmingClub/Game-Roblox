@@ -112,7 +112,7 @@ class Permainan {
     this.tahuCuaca = new Set();
     mesin.dunia.cuaca.bunyi = { hujan, guntur };
     satwa.bunyi = (jenis, keras) => this.boleh && suara.satwa(jenis, keras);
-    this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), lompat: () => this.#lompat() });
+    this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), peta: this.e.peta, lompat: () => this.#lompat() });
 
     sesi.pantau('meta', (m) => this.#meta(m));
     sesi.pantau('peserta', (v) => this.#peserta(v ?? {}));
@@ -439,7 +439,7 @@ class Permainan {
     if (st.selesai) return;
     const catatan = () => (this.tim ? jawabDari(this.milik, this.sesi.uid) : this.jawab);
     const sebelum = hitungSkor(catatan(), this.poin, this.meta.ulang);
-    this.kendali.sx = this.kendali.sy = 0;
+    this.kendali.stik.lepas();
     const k = (this.kuis = bukaKuis(this.e.atas, soal, {
       ke: st.ke,
       dicoba: st.ke === 2 ? st.dicoba : undefined,

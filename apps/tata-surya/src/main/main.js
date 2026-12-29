@@ -116,7 +116,7 @@ class Permainan {
     this.pemain = new Pemain(this.saya);
     this.pemain.tiba('bulan');
     rombongan.parkir = this.pemain.kendaraan;
-    this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), lompat: () => this.#lompat() });
+    this.kendali = new Kendali({ stik: this.e.stik, kepala: this.e.kepala, layar: el('kanvas'), peta: this.e.peta, lompat: () => this.#lompat() });
     semesta.K.penumpang = this.pemain;
     // siswa memuat ulang halaman di planet lain: langsung dikembalikan ke sana
     if (this.simpanan?.planet) this.pulih = this.#pasangPlanet(this.simpanan.planet, this.simpanan.pos);
@@ -321,7 +321,7 @@ class Permainan {
   #terbang(ke) {
     if (this.warp || !this.boleh) return;
     this.saya.sembunyi = true;
-    this.kendali.sx = this.kendali.sy = 0;
+    this.kendali.stik.lepas();
     const hud = app.querySelector('.hud');
     hud.classList.add('terbang');
     const p = PLANET[ke];
@@ -600,7 +600,7 @@ class Permainan {
     if (st.selesai) return;
     const catatan = () => (this.tim ? jawabDari(this.milik, this.sesi.uid) : this.jawab);
     const sebelum = hitungSkor(catatan(), this.poin, this.meta.ulang);
-    this.kendali.sx = this.kendali.sy = 0;
+    this.kendali.stik.lepas();
     const k = (this.kuis = bukaKuis(this.e.atas, soal, {
       ke: st.ke,
       teks: TEKS_KUIS,

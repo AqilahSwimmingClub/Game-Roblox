@@ -1,4 +1,5 @@
-/** Joystick, tombol, geser kamera (sentuh), dan papan ketik/tetikus untuk mencoba di komputer. */
+/** Joystick (kiri layar), geser kamera (kanan layar), tombol, dan papan ketik/tetikus untuk mencoba di komputer. */
+import { Stik } from './stik.js';
 export class Kendali {
   x = 0;
   y = 0;
@@ -7,38 +8,13 @@ export class Kendali {
   turun = false;
   geserX = 0;
   geserY = 0;
-  constructor({ stik, kepala, layar, lompat }) {
+  constructor({ stik, kepala, layar, peta, lompat }) {
     this.tombol = new Set();
-    let id = null;
-    const atur = (e) => {
-      const r = stik.getBoundingClientRect();
-      const maks = r.width * 0.36;
-      let dx = e.clientX - r.left - r.width / 2;
-      let dy = e.clientY - r.top - r.height / 2;
-      const d = Math.hypot(dx, dy);
-      if (d > maks) [dx, dy] = [(dx / d) * maks, (dy / d) * maks];
-      kepala.style.transform = `translate(${dx}px, ${dy}px)`;
-      const k = Math.hypot(dx, dy) / maks;
-      [this.sx, this.sy] = k < 0.14 ? [0, 0] : [dx / maks, dy / maks];
-    };
-    const lepas = () => {
-      id = null;
-      this.sx = this.sy = 0;
-      kepala.style.transform = '';
-    };
-    stik.addEventListener('pointerdown', (e) => {
-      if (id !== null) return;
-      id = e.pointerId;
-      stik.setPointerCapture(id);
-      atur(e);
-      e.preventDefault();
-    });
-    stik.addEventListener('pointermove', (e) => e.pointerId === id && atur(e));
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stik.addEventListener(n, (e) => e.pointerId === id && lepas());
+    this.stik = new Stik({ layar, peta, stik, kepala, kamera: true });
 
     let kam = null;
     layar.addEventListener('pointerdown', (e) => {
-      if (kam) return;
+      if (kam || e.pointerId === this.stik.jari) return;
       kam = { id: e.pointerId, x: e.clientX, y: e.clientY };
       layar.setPointerCapture(e.pointerId);
     });
@@ -48,7 +24,7 @@ export class Kendali {
       this.geserY += e.clientY - kam.y;
       [kam.x, kam.y] = [e.clientX, e.clientY];
     });
-    for (const n of ['pointerup', 'pointercancel']) layar.addEventListener(n, (e) => kam?.id === e.pointerId && (kam = null));
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) layar.addEventListener(n, (e) => kam?.id === e.pointerId && (kam = null));
 
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, select, textarea')) return;
@@ -59,7 +35,6 @@ export class Kendali {
     addEventListener('blur', () => {
       this.naik = this.turun = false;
       this.tombol.clear();
-      lepas();
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -70,7 +45,7 @@ export class Kendali {
     if (x || y) {
       const d = Math.hypot(x, y);
       [this.x, this.y] = [x / d, y / d];
-    } else [this.x, this.y] = [this.sx ?? 0, this.sy ?? 0];
+    } else [this.x, this.y] = [this.stik.x, this.stik.y];
     const g = [this.geserX, this.geserY];
     this.geserX = this.geserY = 0;
     return { x: this.x, y: this.y, lari: this.sprint || k('ShiftLeft', 'ShiftRight'), naik: this.naik || k('Space'), turun: this.turun || k('KeyC', 'ControlLeft'), geser: g };

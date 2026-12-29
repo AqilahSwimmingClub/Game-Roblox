@@ -12,7 +12,7 @@ html, body { background: #123a5e; }
 
 /* kiri atas */
 .kota .kiri-atas { align-items: flex-start; gap: .5rem; }
-.minimap { width: clamp(92px, 30vh, 132px); height: clamp(92px, 30vh, 132px); border-radius: 13px; pointer-events: auto; cursor: pointer; box-shadow: 0 4px 14px rgb(4 10 20 / .5); }
+.minimap { width: clamp(92px, 30vh, 132px); height: clamp(92px, 30vh, 132px); border-radius: 13px; pointer-events: auto; touch-action: none; cursor: pointer; box-shadow: 0 4px 14px rgb(4 10 20 / .5); }
 .kota .data-saya { max-width: 17.5vw; padding: .28rem .65rem; }
 .poin-game b { font-size: 1.15rem; }
 .zona { font-weight: 600; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,11 +47,6 @@ html, body { background: #123a5e; }
 .laju i { background: linear-gradient(90deg, #ff8a1e, #ffd23c); transition: width .1s linear; }
 
 /* kendali */
-.tongkat { position: absolute; left: calc(var(--kiri) + 8px); bottom: calc(var(--bawah) + 4px); width: clamp(118px, 38vh, 150px); aspect-ratio: 1; border-radius: 50%; pointer-events: auto; touch-action: none; display: grid; place-items: center; background: rgb(12 34 66 / .5); border: 3px solid rgb(255 255 255 / .6); }
-.tongkat::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(90deg, transparent 9%, #fff 9% 11%, transparent 11% 89%, #fff 89% 91%, transparent 91%) center / 100% 16% no-repeat; opacity: .7; }
-.tongkat::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(transparent 9%, #fff 9% 11%, transparent 11% 89%, #fff 89% 91%, transparent 91%) center / 16% 100% no-repeat; opacity: 0; }
-.kota:has(.aksi-kota.kaki) .tongkat::after { opacity: .7; }
-.tongkat span { width: 44%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff, #c9d8ea 70%); box-shadow: 0 4px 10px rgb(4 16 36 / .5); }
 .aksi-kota { position: absolute; right: var(--kanan); bottom: var(--bawah); display: grid; grid-template-columns: repeat(4, auto); gap: 9px; align-items: end; justify-items: center; grid-template-areas: "keluar reset ganti item" "turun drift nitro gas" ". . rem gas"; }
 .aksi-kota .bulat { width: 58px; height: 58px; }
 .aksi-kota .bulat:disabled { opacity: .5; }
@@ -77,8 +72,8 @@ html, body { background: #123a5e; }
 .kota .kartu-tugas { border-bottom-width: 3px; border-radius: 10px; }
 .kota .data-saya, .kota .data-balap { border-radius: 10px; }
 .kota .poin-game b { color: #7fe08a; font: 800 1.3rem/1 Montserrat, var(--huruf); letter-spacing: .01em; }
-.kota .tongkat { background: rgb(10 13 19 / .34); border: 2px solid rgb(255 255 255 / .42); }
-.kota .tongkat span { background: rgb(255 255 255 / .82); }
+.kota .stik { background: rgb(10 13 19 / .34); border: 2px solid rgb(255 255 255 / .42); }
+.kota .stik i { background: rgb(255 255 255 / .82); }
 .kota .aksi-kota .bulat { border: 2px solid rgb(255 255 255 / .5); background: rgb(10 13 19 / .52); }
 .kota .aksi-kota .gas { background: rgb(10 13 19 / .46); border-color: rgb(255 255 255 / .75); }
 .kota .aksi-kota .nitro { border-color: #ff9a3d; }
@@ -160,7 +155,7 @@ html, body { background: #123a5e; }
 .daftar-halte button { min-height: 40px; padding: .1rem .7rem; border: 0; border-radius: 10px; background: #e0e9f6; font-weight: 600; font-size: .88rem; }
 .daftar-halte button:active { background: #ffc531; }
 
-.hud:has(~ .atas-semua .usai) :is(.tongkat, .aksi-kota, .laju, .kanan-atas, .tawar) { display: none; }
+.hud:has(~ .atas-semua .usai) :is(.stik, .aksi-kota, .laju, .kanan-atas, .tawar) { display: none; }
 @media (max-width: 760px) and (orientation: landscape) { .aksi-kota { gap: 7px; } .aksi-kota .bulat:not(.gas, .slot-item, .kecil) { width: 54px; height: 54px; } .kota .data-saya { max-width: 17vw; } .kartu-tugas { max-width: 32vw; } .tawar { bottom: calc(var(--bawah) + 50px); } .tawar button { font-size: .78rem; } }
 @media (orientation: portrait) { .peta-besar > div { --t: 44vh; --s: 88vw; grid-template-columns: 1fr; grid-template-rows: auto auto; } }
 @media (prefers-reduced-motion: reduce) { .kota .aksi-kota .dekat, .spanduk > i, .spanduk > div { animation: none; } }

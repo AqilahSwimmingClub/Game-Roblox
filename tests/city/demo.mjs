@@ -94,7 +94,7 @@ await p.click('.aksi-kota .kecil[aria-label^=Turun]');
 await p.waitForFunction(() => window.__kota.main.kota.k.kaki);
 const pusat = async (s) => { const b = await p.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b.height]; };
 const j0 = await letak();
-const [jx, jy, jt] = await pusat('.tongkat');
+const [jx, jy, jt] = await pusat('.stik');
 await p.mouse.move(jx, jy);
 await p.mouse.down();
 await p.mouse.move(jx, jy - jt * 0.4, { steps: 4 });

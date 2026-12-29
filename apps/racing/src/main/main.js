@@ -196,7 +196,7 @@ class Permainan {
         t('kabar', h('div', { class: 'kabar', role: 'status' })),
         t('kabarTim', h('div', { class: 'kabar-tim', role: 'status' })),
         t('laju', h('div', { class: 'laju' }, h('b', null, '0'), h('small', null, 'km/j'), h('span', null, h('i')))),
-        t('setir', h('div', { class: 'setir', 'aria-label': 'Setir kiri dan kanan' }, h('span', { class: 'kaca' }, gambar('kiri', 44)), h('span', { class: 'kaca' }, gambar('kanan', 44)))),
+        t('stik', h('div', { class: 'stik kaca', 'aria-label': 'Joystick' }, t('kepala', h('i')))),
         h('div', { class: 'aksi-balap' }, t('gas', h('button', { type: 'button', class: 'bulat gas', 'aria-label': 'Gas', hidden: true }, gambar('gas', 34), h('small', null, 'Gas'))), t('rem', h('button', { type: 'button', class: 'bulat rem', 'aria-label': 'Rem dan mundur' }, gambar('rem', 26), h('small', null, 'Rem'))), t('drift', h('button', { type: 'button', class: 'bulat drift', 'aria-label': 'Drift' }, gambar('drift', 36), h('small', null, 'Drift'))), t('pakai', h('button', { type: 'button', class: 'bulat slot-item kosong', id: 'item', 'aria-label': 'Pakai item' }, h('span'), h('small', null, 'Item')))),
       ),
       t('atas', h('div', { class: 'atas-semua' })),
@@ -204,7 +204,7 @@ class Permainan {
     );
     e.pakai.addEventListener('pointerdown', (ev) => (ev.preventDefault(), this.#pakaiItem()));
     e.pakai.addEventListener('click', (ev) => ev.detail === 0 && this.#pakaiItem()); // papan ketik
-    this.kendali = new Kendali(e, () => this.#pakaiItem());
+    this.kendali = new Kendali({ ...e, layar: el('kanvas') }, () => this.#pakaiItem());
     this.#gasOtomatis(ingat.baca('gas', true));
   }
   #gasOtomatis(v) {
@@ -368,7 +368,7 @@ class Permainan {
     this.balap.mode = 'main';
     this.#musik();
     this.e.petunjuk.hidden = false;
-    this.e.petunjuk.textContent = 'Menunggu guru memulai. Pemanasan dulu: coba setir, drift, dan ambil kotak tanda tanya!';
+    this.e.petunjuk.textContent = 'Menunggu guru memulai. Pemanasan dulu: sentuh kiri layar untuk menyetir, coba drift, dan ambil kotak tanda tanya!';
   }
   #musik() {
     musik(NADA[this.balap.a] + CUP.indexOf(this.cup), 132 + this.balap.a * 5);

@@ -214,7 +214,7 @@ class Permainan {
         t('uangNaik', h('div', { class: 'uang-naik', 'aria-hidden': 'true' })),
         t('tawar', h('div', { class: 'tawar' })),
         t('laju', h('div', { class: 'laju' }, h('b', null, '0'), h('small', null, 'km/j'), t('tinggi', h('small', { class: 'tinggi' })), h('span', { title: 'Tabung nitro' }, h('i')))),
-        t('setir', h('div', { class: 'tongkat', 'aria-label': 'Setir' }, t('tuas', h('span', null)))),
+        t('stik', h('div', { class: 'stik kaca', 'aria-label': 'Joystick' }, t('kepala', h('i')))),
         h(
           'div',
           { class: 'aksi-kota' },
@@ -238,7 +238,7 @@ class Permainan {
       e[k].addEventListener('pointerdown', (ev) => (ev.preventDefault(), n === 'item' && sekali[n]()));
       e[k].addEventListener('click', (ev) => (n !== 'item' || ev.detail === 0) && sekali[n]());
     }
-    this.kendali = new Kendali(e, { gas: e.gas, rem: e.rem, drift: e.drift, nitro: e.nitro, naik: e.naik, turun: e.turun }, (n) => this.#bisaJalan && sekali[n]());
+    this.kendali = new Kendali({ ...e, layar: el('kanvas') }, { gas: e.gas, rem: e.rem, drift: e.drift, nitro: e.nitro, naik: e.naik, turun: e.turun }, (n) => this.#bisaJalan && sekali[n]());
     this.kendali.otomatis = ingat.baca('gas', false);
     this.#rupaTombol();
   }
@@ -474,7 +474,7 @@ class Permainan {
     this.kota.mode = 'main';
     this.#musik();
     this.e.petunjuk.hidden = false;
-    this.e.petunjuk.textContent = 'Menunggu guru memulai. Jalan-jalan dulu: tekan Masuk untuk naik mobilmu, atau pinjam mobil yang diparkir di pinggir jalan.';
+    this.e.petunjuk.textContent = 'Menunggu guru memulai. Sentuh kiri layar lalu geser untuk berjalan. Tekan Masuk untuk naik mobilmu, atau pinjam mobil yang diparkir di pinggir jalan.';
   }
   #musik() {
     musik(NADA[this.kota.zona] ?? 0, 96);

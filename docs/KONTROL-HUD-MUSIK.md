@@ -80,3 +80,13 @@ Musik berganti dengan crossfade dan bisa dimatikan di Menu (**Musik: Hidup/Mati*
   - Musik berbeda di tiap dunia.
 
 Semua uji ini otomatis (Chromium + emulasi sentuhan). Belum ada uji di HP fisik.
+
+## Joystick mengambang di semua game
+
+Ekspedisi Pulau, Jelajah Tata Surya, Djawas Racing, dan Djawas City Explorer memakai joystick yang sama (`apps/ekspedisi/src/main/stik.js`), meniru EDUVERSE:
+
+- 45% kiri layar adalah area joystick: bawah, tengah, maupun atas. Lingkaran muncul tepat di jempol dan hilang saat dilepas.
+- Sebelum dipakai pertama kali, contohnya tampil samar di pojok kiri bawah.
+- Peta kecil di sisi kiri: digeser = joystick, diketuk = membuka peta besar.
+- Racing: geser kiri/kanan = setir, makin jauh makin tajam (menggantikan dua tombol panah). Gas, Rem, dan Drift tetap.
+- Uji dengan sentuhan jari: `GAME=city|racing|ekspedisi|tata-surya node tests/joystick.mjs`.
