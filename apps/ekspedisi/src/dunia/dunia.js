@@ -1,6 +1,6 @@
 /** Dunia 3D pulau: cahaya, langit, tanah, laut, tumbuhan, jembatan, candi, gua, dan partikel. */
 import * as THREE from 'three';
-import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, satukan, tabung, teksturBercak, teksturKilau, musim, waktu, warna, warnaMusim } from './alat.js';
+import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, rampingkan, satukan, tabung, teksturBercak, teksturKilau, musim, waktu, warna, warnaMusim } from './alat.js';
 import { Cuaca3D } from './cuaca3d.js';
 import { Satwa } from './satwa.js';
 import { tambahWilayah } from './wilayah.js';
@@ -597,7 +597,7 @@ export class Dunia {
   #gua() {
     const b = [];
     const gelap = (x, y, z, n) => batu(x, y, z, n).multiplyScalar(0.8);
-    BATU_GUA.forEach((g, i) => b.push(bagian(gumpal(1, 2, 0.62, i * 5), gelap, { p: [g.x, GUA.y + g.h * 0.32, g.z], s: [3.1, g.h * 0.72, 3.1], r: [0, i, 0] })));
+    BATU_GUA.forEach((g, i) => b.push(bagian(rampingkan(gumpal(1, 2, 0.62, i * 5), (g.r + 0.2) / 3.2), gelap, { p: [g.x, GUA.y + g.h * 0.32, g.z], s: [3.2, g.h * 0.72, 3.2], r: [0, i, 0] })));
     // atap menggantung di sisi belakang
     for (const [dx, dz, s] of [[-5, -2.4, 4.2], [-2.4, -6, 4], [-5.2, 3, 3.4]]) b.push(bagian(gumpal(1, 2, 0.6, dx), gelap, { p: [GUA.x + dx, GUA.y + 8.6, GUA.z + dz], s: [s, 1.7, s] }));
     b.push(bagian(tabung(0.1, 0.14, 1.9, 7), 0x6e4a2a, { p: [GUA.x + 9.2, GUA.y + 0.9, GUA.z + 4.5] }), bagian(tabung(0.24, 0.13, 0.3, 9), 0x4a3a2c, { p: [GUA.x + 9.2, GUA.y + 1.85, GUA.z + 4.5] }));
@@ -618,10 +618,10 @@ export class Dunia {
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: e, emissiveIntensity: 1, roughness: 0.12, metalness: 0.1, flatShading: true });
       this.jaring(satukan(c), mat, { terima: false });
       this.animasi.push((t) => (mat.emissiveIntensity = 0.95 + Math.sin(t * 1.6 + k * 2) * 0.4));
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.kilau, color: e, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
+      // cahayanya rebah di lantai; bila tegak, terpotong lantai dan terlihat bergaris lurus
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.kilau, color: e, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.26, polygonOffset: true, polygonOffsetFactor: -2 }));
       const a = 1.7 + k * 1.4;
-      s.position.set(GUA.x + Math.cos(a) * 5, GUA.y + 1.5, GUA.z + Math.sin(a) * 5);
-      s.scale.setScalar(8);
+      s.position.set(GUA.x + Math.cos(a) * 4.4, GUA.y + 0.07, GUA.z + Math.sin(a) * 4.4);
       this.scene.add(s);
     });
     if (this.k.lampu > 1) {

@@ -190,7 +190,7 @@ for (const s of [-1, 1]) {
 /** Dinding gua: busur batu yang terbuka ke arah jalan setapak (timur laut). */
 export const BATU_GUA = Array.from({ length: 11 }, (_, i) => {
   const a = 0.95 + (i / 10) * 4.5;
-  return { x: GUA.x + cos(a) * 9.5, z: GUA.z + sin(a) * 9.5, r: 2.5, h: 7 + (i % 3) * 1.6 };
+  return { x: GUA.x + cos(a) * 9.5, z: GUA.z + sin(a) * 9.5, r: 3, h: 7 + (i % 3) * 1.6 };
 });
 TETAP.push(...BATU_GUA);
 /** Rumah panggung desa: menghadap alun-alun. */
@@ -406,5 +406,7 @@ export function gerakkan(b, dx, dz, cara = 'jalan') {
 }
 /** Halangan yang menutupi titik (x,y,z), untuk kamera. */
 export const penghalang = (x, y, z, tepi = 0.5) => (petak.get(kunciPetak(x, z)) ?? []).find((h) => y < h.dasar + h.h && hypot(x - h.x, z - h.z) < h.r + tepi);
+/** Titik di dalam benda besar (dinding gua, candi, rumah) yang menutup pandangan? Batang pohon tidak dihitung. */
+export const menutup = (x, y, z) => (petak.get(kunciPetak(x, z)) ?? []).some((h) => h.r > 1 && y > h.dasar - 0.5 && y < h.dasar + h.h && hypot(x - h.x, z - h.z) < h.r + 0.2);
 /** Jatuh ke sungai di jurang? */
 export const diSungai = (x, y, z) => y < -0.3 && keSungai(x, z) < 9 && kePantai(x, z) > 2;

@@ -1,5 +1,6 @@
 /** Gerak pemain sendiri: berjalan, melompat, berenang, menyelam, mengemudi jip/perahu, meluncur di tali, dan kamera yang mengikuti. */
-import { JAMUR, LUNCUR, MULAI, PARKIR, RAK_SELAM, TAMBAT, diSungai, gerakkan, kePantai, penghalang, pijakan, tinggiTanah, titikLuncur } from '../dunia/pulau.js';
+import { bukaPandang } from './pandang.js';
+import { JAMUR, LUNCUR, MULAI, PARKIR, RAK_SELAM, TAMBAT, diSungai, gerakkan, kePantai, menutup, penghalang, pijakan, tinggiTanah, titikLuncur } from '../dunia/pulau.js';
 
 const JALAN = 5;
 const LARI = 8.2;
@@ -303,6 +304,11 @@ export class Pemain {
     p.fx += (o.x - p.fx) * a * 1.4;
     p.fy += (o.y + pusat - 0.05 - p.fy) * (1 - Math.exp(-dt * 9));
     p.fz += (o.z - p.fz) * a * 1.4;
+    // dinding gua, candi, atau rumah di antara kamera dan pemain: kamera maju ke depannya, lalu berputar pelan ke sisi yang lapang
+    if (!selam) {
+      const putar = bukaPandang(menutup, { x: o.x, y: o.y + pusat, z: o.z }, p);
+      this.yaw += putar * dt * 1.3;
+    }
     kam.position.set(p.x, p.y, p.z);
     kam.lookAt(p.fx, p.fy, p.fz);
   }

@@ -51,6 +51,16 @@ export function kotakHalus(a, b, c, r = 0.08) {
   return g;
 }
 
+/** Pangkas tonjolan mendatar gumpalan sampai `maks`, supaya batu yang terlihat sama besar dengan yang menghalangi. */
+export function rampingkan(g, maks) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const d = Math.hypot(p.getX(i), p.getZ(i));
+    if (d > maks) p.setX(i, (p.getX(i) * maks) / d), p.setZ(i, (p.getZ(i) * maks) / d);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 /** Gumpalan tak rata (batu, tajuk pohon). */
 export function gumpal(r, detail, kasar, benih = 0) {
   const g = new THREE.IcosahedronGeometry(r, detail);
