@@ -402,6 +402,9 @@ class Permainan {
       } finally {
         this.memuatSoal = false;
       }
+      // selama soal dimuat, guru bisa saja sudah menjeda atau mengakhiri: kabar yang lama tidak boleh menimpanya
+      if (this.meta.status !== m.status) return this.#skor();
+      m = this.meta;
     }
     if (m.status !== lama) {
       if (m.status === 'berjalan' && lama === 'lobi') {

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Sesi } from './data/sesi.js';
 import { TokoLokal } from './data/toko-lokal.js';
-import { Wasit } from './data/wasit.js';
+import { Wasit, simpananTitipan } from './data/wasit.js';
 import { SOAL_CONTOH } from './soal/contoh.js';
 
 vi.mock('../../dashboard/src/lib.ts', () => ({ api: async () => ({}), getToken: () => 'x' }));
@@ -120,6 +120,52 @@ describe('gangguan di kelas', () => {
     await w.akhiri();
     expect(await t.baca(p)).toMatchObject({ q1: { h1: true }, q2: { h1: false } });
     expect((await t.baca(`${s.akar}/papan`))[0].skor).toBe(10);
+    w.henti();
+  });
+  it('penilaian berkala sedang berjalan saat permainan berakhir: jawaban yang datang sesudahnya tetap masuk papan', async () => {
+    const { t, s, sebagai, w } = await ruang();
+    await sebagai('hp1').gabung({ nama: 'Ani', absen: 1 });
+    await s.mulai(await s.meta());
+    const p = `${s.akar}/jawab/hp1`;
+    await t.perbarui({ [`${p}/q2/p1`]: 'A', [`${p}/q2/t1`]: Date.now() });
+    await tunggu();
+    const baca = t.baca.bind(t);
+    let lepas;
+    t.baca = async (x) => (x.endsWith('/kunci') && (await new Promise((r) => (lepas = r))), baca(x)); // sinyal guru lambat
+    void w.tuntaskan(0);
+    await tunggu();
+    await t.perbarui({ [`${p}/q1/p1`]: 'B', [`${p}/q1/t1`]: Date.now() });
+    const akhir = w.akhiri();
+    await tunggu();
+    lepas();
+    await akhir;
+    expect((await baca(`${s.akar}/papan`))[0].skor).toBe(10);
+    w.henti();
+  });
+  it('dua kelas dari satu browser: titipan siswa kelas lain tidak tertimpa', () => {
+    const isi = {};
+    vi.stubGlobal('localStorage', { getItem: (k) => isi[k] ?? null, setItem: (k, v) => (isi[k] = v) });
+    const [a, b] = [simpananTitipan('k', 'AAAAAA'), simpananTitipan('k', 'BBBBBB')];
+    isi.k = JSON.stringify({ kode: 'AAAAAA', daftar: [{ absen: 1 }] }); // bentuk lama tetap terbaca
+    b.tulis([{ absen: 2 }]);
+    expect([a.baca(), b.baca()]).toEqual([[{ absen: 1 }], [{ absen: 2 }]]);
+    b.tulis([]);
+    expect([a.baca(), b.baca()]).toEqual([[{ absen: 1 }], []]);
+    vi.unstubAllGlobals();
+  });
+  it('kabar "tersimpan" menyebut keadaan yang dikirim: kiriman sesaat sebelum selesai bukan hasil akhir', async () => {
+    const { s, soal, sebagai, w } = await ruang();
+    await sebagai('hp1').gabung({ nama: 'Ani', absen: 1 });
+    await s.mulai(await s.meta());
+    await tunggu();
+    const kabar = [];
+    const p = new Penyimpan('x', soal, w, (k, _, keadaan) => k === 'tersimpan' && kabar.push(keadaan));
+    p.henti();
+    const kirim = p.kirim();
+    await w.akhiri();
+    await kirim;
+    await p.tuntaskan();
+    expect(kabar).toEqual(['berjalan', 'selesai']);
     w.henti();
   });
 });

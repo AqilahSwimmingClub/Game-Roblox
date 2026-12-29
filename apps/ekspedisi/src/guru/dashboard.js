@@ -64,7 +64,7 @@ export class Penyimpan {
         // login habis di tengah ujian: halaman ini tidak boleh ditinggalkan, permainan tetap diatur dari sini
         await api(`/sessions/${this.id}/ekspedisi`, { method: 'POST', json: isi, tetap: true });
         this.lama = teks;
-        this.kabar('tersimpan');
+        this.kabar('tersimpan', '', isi.status);
         return true;
       } catch (e) {
         this.kabar(e.status === 401 ? 'login' : 'gagal', e.message);

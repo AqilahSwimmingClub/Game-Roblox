@@ -346,13 +346,14 @@ async function ruang() {
   wasit ??= new Wasit(s, soal, gambar, simpananTitipan(`${AWALAN}.guru.titipan`, s.kode), G.aturan);
   layarMenyala();
   wasit.berubah = gambar;
-  const kabarSimpan = (k, galat) => {
+  const kabarSimpan = (k, galat, keadaan) => {
     simpanan.hidden = false;
     simpanan.className = `chip ${{ simpan: 'abu', tersimpan: 'hijau', gagal: 'oranye', login: 'oranye' }[k]}`;
     simpanan.textContent = { simpan: 'Menyimpan nilai…', tersimpan: 'Nilai tersimpan', gagal: 'Nilai belum tersimpan, dicoba lagi', login: 'Login habis. ' }[k];
     if (k === 'login') simpanan.append(h('a', { href: `${DASHBOARD}#/masuk`, target: '_blank', rel: 'noopener' }, 'Masuk lagi di tab baru'));
     simpanan.title = galat ?? '';
-    if (k === 'tersimpan' && wasit?.meta?.status === 'selesai') catatRuang(s.kode, true);
+    // ruang baru boleh dibersihkan bila yang tersimpan memang hasil akhirnya, bukan kiriman sesaat sebelum selesai
+    if (k === 'tersimpan' && keadaan === 'selesai') catatRuang(s.kode, true);
   };
   if (idUjian) {
     penyimpan ??= new Penyimpan(idUjian, soal, wasit, kabarSimpan);

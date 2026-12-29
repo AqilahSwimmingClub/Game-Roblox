@@ -9,19 +9,23 @@ const JEDA_PAPAN = 3000;
 const JEDA_NILAI = 4000; // jawaban tanpa hasil selama ini = sinyal siswa putus sebelum hasilnya tercatat
 const sama = (a, b) => ['u', 'b', 'k', 't', 'p'].every((k) => a?.[k] === b?.[k]) && !a === !b;
 const depan = (nama) => bersihNama(nama).toLowerCase().split(' ')[0];
-/** Titipan disimpan di browser guru, jadi tetap ada bila halamannya dimuat ulang. */
+const MAKS_TITIPAN = 12; // ruang terakhir yang titipannya disimpan
+const bacaSemua = (kunci) => {
+  try {
+    const d = JSON.parse(localStorage.getItem(kunci));
+    if (d?.ruang) return d.ruang;
+    return d?.kode ? [{ kode: d.kode, daftar: d.daftar }] : []; // bentuk lama: satu ruang saja
+  } catch {
+    return [];
+  }
+};
+/** Titipan disimpan di browser guru, jadi tetap ada bila halamannya dimuat ulang. Tiap ruang punya tempat sendiri: dua kelas bisa bermain bersamaan dari satu browser. */
 export const simpananTitipan = (kunci, kode) => ({
-  baca() {
-    try {
-      const d = JSON.parse(localStorage.getItem(kunci));
-      return d?.kode === kode ? d.daftar : [];
-    } catch {
-      return [];
-    }
-  },
+  baca: () => bacaSemua(kunci).find((r) => r.kode === kode)?.daftar ?? [],
   tulis(daftar) {
     try {
-      localStorage.setItem(kunci, JSON.stringify({ kode, daftar }));
+      const lain = bacaSemua(kunci).filter((r) => r.kode !== kode);
+      localStorage.setItem(kunci, JSON.stringify({ ruang: [...lain, ...(daftar.length ? [{ kode, daftar }] : [])].slice(-MAKS_TITIPAN) }));
     } catch {
       /* penuh: titipan tetap ada selama halaman terbuka */
     }
@@ -190,6 +194,7 @@ export class Wasit {
     if (this.berakhir) return;
     this.berakhir = true;
     try {
+      await this.menilai; // penilaian berkala yang sedang berjalan belum tentu memuat jawaban terakhir
       await this.tuntaskan(0);
       await this.kirim();
       await this.sesi.akhiri();

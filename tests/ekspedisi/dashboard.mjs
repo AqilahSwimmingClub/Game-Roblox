@@ -30,7 +30,7 @@ const api = async (jalur, { method = 'GET', body } = {}) => {
   return d;
 };
 token = (await api('/auth/login', { method: 'POST', body: { email: process.env.TEACHER_EMAIL ?? 'guru@sekolah.id', password: process.env.TEACHER_PASSWORD ?? 'rahasia123' } })).token;
-const cap = Date.now().toString(36).slice(-4).toUpperCase();
+const cap = (Date.now().toString(36).slice(-3) + Math.random().toString(36).slice(2, 5)).toUpperCase(); // unik juga bila dua game diuji bersamaan
 const KELAS = `6${cap}`;
 const PAKET = `Ekspedisi ${cap}`;
 const dasar = { subject: 'IPAS', grade: 6, topic: PAKET, difficulty: 'sedang', points: 10, explanation: '', stimulus: '', right: [] };
@@ -168,7 +168,9 @@ if (BALAP) {
 } else if (KOTA) {
   const [ayu, bima] = [nilai(h1, 'Ayu Pertiwi'), nilai(h1, 'Bima Sakti')];
   cek('Ayu 100; Bima 25 (2 dari 4 soal dijawab, semuanya salah = separuh bobot)', ayu.nilai === 100 && bima.nilai === 25 && bima.benar === 0 && bima.dijawab === 2, h1.baris);
-  cek('Uang Kota terpisah dari nilai', ayu.balap?.poin === 600 && ayu.balap?.ke === 1 && bima.balap?.poin === 120 && bima.balap?.ke === 2, h1.baris);
+  // upah misi, ditambah uang jalanan kecil bila kebetulan bertemu satwa baru
+  const upah = (x, n) => x.balap?.poin >= n && x.balap.poin <= n + 60;
+  cek('Uang Kota terpisah dari nilai', upah(ayu, 600) && ayu.balap?.ke === 1 && upah(bima, 120) && bima.balap?.ke === 2, h1.baris);
   const csv = await (await fetch(`${BASE}/api/sessions/${id1}/export.csv`, { headers: { authorization: `Bearer ${token}` } })).text();
   cek('ekspor memuat kolom rekap kota', /No. Absen.*Nama.*Progres.*Benar.*Salah.*Nilai Ujian \(0-100\).*Uang Kota/.test(csv) && /Bima Sakti.*2\/4.*0.*2.*25.*120/.test(csv), csv.slice(0, 400));
   await api(`/sessions/${id1}/sinkron`, { method: 'POST' });
@@ -188,6 +190,7 @@ const kode = (await g.textContent('#kode')).trim();
 await foto(g, 'ruang-kelompok');
 const tim = { Ayu: TIM, Bima: TIM };
 for (const [p, n, no] of [[a, 'Ayu', 1], [c, 'Bima', 2]]) {
+  await p.waitForSelector('.layar-lobi'); // ruang lama dibersihkan setelah nilainya tersimpan: siswa kembali ke lobi
   await p.goto(`${BASE}/${GAME}/?kode=${kode}&uji&grafis=rendah`);
   if (!KOTA) await p.getByRole('radio', { name: tim[n] }).click();
   await p.fill('#nama', n);

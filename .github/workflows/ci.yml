@@ -124,6 +124,8 @@ jobs:
         env:
           BASE: http://localhost:4173/city/
           FOTO: e2e-shots
+      - name: Jeda guru pada saat sulit (keempat game Firebase di Mode Demo)
+        run: for g in ekspedisi tata-surya racing city; do GAME=$g BASE=http://localhost:4173/$g/ node tests/jeda.mjs || exit 1; done
       - name: Kota Hidup di Mode Demo (kendaraan, jetpack, pesawat, portal, NPC, pedagang)
         run: node tests/e2e/living-city.mjs
         env:

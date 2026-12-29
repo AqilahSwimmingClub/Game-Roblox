@@ -264,7 +264,6 @@ class Permainan {
   async #meta(m) {
     if (!m) return void (this.pernahMeta && keluar('Ruang ini sudah ditutup guru.'));
     this.pernahMeta = true;
-    const lama = this.meta;
     this.meta = m;
     if (m.status === 'selesai') return void this.#selesai();
     if (m.status !== 'lobi' && !this.memuatSoal) {
@@ -276,11 +275,12 @@ class Permainan {
       this.layarJeda ??= h('div', { class: 'tirai jeda' }, h('div', null, h('h2', null, 'JEDA'), h('p', null, 'Permainan dijeda guru.')));
       this.e.atas.append(this.layarJeda);
     } else this.layarJeda?.remove();
+    // dilihat dari fase, bukan dari kabar sebelumnya: HP yang sinyalnya putus bisa melewatkan kabar Mulai dan langsung menerima Jeda
     if (this.fase === 'muat' && !this.menyiapkan) {
       this.menyiapkan = true;
       if (m.status === 'lobi') this.#latihan();
       else await this.#lanjutkan();
-    } else if (lama?.status === 'lobi' && m.status === 'berjalan') this.#mulai();
+    } else if (this.fase === 'latihan' && m.status === 'berjalan') this.#mulai();
     this.#skor();
   }
   async #ambilSoal() {

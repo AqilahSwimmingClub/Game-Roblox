@@ -389,7 +389,6 @@ class Permainan {
   async #meta(m) {
     if (!m) return void (this.pernahMeta && keluar('Ruang ini sudah ditutup guru.'));
     this.pernahMeta = true;
-    const lama = this.meta;
     this.meta = m;
     if (m.status === 'selesai') return void this.#selesai();
     if (m.status !== 'lobi' && !this.memuatSoal) {
@@ -401,11 +400,12 @@ class Permainan {
       this.layarJeda ??= h('div', { class: 'tirai jeda' }, h('div', null, h('h2', null, 'JEDA'), h('p', null, 'Permainan dijeda guru.')));
       this.e.atas.append(this.layarJeda);
     } else this.layarJeda?.remove();
+    // dilihat dari fase, bukan dari kabar sebelumnya: HP yang sinyalnya putus bisa melewatkan kabar Mulai dan langsung menerima Jeda
     if (this.fase === 'muat' && !this.menyiapkan) {
       this.menyiapkan = true;
       if (m.status === 'lobi') this.#latihan();
       else this.#lanjutkan();
-    } else if (lama?.status === 'lobi' && m.status === 'berjalan') this.#mulai();
+    } else if (this.fase === 'latihan' && m.status === 'berjalan') this.#mulai();
     this.#skor();
   }
   async #ambilSoal() {
@@ -488,6 +488,7 @@ class Permainan {
     const { kota } = this;
     kota.uang = 0;
     kota.kunjungi.clear();
+    kota.satwa.clear();
     this.item = [];
     this.#gambarItem();
     if (kota.tolong) kota.tolong = null;
@@ -621,17 +622,21 @@ class Permainan {
     while (this.meta.status === 'jeda' && !this.podium) await new Promise((r) => setTimeout(r, 250));
     if (this.podium || !this.#aktif) return;
     const soal = this.soal[id];
+    let terkirim = null; // jawaban yang sudah berangkat
     const janji = (v) => {
       this.tertunda.add(id);
-      const jadi = this.sesi.jawab(id, v, false).finally(() => this.tertunda.delete(id));
+      const jadi = (terkirim = this.sesi.jawab(id, v, false).finally(() => this.tertunda.delete(id)));
+      jadi.catch(() => terkirim === jadi && (terkirim = null));
       // sinyal lemah: siswa boleh melanjutkan perjalanan, hasilnya menyusul
       return Promise.race([jadi, new Promise((r) => setTimeout(() => r({ selesai: true, tunda: jadi }), 6000))]);
     };
     const k = (this.kuis = bukaKuis(this.e.atas, soal, { cepat: true, judul: `Misi ${m.no} dari ${this.antrean.length}: ${m.judul}`, poin: soal.poin, kirim: janji }));
     k.id = id;
-    const r = await k.janji;
+    let r = await k.janji;
     this.kuis = null;
     if (this.podium) return;
+    // dijeda saat jawabannya sedang dikirim: tidak ditanyakan lagi, hasilnya menyusul
+    if (!r && terkirim && this.meta.status === 'jeda') r = { tunda: terkirim, jeda: true };
     if (!r) {
       // tertutup karena jeda: soal yang sama dibuka lagi; karena waktu habis: selesai
       if (this.meta.status === 'jeda') return this.#tanya(id, m);
@@ -640,7 +645,7 @@ class Permainan {
     if (this.fase === 'main') kota.mode = 'main';
     kota.kirimLagi = true;
     if (r.tunda) {
-      this.kabarkan('Sinyal lemah. Hasil jawabanmu menyusul.');
+      if (!r.jeda) this.kabarkan('Sinyal lemah. Hasil jawabanmu menyusul.');
       r.tunda.then((x) => this.#hasil(soal, x, m), () => (this.kabarkan('Jawaban tadi belum terkirim. Soalnya akan muncul lagi.'), this.#usaiBatal()));
       return void this.#misiBerikut(1200);
     }
