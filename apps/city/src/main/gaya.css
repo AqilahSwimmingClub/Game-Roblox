@@ -50,7 +50,7 @@ html, body { background: #123a5e; }
 .tongkat { position: absolute; left: calc(var(--kiri) + 8px); bottom: calc(var(--bawah) + 4px); width: clamp(118px, 38vh, 150px); aspect-ratio: 1; border-radius: 50%; pointer-events: auto; touch-action: none; display: grid; place-items: center; background: rgb(12 34 66 / .5); border: 3px solid rgb(255 255 255 / .6); }
 .tongkat::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(90deg, transparent 9%, #fff 9% 11%, transparent 11% 89%, #fff 89% 91%, transparent 91%) center / 100% 16% no-repeat; opacity: .7; }
 .tongkat span { width: 44%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff, #c9d8ea 70%); box-shadow: 0 4px 10px rgb(4 16 36 / .5); }
-.aksi-kota { position: absolute; right: var(--kanan); bottom: var(--bawah); display: grid; grid-template-columns: repeat(4, auto); gap: 9px; align-items: end; justify-items: center; grid-template-areas: ". reset ganti item" "turun drift nitro gas" ". . rem gas"; }
+.aksi-kota { position: absolute; right: var(--kanan); bottom: var(--bawah); display: grid; grid-template-columns: repeat(4, auto); gap: 9px; align-items: end; justify-items: center; grid-template-areas: "keluar reset ganti item" "turun drift nitro gas" ". . rem gas"; }
 .aksi-kota .bulat { width: 58px; height: 58px; }
 .aksi-kota .bulat:disabled { opacity: .5; }
 .aksi-kota .kecil { width: 48px; height: 48px; background: rgb(18 40 78 / .72); }
@@ -62,6 +62,9 @@ html, body { background: #123a5e; }
 .aksi-kota .drift { grid-area: drift; width: 62px; height: 62px; }
 .aksi-kota .turun { grid-area: turun; background: rgb(18 92 170 / .86); }
 .aksi-kota .kecil[aria-label^=Reset] { grid-area: reset; }
+.aksi-kota .kecil:is([aria-label^=Turun], [aria-label^=Naik]) { grid-area: keluar; background: rgb(20 128 88 / .86); }
+.aksi-kota.kaki { grid-template-areas: "keluar reset ganti item" ". . drift gas" ". . naik gas"; }
+.aksi-kota.kaki .naik { grid-area: naik; }
 .aksi-kota .kecil[aria-label^=Ganti] { grid-area: ganti; }
 .aksi-kota .slot-item { grid-area: item; width: clamp(68px, 20vh, 84px); height: clamp(68px, 20vh, 84px); border-radius: 20px; }
 .aksi-kota .slot-item small { white-space: normal; font-size: .66rem; line-height: 1; text-align: center; }
@@ -110,12 +113,13 @@ html, body { background: #123a5e; }
 .pesan-toko { font-weight: 600; font-size: .92rem; min-height: 1.3em; color: #8a3a00; }
 
 /* peta besar */
-.peta-besar > div { --s: min(calc(94vh - 1.4rem), 38rem, 58vw); display: grid; grid-template-columns: var(--s) minmax(13rem, 1fr); grid-template-rows: minmax(0, 1fr); align-items: start; gap: .9rem; width: min(56rem, 96vw); max-height: 94vh; padding: .7rem; border-radius: 20px; }
-.alas-peta { position: relative; width: var(--s); height: var(--s); border-radius: 14px; overflow: hidden; }
-.alas-peta canvas { width: 100%; height: 100%; display: block; }
+.peta-besar > div { --t: min(calc(94vh - 1.4rem), 46rem); --s: max(calc(var(--t) / 1.533), min(25rem, 46vw)); display: grid; grid-template-columns: var(--s) minmax(13rem, 1fr); grid-template-rows: minmax(0, 1fr); align-items: start; gap: .9rem; width: min(56rem, 96vw); max-height: 94vh; padding: .7rem; border-radius: 20px; }
+.alas-peta { width: var(--s); height: var(--t); border-radius: 14px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; }
+.lembar-peta { position: relative; }
+.peta-besar .alas-peta canvas { width: 100%; height: auto; aspect-ratio: auto; display: block; box-sizing: border-box; border: 0; border-radius: 0; }
 .halte { position: absolute; width: 34px; height: 34px; margin: -17px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 .halte span { width: 15px; height: 15px; border-radius: 5px; background: var(--w); border: 3px solid #fff; box-shadow: 0 0 0 2px #0e2747; }
-.samping-peta { min-width: 0; height: var(--s); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: .3rem; }
+.samping-peta { min-width: 0; height: var(--t); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: .3rem; }
 .samping-peta header { display: flex; justify-content: space-between; align-items: center; }
 .samping-peta h2 { font-size: 1.2rem; }
 .samping-peta .pesan-toko { color: #33506f; }
@@ -129,5 +133,5 @@ html, body { background: #123a5e; }
 
 .hud:has(~ .atas-semua .usai) :is(.tongkat, .aksi-kota, .laju, .kanan-atas, .tawar) { display: none; }
 @media (max-width: 760px) and (orientation: landscape) { .aksi-kota { gap: 7px; } .aksi-kota .bulat:not(.gas, .slot-item, .kecil) { width: 54px; height: 54px; } .kota .data-saya { max-width: 17vw; } .kartu-tugas { max-width: 32vw; } .tawar { bottom: calc(var(--bawah) + 50px); } .tawar button { font-size: .78rem; } }
-@media (orientation: portrait) { .peta-besar > div { --s: min(88vw, 42vh); grid-template-columns: 1fr; grid-template-rows: auto auto; } }
+@media (orientation: portrait) { .peta-besar > div { --t: 44vh; --s: 88vw; grid-template-columns: 1fr; grid-template-rows: auto auto; } }
 @media (prefers-reduced-motion: reduce) { .spanduk > i, .spanduk > div { animation: none; } }

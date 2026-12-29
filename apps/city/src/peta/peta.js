@@ -3,11 +3,12 @@
  * fisika kendaraan, GPS, peta guru, siswa simulasi, dan tes.
  */
 import { campur, derau, halus } from '../../../ekspedisi/src/dunia/derau.js';
-import { BUNDARAN, JENIS, PULAU, PUNCAK, RUAS, SETENGAH, SIMPANG, SUNGAI, TEBING, zonaDi } from './zona.js';
+import { BUNDARAN, DANAU, DARATAN, JENIS, LEBAR, PANJANG, PULAU, PUNCAK, RUAS, SIMPANG, SUNGAI, TEBING, X0, Z0, zonaDi } from './zona.js';
 
 const { min, max, hypot, abs, floor, atan2, sin, cos } = Math;
 export const SEL = 6.25;
-export const N = (SETENGAH * 2) / SEL; // 480 petak
+export const NX = LEBAR / SEL; // 600 petak
+export const NZ = PANJANG / SEL; // 920 petak
 const LANGKAH = 5; // jarak titik contoh jalan
 export const LAUT = 0;
 
@@ -19,43 +20,76 @@ const jarakRuas = (x, z, [ax, az], [bx, bz]) => {
 };
 const kotakJarak = (x, z, x0, z0, x1, z1) => hypot(max(x0 - x, 0, x - x1), max(z0 - z, 0, z - z1));
 
+/** Jarak ke garis pantai (positif = daratan), dihitung sekali tiap 50 m lalu dihaluskan di antaranya. */
+const KASAR = 50;
+let pesisirNilai = null;
+function siapkanPesisir() {
+  const [m, n] = [LEBAR / KASAR + 1, PANJANG / KASAR + 1];
+  const isi = new Float32Array(m * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < m; i++) {
+      const [x, z] = [X0 + i * KASAR, Z0 + j * KASAR];
+      let baik = -1e9;
+      for (const p of DARATAN) {
+        let [d, dalam] = [1e9, false];
+        for (let k = 0, l = p.length - 1; k < p.length; l = k++) {
+          d = min(d, jarakRuas(x, z, p[l], p[k]));
+          if (p[k][1] > z !== p[l][1] > z && x < ((p[l][0] - p[k][0]) * (z - p[k][1])) / (p[l][1] - p[k][1]) + p[k][0]) dalam = !dalam;
+        }
+        baik = max(baik, dalam ? d : -d);
+      }
+      isi[j * m + i] = baik;
+    }
+  return { isi, m, n };
+}
+export function pesisir(x, z) {
+  const { isi, m, n } = (pesisirNilai ??= siapkanPesisir());
+  const u = max(0, min(m - 1.001, (x - X0) / KASAR));
+  const v = max(0, min(n - 1.001, (z - Z0) / KASAR));
+  const [i, j] = [floor(u), floor(v)];
+  const c = j * m + i;
+  return campur(campur(isi[c], isi[c + 1], u - i), campur(isi[c + m], isi[c + m + 1], u - i), v - j);
+}
+
 /** Tanah asli sebelum jalan diratakan. */
 export function dasar(x, z) {
-  const kasar = bukit(x, z);
-  // garis pantai barat: menjorok di hutan, melengkung di pantai, lurus di pelabuhan
-  const pantai = campur(-590 + sin(z / 170) * 22, -1330, halus(-300, -440, z));
-  const garis = campur(pantai, -395, halus(620, 860, z)) + (derau(z / 60 + 7, 3) - 0.5) * 24;
-  let h = campur(-14, 6.5, halus(-46, 60, x - garis));
-  h = campur(h, 3.2, halus(70, 10, abs(x - garis - 22)) * 0.5 * halus(-420, -300, z)); // pasir landai
-  const kota = kotakJarak(x, z, -390, -350, 400, 350);
-  const bandara = kotakJarak(x, z, -330, 850, 1080, 1330);
-  const datar = min(halus(0, 260, kota), halus(0, 200, bandara), halus(0, 200, hypot(x - 940, z - 180) - 300));
-  if (h > 2) h += kasar * 9 * datar + 3 * datar;
-  // hutan berbukit
-  const hutan = halus(620, 200, hypot((x + 720) / 1.1, z + 880));
-  if (h > 2) h += hutan * (max(0, kasar + 0.35) * 26);
-  // gunung bersalju
-  const g = hypot(x - PUNCAK[0], z - PUNCAK[1]);
-  const lereng = max(0, 1 - g / 640);
-  h += lereng ** 1.55 * (205 + kasar * 46) * halus(0, 0.08, lereng);
-  // dataran futuristik dan bukit observatorium
-  h += halus(520, 330, hypot(x - 960, z - 190)) * 9;
-  h += halus(230, 20, hypot(x - 1290, z + 200)) * 46;
-  // tebing air terjun
-  h += halus(86, 26, hypot((x - TEBING[0]) / 1.5, z - TEBING[1])) * 40;
-  // sungai dan danaunya
-  let s = hypot(x - SUNGAI[0][0], z - SUNGAI[0][1]) - 44;
-  for (let i = 1; i < SUNGAI.length; i++) s = min(s, jarakRuas(x, z, SUNGAI[i - 1], SUNGAI[i]) - 4 - i);
-  s += (derau(x / 24, z / 24) - 0.5) * 9;
-  if (s < 90) h = min(h, campur(-3.6, max(h, 1), halus(3, 90, s) ** 1.25 + halus(-4, 12, s) * 0.16));
+  let garis = pesisir(x, z);
+  let h = -14;
+  if (garis > -160) {
+    garis += (derau(x / 60 + 7, z / 60 + 3) - 0.5) * 44;
+    h = campur(-14, 6.5, halus(-46, 60, garis));
+    h = campur(h, 3.2, halus(70, 10, abs(garis - 22)) * 0.5); // pasir landai
+    const kasar = bukit(x, z);
+    const kota = kotakJarak(x, z, -390, -350, 400, 350);
+    const bandara = kotakJarak(x, z, -1680, 670, -270, 1150);
+    const datar = min(halus(0, 260, kota), halus(0, 200, bandara), halus(0, 200, hypot(x - 320, z + 1220) - 300), halus(-40, 90, garis));
+    if (h > 2) h += kasar * 10 * datar + 3 * datar;
+    // hutan berbukit di barat, bukit rendah di utara
+    const hutan = halus(700, 230, hypot((x + 1140) / 1.1, z + 1030));
+    if (h > 2) h += hutan * (max(0, kasar + 0.35) * 26) * halus(20, 120, garis);
+    if (h > 2) h += halus(-1500, -1900, z) * max(0, kasar + 0.3) * 22 * halus(30, 200, garis);
+    // gunung bersalju
+    const lereng = max(0, 1 - hypot(x - PUNCAK[0], z - PUNCAK[1]) / 640);
+    h += lereng ** 1.55 * (205 + kasar * 46) * halus(0, 0.08, lereng) * halus(20, 90, garis);
+    // dataran futuristik dan bukit observatorium
+    h += halus(520, 330, hypot(x - 340, z + 1210)) * 9 * halus(10, 90, garis);
+    h += halus(230, 20, hypot(x - 670, z + 1600)) * 46;
+    // tebing air terjun
+    h += halus(86, 26, hypot((x - TEBING[0]) / 1.5, z - TEBING[1])) * 40;
+    // sungai dan danau
+    let s = hypot(x - SUNGAI[0][0], z - SUNGAI[0][1]) - 44;
+    for (let i = 1; i < SUNGAI.length; i++) s = min(s, jarakRuas(x, z, SUNGAI[i - 1], SUNGAI[i]) - 4 - min(8, i));
+    for (const [a, b, r] of DANAU) s = min(s, hypot(x - a, z - b) - r);
+    s += (derau(x / 24, z / 24) - 0.5) * 9;
+    if (s < 90) h = min(h, campur(-3.6, max(h, 1), halus(3, 90, s) ** 1.25 + halus(-4, 12, s) * 0.16));
+  }
   // pulau-pulau
   for (const [px, pz, r] of PULAU) {
+    if (abs(x - px) > r + 60 || abs(z - pz) > r + 60) continue;
     const d = hypot(x - px, z - pz) + (derau(x / 45 + px, z / 45) - 0.5) * 34;
-    h = max(h, campur(-14, 6, halus(r + 26, r - 46, d)) + halus(r * 0.7, 0, d) * (5 + kasar * 4));
+    h = max(h, campur(-14, 6, halus(r + 26, r - 46, d)) + halus(r * 0.7, 0, d) * (5 + bukit(x, z) * 4));
   }
-  // tepi dunia selalu laut
-  const tepi = max(abs(x), abs(z)) + (derau(x / 70, z / 70 + 90) - 0.5) * 50;
-  return campur(h, -16, halus(1380, 1475, tepi));
+  return h;
 }
 
 /** Titik-titik lengkung halus melewati semua titik kendali, berjarak sama. */
@@ -144,20 +178,21 @@ class Peta {
       }
   }
   #susunTanah() {
-    const M = N + 1;
-    const h = (this.h = new Float32Array(M * M));
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) h[j * M + i] = dasar(i * SEL - SETENGAH, j * SEL - SETENGAH);
-    const [dekat, tuju] = [new Float32Array(M * M).fill(1e9), new Float32Array(M * M)];
-    const atap = new Float32Array(M * M).fill(1e9); // di bawah jembatan tanah harus lebih rendah
+    const M = NX + 1;
+    const L = NZ + 1;
+    const h = (this.h = new Float32Array(M * L));
+    for (let j = 0; j < L; j++) for (let i = 0; i < M; i++) h[j * M + i] = dasar(i * SEL + X0, j * SEL + Z0);
+    const [dekat, tuju] = [new Float32Array(M * L).fill(1e9), new Float32Array(M * L)];
+    const atap = new Float32Array(M * L).fill(1e9); // di bawah jembatan tanah harus lebih rendah
     for (const e of this.ruas)
       for (let k = 0; k < e.n; k++) {
         const j = e.lebar / 2 + 44;
         const [ax, az, bx, bz] = [e.x[k], e.z[k], e.x[k + 1], e.z[k + 1]];
         const [dx, dz] = [bx - ax, bz - az];
         const q = dx * dx + dz * dz;
-        for (let l = max(0, floor((min(az, bz) - j + SETENGAH) / SEL)); l <= min(N, (max(az, bz) + j + SETENGAH) / SEL); l++)
-          for (let i = max(0, floor((min(ax, bx) - j + SETENGAH) / SEL)); i <= min(N, (max(ax, bx) + j + SETENGAH) / SEL); i++) {
-            const [x, z] = [i * SEL - SETENGAH, l * SEL - SETENGAH];
+        for (let l = max(0, floor((min(az, bz) - j - Z0) / SEL)); l <= min(NZ, (max(az, bz) + j - Z0) / SEL); l++)
+          for (let i = max(0, floor((min(ax, bx) - j - X0) / SEL)); i <= min(NX, (max(ax, bx) + j - X0) / SEL); i++) {
+            const [x, z] = [i * SEL + X0, l * SEL + Z0];
             const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / q));
             const d = max(0, hypot(x - ax - dx * t, z - az - dz * t) - e.lebar / 2);
             const y = campur(e.y[k], e.y[k + 1], t);
@@ -180,23 +215,20 @@ class Peta {
             const [x, z] = [e.x[k] + cos(e.arah[k]) * l * e.lebar, e.z[k] - sin(e.arah[k]) * l * e.lebar];
             const lebih = this.tanah(x, z) - e.y[k] + 0.12;
             if (lebih <= 0) continue;
-            const c = floor((z + SETENGAH) / SEL) * M + floor((x + SETENGAH) / SEL);
+            const c = floor((z - Z0) / SEL) * M + floor((x - X0) / SEL);
             for (const q of [c, c + 1, c + M, c + M + 1]) h[q] -= lebih;
           }
     // pulau di tengah bundaran sedikit menonjol
-    for (let j = 0; j < M; j++)
-      for (let i = 0; i < M; i++) {
-        const r = hypot(i * SEL - SETENGAH, j * SEL - SETENGAH);
-        if (r < BUNDARAN - 14) h[j * M + i] += 0.5;
-      }
+    for (let z = -50; z <= 50; z += SEL)
+      for (let x = -50; x <= 50; x += SEL) if (hypot(x, z) < BUNDARAN - 14) h[((z - Z0) / SEL) * M + (x - X0) / SEL] += 0.5;
   }
   /** Tinggi tanah; segitiganya sama persis dengan yang digambar. */
   tanah(x, z) {
-    const u = max(0, min(N - 0.001, (x + SETENGAH) / SEL));
-    const v = max(0, min(N - 0.001, (z + SETENGAH) / SEL));
+    const u = max(0, min(NX - 0.001, (x - X0) / SEL));
+    const v = max(0, min(NZ - 0.001, (z - Z0) / SEL));
     const [i, j] = [floor(u), floor(v)];
     const [a, b] = [u - i, v - j];
-    const M = N + 1;
+    const M = NX + 1;
     const c = j * M + i;
     const [h00, h10, h01, h11] = [this.h[c], this.h[c + 1], this.h[c + M], this.h[c + M + 1]];
     return a + b <= 1 ? h00 + (h10 - h00) * a + (h01 - h00) * b : h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b);

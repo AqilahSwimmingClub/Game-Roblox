@@ -3,7 +3,7 @@ import { h } from '../../../ekspedisi/src/ui.js';
 import { KELAS, PEMBALAP } from '../../../racing/src/data/pembalap.js';
 import { CAT, NAIK, sisaUang } from '../data/toko.js';
 import { KENDARAAN } from '../gerak/kendaraan.js';
-import { PADA, petaPenuh } from '../peta/gambar.js';
+import { BANDING, PADAX, PADAZ, petaPenuh } from '../peta/gambar.js';
 import { peta } from '../peta/peta.js';
 import { HALTE, ZONA, zonaDari } from '../peta/zona.js';
 import { gambar } from './ikon.js';
@@ -70,18 +70,19 @@ export function bukaGarasi(induk, { tab = 'kendaraan', milik, didapat, keadaan, 
 
 /** Peta pulau penuh. kilat(halte) dipanggil saat siswa memilih halte; bolehKilat() → '' atau alasan kenapa belum bisa. */
 export function bukaPeta(induk, { data, bolehKilat, kilat, tutup }) {
-  const kanvas = h('canvas', { width: 900, height: 900, 'aria-label': 'Peta pulau' });
-  const alas = h('div', { class: 'alas-peta' }, kanvas);
+  const kanvas = h('canvas', { width: 900, height: Math.round(900 * BANDING), 'aria-label': 'Peta pulau' });
+  const lembar = h('div', { class: 'lembar-peta' }, kanvas);
+  const alas = h('div', { class: 'alas-peta' }, lembar);
   const pesan = h('p', { class: 'pesan-toko', role: 'status' }, 'Ketuk halte untuk naik bus kilat ke sana.');
   const pergi = (x) => {
-    const tolak = bolehKilat();
+    const tolak = bolehKilat(x);
     if (tolak) return void (pesan.textContent = tolak);
     usai();
     kilat(x);
   };
   for (const x of HALTE) {
     const s = peta().simpang[x.id];
-    alas.append(h('button', { type: 'button', class: 'halte', 'data-halte': x.id, 'aria-label': x.nama, style: `left:${PADA(s.x, 100)}%;top:${PADA(s.z, 100)}%;--w:${zonaDari(x.zona).warna}`, onclick: () => pergi(x) }, h('span')));
+    lembar.append(h('button', { type: 'button', class: 'halte', 'data-halte': x.id, 'aria-label': x.nama, style: `left:${PADAX(s.x, 100)}%;top:${PADAZ(s.z, 100) / BANDING}%;--w:${zonaDari(x.zona).warna}`, onclick: () => pergi(x) }, h('span')));
   }
   const gambarUlang = () => petaPenuh(kanvas.getContext('2d'), 900, { ...data(), halte: false });
   const jam = setInterval(gambarUlang, 500);
@@ -90,5 +91,8 @@ export function bukaPeta(induk, { data, bolehKilat, kilat, tutup }) {
   const layar = h('div', { class: 'tirai peta-besar', role: 'dialog', 'aria-label': 'Peta besar' }, h('div', { class: 'kaca-terang' }, alas, h('section', { class: 'samping-peta' }, h('header', null, h('h2', null, 'Peta Kota Djawas'), h('button', { type: 'button', class: 'silang', 'aria-label': 'Tutup peta', onclick: () => usai() }, '×')), pesan, daftar)));
   induk.append(layar);
   gambarUlang();
+  // di HP petanya digulir: mulai dari tempat siswa berada
+  const { aku } = data();
+  alas.scrollTop = (PADAZ(aku.z, 1) / BANDING) * alas.scrollHeight - alas.clientHeight / 2;
   return usai;
 }

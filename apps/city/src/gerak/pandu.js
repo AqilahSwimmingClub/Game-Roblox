@@ -67,6 +67,8 @@ export function tahapTercapai(t, k, diam) {
   const tinggi = k.y - t.y;
   if (t.j === 'berhenti') return d < t.r && Math.abs(tinggi) < 6 && diam > 0.7;
   if (t.j === 'mendarat') return d < t.r && Math.abs(tinggi) < 5 && !k.terbang && diam > 0.7;
+  if (t.j === 'kaki') return d < t.r && Math.abs(tinggi) < 5 && !!k.kaki;
+  if (t.j === 'cincin') return d < t.r && Math.abs(tinggi + 1) < 7;
   if (t.j === 'lompat') return d < t.r && tinggi > 0.9 && tinggi < 16;
   return d < t.r && tinggi < 26;
 }

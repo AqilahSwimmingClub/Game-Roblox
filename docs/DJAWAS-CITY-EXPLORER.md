@@ -30,7 +30,7 @@ Karena salah tetap mendapat 50%, siswa yang menjawab semua soal bernilai paling 
 | Folder | Isi |
 |---|---|
 | `src/peta/` | enam zona, jalan, rute, isi tiap petak, gambar peta |
-| `src/gerak/` | tujuh kendaraan, fisika darat/laut/udara, lalu lintas, pemandu arah |
+| `src/gerak/` | sebelas kendaraan dan jalan kaki (lari, lompat, renang, jetpack), fisika darat/laut/udara, mendarat otomatis, lalu lintas, pemandu arah |
 | `src/dunia/` | petak yang dimuat dan dibuang menurut jarak, siang-malam, cuaca, model kendaraan, penanda, podium |
 | `src/data/` | nilai, misi, toko, rekap, kiriman posisi, siswa simulasi |
 | `src/main/` | layar siswa: alur, kota, kendali, garasi, suara |
@@ -49,3 +49,11 @@ node tests/city/waktu.mjs                        # waktu habis
 node tests/city/gangguan.mjs                     # ganti HP, sinyal putus (emulator Firebase)
 GAME=city node tests/ekspedisi/dashboard.mjs     # Dashboard → main → Hasil (server + emulator Firebase)
 ```
+
+## Peta dan jarak misi
+
+- Dunia 3,75 × 5,75 km, sekitar 50 km jalan, enam wilayah ditambah rantai pulau. Tata letaknya terinspirasi pembagian wilayah peta acuan dari guru (kota di timur, gunung di utara, rawa-hutan di barat, kepulauan di selatan). Nama, bentuk, dan isinya dibuat sendiri; gambar acuan tidak disimpan di repo.
+- Jarak antarmisi dihitung dari waktu per soal (`jarakMisi` di `data/misi.js`). Dengan 2 menit per soal rata-ratanya 1,4 km dan setiap misi pindah wilayah; di bawah sekitar 67 detik per soal, pulau dikelilingi wilayah demi wilayah supaya ujian tetap selesai.
+- Halte bus kilat dalam 800 m dari tujuan terkunci, kecuali siswa tertinggal dari waktu. Kecepatan jelajah naik sampai 45% bila tujuannya jauh.
+- Tahap `kaki` hanya selesai bila siswa turun dari kendaraan; tahap `cincin` ditembus dengan jetpack atau kendaraan udara.
+- Posisi dikirim dengan ketelitian 0,2 m dan tetap paling banyak 40 huruf, jadi aturan Firebase tidak berubah.

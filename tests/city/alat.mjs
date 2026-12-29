@@ -30,7 +30,9 @@ export async function keTujuan(p) {
       const { kota } = main;
       const t = kota.misi?.tahap[kota.tahap];
       if (t) {
-        Object.assign(kota.k, { x: t.x, z: t.z, v: 0, y: t.j === 'lompat' ? t.y + 3 : t.y, vy: 0, terbang: t.j === 'lompat' });
+        if (t.j === 'kaki' && !kota.k.kaki) kota.keluar();
+        const udara = t.j === 'lompat' || t.j === 'cincin';
+        Object.assign(kota.k, { x: t.x, z: t.z, v: 0, y: t.j === 'lompat' ? t.y + 3 : t.y, vy: 0, terbang: udara });
         kota.diam = 1;
       }
       await new Promise((r) => setTimeout(r, 60));

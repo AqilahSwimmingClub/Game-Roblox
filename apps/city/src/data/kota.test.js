@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Kendara, selisih } from '../gerak/fisika.js';
-import { KENDARAAN, nomorKendaraan } from '../gerak/kendaraan.js';
+import { JALAN_KAKI, KENDARAAN, jelajah, nomorKendaraan } from '../gerak/kendaraan.js';
 import { Pandu, tahapTercapai } from '../gerak/pandu.js';
 import { isiPulau } from '../peta/isi.js';
-import { HALTE, ZONA } from '../peta/zona.js';
+import { HALTE, RUAS, ZONA, didalam, zonaDi } from '../peta/zona.js';
 import { UPAH, antreanSoal, batasJalanan, nilaiUjian, skorKota } from './aturan.js';
-import { KATEGORI, susunMisi } from './misi.js';
+import { JARAK_PINDAH, KATEGORI, jarakMisi, susunMisi } from './misi.js';
 import { bacaKota, tulisKota } from './pos.js';
 import { rekap } from './rekap.js';
 
@@ -69,6 +69,33 @@ describe('Misi', () => {
       for (let i = 1; i < n; i++) expect(m[i].j).not.toBe(m[i - 1].j);
     }
   });
+  it('waktu longgar: tiap misi pindah wilayah dan tidak pernah lebih dekat dari jarak minimum', () => {
+    for (const [n, detik] of [[10, 180], [20, 120], [20, 90]])
+      for (let absen = 1; absen <= 8; absen++) {
+        const D = jarakMisi(detik);
+        expect(D).toBeGreaterThanOrEqual(JARAK_PINDAH);
+        const m = susunMisi({ jumlah: n, kunci: `J-${absen}`, zona: 'kota', detik });
+        for (let i = 1; i < n; i++) {
+          expect(m[i].zona).not.toBe(m[i - 1].zona);
+          if (m[i].j === 'kejar') continue; // gerbang pertamanya memang di tengah perjalanan
+          const [a, b] = [m[i - 1].tahap.at(-1), m[i].tahap[0]];
+          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(D * 0.4);
+        }
+      }
+  });
+  it('tujuan jalan kaki selalu di tanah kering dan tidak di dalam bangunan', () => {
+    const P = isiPulau();
+    let n = 0;
+    for (let absen = 1; absen <= 12; absen++)
+      for (const t of susunMisi({ jumlah: 30, kunci: `K-${absen}`, zona: 'pantai', detik: 60 }).flatMap((x) => x.tahap)) {
+        expect(didalam(t.x, t.z, 100)).toBe(true);
+        if (t.j !== 'kaki') continue;
+        n++;
+        expect(P.peta.tanah(t.x, t.z)).toBeGreaterThan(0.5);
+        expect(P.tabrak(t.x, t.z, 0.5, t.y)).toBeNull();
+      }
+    expect(n).toBeGreaterThan(20);
+  });
   it('sama untuk siswa yang sama, berbeda untuk siswa lain', () => {
     const f = (kunci) => JSON.stringify(susunMisi({ jumlah: 20, kunci, zona: 'kota', detik: 60 }));
     expect(f('K-1')).toBe(f('K-1'));
@@ -78,14 +105,29 @@ describe('Misi', () => {
 
 describe('Kiriman keadaan', () => {
   it('≤ 40 huruf dan terbaca lagi dengan tepat', () => {
-    const o = { x: -1464.3, y: 211.4, z: 1399.8, a: 4.2, v: 66.1, kd: 6, k: 19, cat: 7, s: 't', uang: 12345, misi: 99, ev: { jenis: 'b', no: 35, x: -20.4, z: 800.1 } };
+    const o = { x: -2239.4, y: 211.4, z: 2739.8, a: 4.2, v: 66.1, kd: 11, k: 19, cat: 7, s: 't', uang: 12345, misi: 99, ev: { jenis: 'b', no: 35, x: -20.4, z: 800.1 } };
     const t = tulisKota(o);
     expect(t.length).toBeLessThanOrEqual(40);
     const q = bacaKota(t);
     for (const n of ['x', 'y', 'z', 'v']) expect(q[n]).toBeCloseTo(o[n], 1);
     expect(Math.abs(selisih(q.a, o.a))).toBeLessThan(0.01);
-    expect([q.kd, q.k, q.cat, q.s, q.uang, q.misi, q.ev.jenis, q.ev.no]).toEqual([6, 19, 7, 't', 12345, 99, 'b', 35]);
+    expect([q.kd, q.k, q.cat, q.s, q.uang, q.misi, q.ev.jenis, q.ev.no]).toEqual([11, 19, 7, 't', 12345, 99, 'b', 35]);
     expect(bacaKota('rusak')).toBeNull();
+  });
+});
+
+describe('Peta', () => {
+  const { peta } = isiPulau();
+  it('semua simpang tersambung, halte berada di wilayahnya, dan jalannya di dalam peta', () => {
+    const lihat = new Set(['k23']);
+    for (const id of lihat) for (const e of peta.simpang[id].ruas) lihat.add(e.a).add(e.b);
+    expect(Object.keys(peta.simpang).filter((id) => !lihat.has(id))).toEqual([]);
+    expect(peta.ruas.length).toBe(RUAS.length);
+    for (const h of HALTE) expect(`${h.id} ${zonaDi(peta.simpang[h.id].x, peta.simpang[h.id].z).id}`).toBe(`${h.id} ${h.zona}`);
+    for (const e of peta.ruas) for (let k = 0; k <= e.n; k++) expect(didalam(e.x[k], e.z[k], 150)).toBe(true);
+  });
+  it('wilayah berjauhan: pusatnya paling dekat 1,1 km satu sama lain', () => {
+    for (const a of ZONA) for (const b of ZONA) if (a !== b) expect(Math.hypot(a.pusat[0] - b.pusat[0], a.pusat[1] - b.pusat[1])).toBeGreaterThan(1100);
   });
 });
 
@@ -115,7 +157,7 @@ describe('Berkendara dan pemandu', () => {
     for (const [id, harus] of [['sport', true], ['amfibi', false]]) {
       const k = new Kendara(P, 0);
       k.ganti(nomorKendaraan(id));
-      k.taruh(-1380, 1200, 0, 0);
+      k.taruh(-1400, 1600, 0, 0);
       const e = [];
       for (let i = 0; i < 90; i++) k.langkah(1 / 30, { belok: 0, gas: 1, rem: false, drift: false, nitro: false, naik: 0 }), e.push(...k.kejadian.splice(0).map((x) => x[0]));
       expect(e.includes('tenggelam')).toBe(harus);
@@ -133,6 +175,76 @@ describe('Berkendara dan pemandu', () => {
       expect(k.terbang).toBe(false);
       expect(keras).toBeGreaterThan(-3);
     }
+  });
+  const kaki = () => {
+    const k = new Kendara(P, 2);
+    k.ganti(JALAN_KAKI);
+    k.taruh(0, 90, 0);
+    return k;
+  };
+  const diam = { jx: 0, jy: 0, naik: 0, arah: 0 };
+  it('berjalan mengikuti arah tongkat, berlari lebih cepat, dan melompat sekali tiap tekan', () => {
+    const jauh = (m) => {
+      const k = kaki();
+      for (let i = 0; i < 60; i++) k.langkah(1 / 30, { ...diam, jy: 1, ...m });
+      return Math.hypot(k.x, k.z - 90);
+    };
+    expect(jauh({})).toBeGreaterThan(7);
+    expect(jauh({ drift: true })).toBeGreaterThan(jauh({}) * 1.5);
+    const k = kaki();
+    let lompat = 0;
+    let atas = 0;
+    for (let i = 0; i < 120; i++) k.langkah(1 / 30, { ...diam, naik: 1 }), (lompat += k.kejadian.splice(0).filter((e) => e[0] === 'lompatKaki').length), (atas = Math.max(atas, k.y));
+    expect(lompat).toBe(1);
+    expect(k.terbang).toBe(false);
+    expect(atas - k.y).toBeGreaterThan(1);
+  });
+  it('jetpack terbang, habis lalu meluncur pelan ke tanah, dan terisi lagi sendiri', () => {
+    const k = kaki();
+    let atas = 0;
+    for (let i = 0; i < 30 * 9; i++) k.langkah(1 / 30, { ...diam, jy: 1, nitro: true }), (atas = Math.max(atas, k.y));
+    expect(k.bahan).toBeLessThan(0.05);
+    expect(atas).toBeGreaterThan(30);
+    expect(atas).toBeLessThan(160);
+    let jatuh = 0;
+    for (let i = 0; i < 1200 && k.terbang; i++) k.langkah(1 / 30, diam), i > 30 && (jatuh = Math.min(jatuh, k.vy));
+    expect(k.terbang).toBe(false);
+    expect(jatuh).toBeGreaterThan(-6);
+    for (let i = 0; i < 90; i++) k.langkah(1 / 30, diam);
+    expect(k.bahan).toBe(1);
+  });
+  it('jatuh ke laut: berenang, bisa keluar dengan jetpack, tidak pernah tenggelam', () => {
+    const k = kaki();
+    k.taruh(-1400, 1600, 0, 0);
+    for (let i = 0; i < 200; i++) k.langkah(1 / 30, { ...diam, jy: 1 });
+    expect(k.renang).toBe(true);
+    expect(k.kejadian.some((e) => e[0] === 'tenggelam')).toBe(false);
+    for (let i = 0; i < 30; i++) k.langkah(1 / 30, { ...diam, nitro: true });
+    expect(k.y).toBeGreaterThan(3);
+  });
+  it('mendarat otomatis dari mana pun setelah diminta', () => {
+    for (const id of ['heli', 'vtol']) {
+      const k = new Kendara(P, 0);
+      k.ganti(nomorKendaraan(id));
+      k.taruh(h.x, h.z, 0);
+      for (let i = 0; i < 300; i++) k.langkah(1 / 30, { belok: 0, gas: 1, naik: 1 });
+      k.autoDarat = true;
+      const e = [];
+      for (let i = 0; i < 3000 && !e.includes('sudahDarat'); i++) k.langkah(1 / 30, { belok: 0, gas: 0, naik: 0 }), e.push(...k.kejadian.splice(0).map((x) => x[0]));
+      expect(e).toContain('sudahDarat');
+      expect(k.terbang).toBe(false);
+    }
+  });
+  it('kecepatan jelajah naik menurut jarak dan ada batasnya', () => {
+    expect(jelajah(100)).toBe(1);
+    expect(jelajah(900)).toBeGreaterThan(1.1);
+    expect(jelajah(9000)).toBe(jelajah(3000));
+    expect(jelajah(Infinity)).toBe(1);
+  });
+  it('tahap jalan kaki harus benar-benar turun dari kendaraan', () => {
+    const t = { j: 'kaki', x: 0, y: 0, z: 0, r: 4.5 };
+    expect(tahapTercapai(t, { x: 1, y: 0, z: 0, kaki: false }, 9)).toBe(false);
+    expect(tahapTercapai(t, { x: 1, y: 0, z: 0, kaki: true }, 0)).toBe(true);
   });
   it('tahap berhenti menunggu kendaraan benar-benar diam', () => {
     const t = { j: 'berhenti', x: 0, y: 0, z: 0, r: 8 };

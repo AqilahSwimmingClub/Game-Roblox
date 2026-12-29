@@ -9,7 +9,7 @@ import { SOAL_CONTOH } from '../data/contoh.js';
 import { bacaKota } from '../data/pos.js';
 import { KET, rekap } from '../data/rekap.js';
 import { KENDARAAN } from '../gerak/kendaraan.js';
-import { petaPenuh } from '../peta/gambar.js';
+import { BANDING, petaPenuh } from '../peta/gambar.js';
 import { ZONA, zonaDi } from '../peta/zona.js';
 
 const NAMA = 'Djawas City Explorer';
@@ -36,7 +36,7 @@ mulaiGuru({
   rekap,
   teks: {
     misi: 'Satu soal akan menjadi satu misi di kota.',
-    cara: 'Setiap siswa bermain sendiri dari HP-nya. Banyaknya misi sama dengan banyaknya soal di paket, dan urutannya diacak berbeda untuk tiap siswa. Siswa mengikuti garis bercahaya ke tujuan, menyelesaikan misinya, lalu satu soal muncul. Setelah dijawab, benar atau salah, misi berikutnya langsung terbuka dan soal yang sudah dijawab tidak muncul lagi. Kendaraan bebas diganti kapan saja di tanah. Siswa yang tertinggal waktunya ditawari drone pengantar supaya semua soal tetap sempat dikerjakan.',
+    cara: 'Setiap siswa bermain sendiri dari HP-nya. Banyaknya misi sama dengan banyaknya soal di paket, dan urutannya diacak berbeda untuk tiap siswa. Siswa mengikuti garis bercahaya ke tujuan, menyelesaikan misinya, lalu satu soal muncul. Setelah dijawab, benar atau salah, misi berikutnya langsung terbuka dan soal yang sudah dijawab tidak muncul lagi. Jarak antarmisi menyesuaikan waktu ujian: makin longgar waktunya, makin jauh perjalanannya antarwilayah. Kendaraan bebas diganti kapan saja di tanah, dan siswa boleh turun untuk berjalan kaki atau memakai jetpack. Siswa yang tertinggal waktunya ditawari drone pengantar supaya semua soal tetap sempat dikerjakan.',
     penilaian: `${KET} Tiap misi benar ${UPAH.benar} Uang Kota, belum tepat ${UPAH.salah}.`,
     caraKelompok: 'Game ini selalu individu: tidak ada tim, dan setiap siswa menjawab semua soalnya sendiri.',
   },
@@ -45,7 +45,11 @@ mulaiGuru({
     const z = zonaDi(o.x, o.z);
     return meta.status === 'lobi' ? { nama: 'Pemanasan', warna: '#8fa0d8' } : { nama: `${z.pendek} · ${KENDARAAN[o.kd]?.nama.split(' ')[0]}`, warna: z.warna };
   },
-  peta: { judul: 'Posisi siswa', label: 'Peta kota dan posisi siswa', gambar: (kanvas, siswa) => petaPenuh(kanvas.getContext('2d'), kanvas.width, { orang: siswa.filter((s) => s.x !== undefined) }) },
+  peta: { judul: 'Posisi siswa', label: 'Peta kota dan posisi siswa', gambar: (kanvas, siswa) => {
+    const t = Math.round(kanvas.width * BANDING);
+    if (kanvas.height !== t) kanvas.height = t;
+    petaPenuh(kanvas.getContext('2d'), kanvas.width, { orang: siswa.filter((s) => s.x !== undefined) });
+  } },
   async podium(kanvas) {
     const [{ Dunia }, { juaraKota, pasangPodium }] = await Promise.all([import('../dunia/dunia.js'), import('../dunia/podium.js')]);
     const dunia = new Dunia(kanvas, 'sedang');

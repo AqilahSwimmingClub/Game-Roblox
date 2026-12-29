@@ -152,7 +152,7 @@ function kepala(w, raut) {
 }
 
 // ---------- badan ----------
-function badan(w, [, cat, kedua]) {
+function badan(w, [, cat, kedua], tegak = false) {
   const kulit = w.jenis === 'anak' ? w.baju : (w.bulu ?? w.baju);
   const j = w.jenis;
   const g = [
@@ -160,7 +160,7 @@ function badan(w, [, cat, kedua]) {
     b(tabung(0.17, 0.2, 0.16), j === 'anak' && w.rambut !== 'hijab' ? w.kulit : kulit, 'kain', { p: [0, 1.17, -0.2] }),
     b(balok(0.36, 0.26, 0.04, 0.04), '#ffffff', 'kain', { p: [0, 0.9, -0.465] }), // nomor punggung
     b(balok(0.07, 0.17, 0.05, 0.02), cat, 'kain', { p: [0, 0.9, -0.475] }),
-    kembar((s) => b(kapsul(0.12, 0.42), j === 'anak' ? '#2a3350' : C(kulit).multiplyScalar(0.92), 'kain', { p: [s * 0.17, 0.52, 0.12], r: [PI / 2 - 0.2, 0, 0] })),
+    tegak ? [] : kembar((s) => b(kapsul(0.12, 0.42), j === 'anak' ? '#2a3350' : C(kulit).multiplyScalar(0.92), 'kain', { p: [s * 0.17, 0.52, 0.12], r: [PI / 2 - 0.2, 0, 0] })),
   ];
   const ekor = (w1, w2, r = 0.17) => Array.from({ length: 6 }, (_, i) => b(bola(r * (0.6 + sin((i / 5) * 2.6) * 0.75), 14, 10), i === 5 ? w2 : w1, 'bulu', { p: [sin(i * 0.5) * 0.12, 0.72 + i * 0.13, -0.6 - sin(i * 0.55) * 0.32] }));
   const ekorTipis = (w1, w2) => Array.from({ length: 9 }, (_, i) => b(bola(0.062, 9, 7), i % 3 === 2 ? w2 : w1, 'bulu', { p: [sin(i * 0.45) * 0.2, 0.62 + i * 0.085, -0.62 - sin(i * 0.4) * 0.26], s: 1.15 }));
@@ -264,6 +264,18 @@ export function geometri(k, rinci = 1) {
   for (const x of [g.kart, g.badan, ...Object.values(g.kepala), ...g.lengan, g.rodaDepan, g.rodaBelakang, g.utuh]) if (x) x.userData.tetap = true;
   simpan.set(kunci, g);
   return g;
+}
+/** Badan tanpa kaki duduk, untuk karakter yang berdiri (Djawas City Explorer). */
+export function tubuhTegak(k, rinci = 1) {
+  const kunci = `${k}:${rinci}:tegak`;
+  if (!simpan.has(kunci)) {
+    R = rinci;
+    const g = badan(PEMBALAP[k].wujud, PEMBALAP[k].kart, true);
+    R = 1;
+    g.userData.tetap = true;
+    simpan.set(kunci, g);
+  }
+  return simpan.get(kunci);
 }
 /** Bentuk jauh: titik-titik yang berdekatan (satu kubus kecil) disatukan, warnanya tetap. Dibuat sekali tiap pembalap. */
 export function ringkas(k, sel = 0.17) {

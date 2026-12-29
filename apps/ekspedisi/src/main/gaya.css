@@ -57,6 +57,7 @@ h1, h2, p { margin: 0; }
 @media (max-width: 560px) { .layar-lobi { grid-template-columns: minmax(0, 1fr); align-content: start; } }
 
 @media (max-height: 420px) { .lobi { padding: .8rem 1rem; gap: .45rem; } .lobi label { gap: .1rem; } .isian { min-height: 42px; } .layar-lobi { padding-block: .5rem; } }
+@media (max-width: 700px) and (orientation: landscape) { .layar-lobi { grid-template-columns: minmax(0, 1fr) minmax(0, 17rem); gap: 1rem; } .judul-game { flex-direction: row; text-align: left; } .judul-game h1 { font-size: 1.55rem; } .merek-lobi { height: 34vh; } .aksi-lobi { justify-content: flex-start; } .aksi-lobi .tbl { padding-inline: .8rem; font-size: .95rem; } }
 
 /* ---------- pilih karakter ---------- */
 .pilih-karakter { position: fixed; inset: 0; z-index: 15; pointer-events: auto; display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 1rem; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: linear-gradient(160deg, #0f6b74, #0c4753); color: #fff; }

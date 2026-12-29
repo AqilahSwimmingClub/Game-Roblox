@@ -4,14 +4,15 @@
  */
 import * as THREE from 'three';
 import { bayanganDaun } from '../../../racing/src/dunia/bahan.js';
-import { SEKTOR } from '../peta/isi.js';
+import { SEKTOR, SX, SZ, kunciSektor, pusatSektor } from '../peta/isi.js';
 import { acakTitik, derau } from '../../../ekspedisi/src/dunia/derau.js';
-import { SETENGAH, zonaDi } from '../peta/zona.js';
+import { X0, Z0, zonaDi } from '../peta/zona.js';
 import { SIFAT_BENDA, bahanBersama, bentuk } from './bentuk.js';
 import { tiangJembatan } from './tanah.js';
 
 const { hypot, min, max } = Math;
 const TAMBAHAN = { gedung: 'atapgedung', menara: 'atapmenara' }; // bagian atas dan etalase gedung ikut ukurannya
+const LANGKA = { pesawat: 8, tenda: 8, halte: 30, surya: 40, kubah: 8, kristal: 60, perahu: 200, gubuk: 120, kontainer: 160 };
 const o = new THREE.Object3D();
 const W = new THREE.Color();
 
@@ -22,19 +23,25 @@ export class Isi3D {
     this.obj = new THREE.Group();
     this.muat = new Map(); // sektor yang sedang ada di memori
     this.jenis = new Map();
-    this.tiang = tiangJembatan(isi.peta);
+    // tiang jembatan dikelompokkan per sektor
+    this.tiang = new Map();
+    this.semuaTiang = 0;
+    for (const t of tiangJembatan(isi.peta)) {
+      const q = kunciSektor(t.x, t.z);
+      if (!this.tiang.has(q)) this.tiang.set(q, []);
+      this.tiang.get(q).push(t);
+      this.semuaTiang++;
+    }
     this.bola = new THREE.Sphere(new THREE.Vector3(), SEKTOR * 0.75);
     this.kerucut = new THREE.Frustum();
     this.m4 = new THREE.Matrix4();
     this.lalu = new THREE.Vector4(1e9);
-    const jumlah = {};
-    for (const s of isi.sektor.values()) for (const b of s) jumlah[b.j] = (jumlah[b.j] ?? 0) + 1;
-    this.jumlah = jumlah;
   }
   #mesh(j) {
     if (this.jenis.has(j)) return this.jenis.get(j);
     const [bahan, jarak, bayang] = SIFAT_BENDA[j] ?? ['kota', 2.4, 1];
-    const muat = min(this.jumlah[j] ?? this.jumlah[Object.keys(TAMBAHAN).find((x) => TAMBAHAN[x] === j)] ?? this.tiang.length, 1400);
+    // tempat instansi secukupnya menurut jarak pandang; benda langka memakai sedikit saja
+    const muat = j === 'tiang' ? this.semuaTiang : min(1400, LANGKA[j] ?? 1400);
     const m = new THREE.InstancedMesh(bentuk(j), bahanBersama()[bahan], max(1, muat));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max(1, muat) * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
@@ -50,7 +57,6 @@ export class Isi3D {
   }
   /** Matriks semua benda satu sektor, dikelompokkan per jenis. */
   #bangun(kunci) {
-    const [si, sj] = [kunci % 12, (kunci / 12) | 0];
     const kel = new Map();
     const tambah = (j, b, s) => {
       if (!kel.has(j)) kel.set(j, []);
@@ -62,22 +68,23 @@ export class Isi3D {
       W.set(b.w ?? '#ffffff');
       kel.get(j).push([b.x, b.z, Float32Array.from(o.matrix.elements), [W.r, W.g, W.b]]);
     };
-    for (const b of this.isi.sektor.get(kunci) ?? []) {
+    for (const b of this.isi.isiSektor(kunci)) {
       // semak dan pakis dijarangkan di HP lemah
       if ((b.j === 'semak' || b.j === 'pakis') && this.k.rinci < 0.5 && ((b.x * 7) | 0) % 2) continue;
       tambah(b.j, b, b.s ?? 1);
       if (TAMBAHAN[b.j]) tambah(TAMBAHAN[b.j], b, b.s);
     }
-    for (const t of this.tiang) if (Math.floor((t.x + SETENGAH) / SEKTOR) === si && Math.floor((t.z + SETENGAH) / SEKTOR) === sj) tambah('tiang', { ...t, w: t.jenis === 'kayu' ? '#8a5f39' : null }, t.jenis === 'kayu' ? [0.45, t.t, 0.45] : [1.3, t.t, 1.3]);
-    return { kel, x: (si + 0.5) * SEKTOR - SETENGAH, z: (sj + 0.5) * SEKTOR - SETENGAH };
+    for (const t of this.tiang.get(kunci) ?? []) tambah('tiang', { ...t, w: t.jenis === 'kayu' ? '#8a5f39' : null }, t.jenis === 'kayu' ? [0.45, t.t, 0.45] : [1.3, t.t, 1.3]);
+    const [x, z] = pusatSektor(kunci);
+    return { kel, x, z };
   }
   /** Panggil tiap bingkai: memuat paling banyak satu sektor, membuang yang jauh, lalu menyusun yang terlihat. */
   langkah(x, z, kamera, paksa = false) {
     const jauh = 3.4 * this.k.benda;
     let terdekat = null;
     let jd = 1e9;
-    for (const k of this.isi.sektor.keys()) {
-      const d = hypot((k % 12 + 0.5) * SEKTOR - SETENGAH - x, (((k / 12) | 0) + 0.5) * SEKTOR - SETENGAH - z) - SEKTOR * 0.7;
+    for (let k = 0; k < SX * SZ; k++) {
+      const d = hypot(((k % SX) + 0.5) * SEKTOR + X0 - x, (((k / SX) | 0) + 0.5) * SEKTOR + Z0 - z) - SEKTOR * 0.7;
       if (this.muat.has(k)) {
         if (d > jauh + 120) this.muat.delete(k), (this.kotor = true);
       } else if (d < jauh && (paksa || d < jd)) {

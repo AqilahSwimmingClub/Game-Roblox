@@ -19,12 +19,13 @@ export function koin(peta) {
     }
   });
   const jalan = isi.length;
-  // cincin udara: tiga lingkaran besar yang melewati keenam zona
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    const r = 720 + 330 * Math.sin(a * 3 + 1);
-    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
-    isi.push({ x, z, y: Math.max(0, peta.tanah(x, z)) + 45 + 22 * Math.sin(i * 1.3), a: a + Math.PI / 2, udara: true });
+  // cincin udara: satu lingkar besar yang melewati keenam wilayah
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * Math.PI * 2;
+    const f = 1 + 0.16 * Math.sin(a * 5 + 1);
+    const [x, z] = [-430 + Math.sin(a) * 950 * f, -130 + Math.cos(a) * 2150 * f];
+    const b = Math.atan2(Math.cos(a) * 950, -Math.sin(a) * 2150);
+    isi.push({ x, z, y: Math.max(0, peta.tanah(x, z)) + 45 + 22 * Math.sin(i * 1.3), a: b, udara: true });
   }
   const petak = new Map();
   isi.forEach((k, i) => {

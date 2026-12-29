@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { DERAU, jam } from '../../../racing/src/dunia/bahan.js';
 import { LAPIS, RINCI, mutu, uDetail } from '../../../racing/src/dunia/tekstur.js';
 import { derau, halus } from '../../../ekspedisi/src/dunia/derau.js';
-import { N, SEL } from '../peta/peta.js';
-import { PUNCAK, SETENGAH, zonaDi } from '../peta/zona.js';
-import { PELATARAN, SEKTOR } from '../peta/isi.js';
+import { NX, NZ, SEL } from '../peta/peta.js';
+import { LEBAR, PANJANG, PUNCAK, X0, Z0, zonaDi } from '../peta/zona.js';
+import { PELATARAN, SEKTOR, SX, SZ } from '../peta/isi.js';
 
 const { min, max, floor, hypot, sin, cos } = Math;
 const C = (x) => new THREE.Color(x);
-export const JML = (SETENGAH * 2) / SEKTOR; // 12 sektor tiap sisi
+/** Letak di peta 0–1 untuk shader. */
+const UV = `vec2(${(-X0).toFixed(1)}, ${(-Z0).toFixed(1)})) / vec2(${LEBAR.toFixed(1)}, ${PANJANG.toFixed(1)})`;
 const PETAK = SEKTOR / SEL; // 40 petak tiap sektor
 export const uBasah = { value: 0 };
 
@@ -22,8 +23,8 @@ function rupa(x, z, h, curam, warna, i, campuran) {
   const [a, b] = zona === 'hutan' ? [W.hutan, W.hutan2] : zona === 'bandara' ? [W.bandara, W.rumput2] : zona === 'masa' ? [W.masa, W.rumput2] : zona === 'kota' ? [W.taman, W.rumput] : [W.rumput, W.rumput2];
   t1.copy(a).lerp(b, n);
   const gunung = halus(660, 520, hypot(x - PUNCAK[0], z - PUNCAK[1]));
-  const salju = Math.max(halus(22, 44, h + (n - 0.5) * 22) * gunung, halus(105, 60, hypot(x - 1310, z + 870)));
-  const pasir = h < 1 ? 1 : halus(4.6, 2.2, h + (n - 0.5) * 1.8) * (x < -250 || h < 2 ? 1 : 0.5);
+  const salju = Math.max(halus(22, 44, h + (n - 0.5) * 22) * gunung, halus(105, 60, hypot(x - 160, z + 2020)));
+  const pasir = h < 1 ? 1 : halus(4.6, 2.2, h + (n - 0.5) * 1.8) ;
   const cadas = halus(0.55, 0.95, curam) * (1 - pasir * 0.6);
   if (pasir > 0) t1.lerp(W.pasir, pasir);
   if (h < 0) t1.lerp(W.dasar, halus(0, -5, h));
@@ -37,39 +38,40 @@ function rupa(x, z, h, curam, warna, i, campuran) {
   campuran.set([r, pasir * (1 - salju) * (1 - cadas), cadas, salju * (1 - cadas)], i * 4);
 }
 /** Potongan tanah: `lompat` = petak yang dilewati (1 rinci, 4 kasar); tepinya diberi rok supaya tidak ada celah. */
-export function petakTanah(peta, i0, j0, n, lompat, rok = 6) {
+export function petakTanah(peta, i0, j0, n, lompat, rok = 6, nz = n) {
   const m = n / lompat + 1;
-  const jumlah = m * m + m * 4;
+  const p = nz / lompat + 1;
+  const jumlah = m * p + (rok ? (m + p) * 2 : 0);
   const [P, Nn, Wn, S] = [new Float32Array(jumlah * 3), new Float32Array(jumlah * 3), new Float32Array(jumlah * 3), new Float32Array(jumlah * 4)];
-  const M = N + 1;
-  const H = (i, j) => peta.h[max(0, min(N, j)) * M + max(0, min(N, i))];
-  for (let j = 0, c = 0; j < m; j++)
+  const M = NX + 1;
+  const H = (i, j) => peta.h[max(0, min(NZ, j)) * M + max(0, min(NX, i))];
+  for (let j = 0, c = 0; j < p; j++)
     for (let i = 0; i < m; i++, c++) {
       const [u, v] = [i0 + i * lompat, j0 + j * lompat];
-      const [x, z, h] = [u * SEL - SETENGAH, v * SEL - SETENGAH, H(u, v)];
+      const [x, z, h] = [u * SEL + X0, v * SEL + Z0, H(u, v)];
       const [gx, gz] = [(H(u + lompat, v) - H(u - lompat, v)) / (2 * SEL * lompat), (H(u, v + lompat) - H(u, v - lompat)) / (2 * SEL * lompat)];
-      const p = 1 / hypot(gx, 1, gz);
+      const q = 1 / hypot(gx, 1, gz);
       P.set([x, h, z], c * 3);
-      Nn.set([-gx * p, p, -gz * p], c * 3);
+      Nn.set([-gx * q, q, -gz * q], c * 3);
       rupa(x, z, h, hypot(gx, gz), Wn, c, S);
     }
   const isi = [];
-  for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) {
+  for (let j = 0; j < p - 1; j++) for (let i = 0; i < m - 1; i++) {
     const a = j * m + i;
     isi.push(a, a + m, a + 1, a + 1, a + m, a + m + 1);
   }
-  let c = m * m;
-  const tepi = [[(k) => k, 0], [(k) => (m - 1) * m + k, 1], [(k) => k * m, 1], [(k) => k * m + m - 1, 0]];
-  for (const [di, balik] of tepi) {
-    for (let k = 0; k < m; k++) {
+  let c = m * p;
+  const tepi = rok ? [[(k) => k, 0, m], [(k) => (p - 1) * m + k, 1, m], [(k) => k * m, 1, p], [(k) => k * m + m - 1, 0, p]] : [];
+  for (const [di, balik, banyak] of tepi) {
+    for (let k = 0; k < banyak; k++) {
       const a = di(k);
       P.set([P[a * 3], P[a * 3 + 1] - rok, P[a * 3 + 2]], (c + k) * 3);
       Nn.set(Nn.subarray(a * 3, a * 3 + 3), (c + k) * 3);
       Wn.set(Wn.subarray(a * 3, a * 3 + 3), (c + k) * 3);
       S.set(S.subarray(a * 4, a * 4 + 4), (c + k) * 4);
-      if (k < m - 1) isi.push(...(balik ? [a, c + k, di(k + 1), di(k + 1), c + k, c + k + 1] : [a, di(k + 1), c + k, di(k + 1), c + k + 1, c + k]));
+      if (k < banyak - 1) isi.push(...(balik ? [a, c + k, di(k + 1), di(k + 1), c + k, c + k + 1] : [a, di(k + 1), c + k, di(k + 1), c + k + 1, c + k]));
     }
-    c += m;
+    c += banyak;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
@@ -80,7 +82,7 @@ export function petakTanah(peta, i0, j0, n, lompat, rok = 6) {
   return g;
 }
 /** peta sektor yang sudah punya tanah rinci; tanah kejauhan berlubang di sana. */
-export const petaSektor = new THREE.DataTexture(new Uint8Array(JML * JML * 4), JML, JML);
+export const petaSektor = new THREE.DataTexture(new Uint8Array(SX * SZ * 4), SX, SZ);
 export function bahanTanah(jauh = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (s) => {
@@ -90,7 +92,7 @@ export function bahanTanah(jauh = false) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vC; varying vec3 vD; uniform float uBasah; uniform sampler2D uSektor; ${jauh ? '' : RINCI}\nvec3 gR = vec3(.5, 0., 0.);`)
       .replace('#include <color_fragment>', jauh ? `#include <color_fragment>
-        if (texture2D(uSektor, (vD.xz + ${SETENGAH.toFixed(1)}) / ${(SETENGAH * 2).toFixed(1)}).r > .5) discard;` : `#include <color_fragment>
+        if (texture2D(uSektor, (vD.xz + ${UV}).r > .5) discard;` : `#include <color_fragment>
         { vec2 q = vD.xz; vec2 dx = dFdx(q), dy = dFdy(q); float jauhnya = length(vViewPosition);
           ${mutu.ringan ? `int k = vC.x > .5 ? ${lap[0]} : vC.y > .5 ? ${lap[1]} : vC.z > .5 ? ${lap[2]} : ${lap[3]}; float sk = SKALA[k]; gR = rinciGrad(q * sk, dx * sk, dy * sk, k);`
           : `gR = vec3(0.); ${lap.map((k, i) => `if (vC[${i}] > .03) { float sk = SKALA[${k}]; gR += vC[${i}] * (rinciGrad(q * sk, dx * sk, dy * sk, ${k}) * .65 + rinciGrad(q * sk * .23, dx * sk * .23, dy * sk * .23, ${k}) * .35); }`).join(' ')}`}
@@ -103,15 +105,16 @@ export function bahanTanah(jauh = false) {
   return m;
 }
 /** Tanah kasar seluruh pulau untuk kejauhan. */
-export const tanahJauh = (peta) => petakTanah(peta, 0, 0, N, 8, 0);
+export const tanahJauh = (peta) => petakTanah(peta, 0, 0, NX, 8, 0, NZ);
 export const tanahSektor = (peta, i, j, lompat) => petakTanah(peta, i * PETAK, j * PETAK, PETAK, lompat);
 
 // ---------- laut ----------
 export function buatLaut(peta) {
-  const M = N + 1;
-  const isi = new Uint8Array(M * M);
-  for (let c = 0; c < isi.length; c++) isi[c] = max(0, min(255, ((peta.h[c] + 16) / 20) * 255));
-  const dalam = new THREE.DataTexture(isi, M, M, THREE.RedFormat);
+  // petanya cukup tiap 12,5 m
+  const [M, L] = [NX / 2 + 1, NZ / 2 + 1];
+  const isi = new Uint8Array(M * L);
+  for (let c = 0; c < isi.length; c++) isi[c] = max(0, min(255, ((peta.h[((c / M) | 0) * 2 * (NX + 1) + (c % M) * 2] + 16) / 20) * 255));
+  const dalam = new THREE.DataTexture(isi, M, L, THREE.RedFormat);
   Object.assign(dalam, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
   const u = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), dalam: { value: dalam }, jam, langit: { value: C('#8fcaf2') }, puncak: { value: C('#2f80d8') }, cahaya: { value: C('#fff') }, surya: { value: new THREE.Vector3(0, 1, 0) }, terang: { value: 1 }, angin: { value: 1 },
@@ -122,7 +125,7 @@ export function buatLaut(peta) {
     fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nvarying vec3 d; uniform sampler2D dalam; uniform float jam, terang, angin; uniform vec3 langit, puncak, cahaya, surya; ${DERAU}
       float ombak(vec2 p) { return derau(p + jam * vec2(.35, .22)) * .6 + derau(p * 2.3 - jam * vec2(.3, .5)) * .4; }
       void main(){
-        vec2 u = (d.xz + ${SETENGAH.toFixed(1)}) / ${(SETENGAH * 2).toFixed(1)} ; vec2 k = clamp(u, 0., 1.);
+        vec2 u = (d.xz + ${UV}; vec2 k = clamp(u, 0., 1.);
         float dl = -(texture2D(dalam, k).r * 20. - 16.); if (k != u) dl = 16.;
         vec3 v = normalize(cameraPosition - d); float j = length(cameraPosition - d);
         ${mutu.ringan ? 'vec3 n = vec3(0., 1., 0.); float o = derau(d.xz * .1 + jam * .3); n.xz += (o - .5) * .16;' : `vec2 q = d.xz * .16; float o = ombak(q); float e = .22; vec3 n = normalize(vec3((o - ombak(q + vec2(e, 0.))) * .9 * angin, 1., (o - ombak(q + vec2(0., e))) * .9 * angin)); n = normalize(mix(n, vec3(0., 1., 0.), smoothstep(120., 900., j)));`}
@@ -140,14 +143,14 @@ export function buatLaut(peta) {
       }`,
   });
   Object.assign(m.uniforms, { jam });
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), m);
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(12000, 14000).rotateX(-Math.PI / 2), m);
   o.renderOrder = 1;
   o.frustumCulled = false;
   return o;
 }
 
 // ---------- jalan ----------
-const JENIS = { jalan: 0, bulevar: 1, tanah: 2, salju: 3, jembatan: 4, kayu: 5, layang: 6, landasan: 7 };
+const JENIS = { jalan: 0, bulevar: 1, raya: 1, tanah: 2, salju: 3, jembatan: 4, kayu: 5, layang: 6, landasan: 7 };
 const TROTOAR = 8, SISI = 9, SIMPANG = 10, PENDAR = 11, KERB = 12, LATAR = 13;
 const BLOK = 500;
 /** Semua jalan, trotoar, pagar jembatan, dan simpang; dikelompokkan per blok 500 m supaya yang di luar pandangan tidak digambar. */

@@ -1,11 +1,13 @@
 /** Gerak semua kendaraan di dunia terbuka. Arah 0 = ke +z, sudut positif = ke +x (kiri layar saat menghadap +z). */
-import { TANJAKAN } from '../peta/zona.js';
+import { TANJAKAN, X0, X1, Z0, Z1 } from '../peta/zona.js';
 import { titikTanjakan } from '../data/misi.js';
 import { TINGGI_MAKS, watak } from './kendaraan.js';
 
 const { abs, sin, cos, min, max, hypot, PI, sign } = Math;
 export const GRAVITASI = 24;
-export const BATAS = 1465;
+const TEPI = 100; // meter dari ujung peta
+/** Jalan kaki: kecepatan, lompat, jetpack (bahan bakar 0–1), dan meluncur. */
+export const KAKI = { jalan: 5.2, lari: 9.6, renang: 3.6, jet: 17, luncur: 13, naik: 9.5, turun: -3.4, lompat: 9, habis: 0.15, isi: 0.42, isiUdara: 0.1, tinggi: 140 };
 export const RAMP = { panjang: 9, lebar: 3.4, tinggi: 2.3 };
 const lunak = (a, b, k) => a + (b - a) * min(1, k);
 export const selisih = (a, b) => Math.atan2(sin(b - a), cos(b - a));
@@ -22,6 +24,8 @@ export class Kendara {
     this.bawah = {};
     this.dekat = {};
     this.ramp = TANJAKAN.map(([a, b, f]) => titikTanjakan(this.peta, a, b, f, 0));
+    this.jelajah = 1;
+    this.bahan = 1; // jetpack
     this.ganti(0);
     this.taruh(0, 100, 0);
   }
@@ -29,6 +33,9 @@ export class Kendara {
     this.kd = kd;
     this.w = watak(kd, this.karakter, this.naikkan);
     this.udara = this.w.medan === 'udara';
+    this.kaki = this.w.medan === 'kaki';
+    this.autoDarat = false;
+    this.jet = this.luncur = this.renang = false;
   }
   taruh(x, z, a = 0, y = null) {
     const l = this.peta.lantai(x, z, y ?? 1e9, this.bawah);
@@ -52,24 +59,26 @@ export class Kendara {
     if (t > l.y) (l.y = t), (l.jalan = null), (l.air = false);
     return l;
   }
-  /** m = { belok −1..1, gas 0..1, rem, drift, nitro, naik −1..1 } */
+  /** m = { belok −1..1, gas 0..1, rem, drift, nitro, naik −1..1, jx, jy (tongkat), arah (arah kamera), pad (tempat mendarat dekat) } */
   langkah(dt, m) {
     const w = this.w;
     this.kena = max(0, this.kena - dt);
     this.turbo = max(0, this.turbo - dt);
     this.kebal = max(0, this.kebal - dt);
     this.getar = max(0, this.getar - dt * 3);
-    const nitro = m.nitro && this.nitro > 0.02 && this.kena <= 0 && this.v > 3;
+    const nitro = !this.kaki && m.nitro && this.nitro > 0.02 && this.kena <= 0 && this.v > 3;
     if (nitro) this.nitro = max(0, this.nitro - (dt * 0.36) / w.nitro);
     this.dorong = nitro || this.turbo > 0 || this.kebal > 0;
-    if (this.udara) this.#udara(dt, m, nitro);
+    if (this.kaki) this.#kaki(dt, m);
+    else if (this.udara) this.#udara(dt, m, nitro);
     else this.#darat(dt, m, nitro);
     // batas dunia: diputar pelan ke arah pulau, tidak menabrak dinding tak terlihat
-    const tepi = max(abs(this.x), abs(this.z));
-    if (tepi > BATAS - 60) {
-      this.a += selisih(this.a, Math.atan2(-this.x, -this.z)) * min(1, dt * 2 * ((tepi - BATAS + 60) / 60));
-      this.x = max(-BATAS, min(BATAS, this.x));
-      this.z = max(-BATAS, min(BATAS, this.z));
+    const sisa = min(this.x - X0, X1 - this.x, this.z - Z0, Z1 - this.z) - TEPI;
+    if (sisa < 60) {
+      const ke = selisih(this.a, Math.atan2(-380 - this.x, -150 - this.z)) * min(1, dt * 2 * min(1, (60 - sisa) / 60));
+      this.a += ke;
+      this.x = max(X0 + TEPI, min(X1 - TEPI, this.x));
+      this.z = max(Z0 + TEPI, min(Z1 - TEPI, this.z));
       if (!this.diTepi) this.kejadian.push(['tepi']);
       this.diTepi = true;
     } else this.diTepi = false;
@@ -88,9 +97,10 @@ export class Kendara {
     else (kesat = 0.62 + w.liar * 0.2), (laju = 0.32 + w.liar * 0.62);
     if (melayang) kesat = max(kesat, 0.7);
     this.permukaan = diAir ? 'air' : l.jalan ? l.jalan.jenis : l.ramp ? 'jalan' : 'tanah';
-    const vm = w.vmaks * laju * (this.kebal > 0 ? 1.18 : nitro || this.turbo > 0 ? 1.34 : 1);
+    const jauh = diAir ? (perahu ? this.jelajah : 1) : l.jalan && l.jalan.kesat > 0.5 ? this.jelajah : 1 + (this.jelajah - 1) * 0.3;
+    const vm = w.vmaks * laju * jauh * (this.kebal > 0 ? 1.18 : nitro || this.turbo > 0 ? 1.34 : 1);
     const gas = this.kena > 0 ? 0 : m.gas;
-    const tarik = w.tarikan * (nitro || this.turbo > 0 || this.kebal > 0 ? 2.1 : 1);
+    const tarik = w.tarikan * jauh * (nitro || this.turbo > 0 || this.kebal > 0 ? 2.1 : 1);
     if (!this.terbang) {
       if (gas > 0 && this.v < vm) this.v = min(vm, this.v + tarik * gas * dt * (this.v < 0 ? 2.4 : max(0.16, 1 - (max(0, this.v) / vm) ** 2)));
       if (this.v > vm) this.v = lunak(this.v, vm, dt * 1.4);
@@ -100,7 +110,7 @@ export class Kendara {
     // setir
     const pelan = min(1, abs(this.v) / 7);
     const cepat = 1 / (1 + (abs(this.v) / 38) ** 2 * 0.75);
-    const mauDrift = m.drift && this.v > 11 && abs(m.belok) > 0.25 && !this.terbang && w.id !== 'bus' && !diAir;
+    const mauDrift = m.drift && this.v > 11 && abs(m.belok) > 0.25 && !this.terbang && w.id !== 'bus' && w.nada > 0 && !diAir;
     if (mauDrift && !this.drift) this.drift = sign(m.belok);
     if (this.drift && (!m.drift || this.v < 8 || this.terbang)) this.#lepasDrift();
     this.setir = lunak(this.setir, m.belok, dt * 7);
@@ -159,7 +169,7 @@ export class Kendara {
       if (lereng > 0.85 && this.v > 5) this.v = lunak(this.v, 4, dt * 6);
       this.dongak = lunak(this.dongak, -Math.atan(lereng), dt * 9);
     } else this.dongak = lunak(this.dongak, this.terbang ? -max(-0.35, min(0.3, this.vy * 0.022)) : -min(0.12, this.v * 0.004), dt * 3);
-    this.miring = lunak(this.miring, (melayang ? -0.42 : perahu && diAir ? -0.2 : 0.07) * this.setir * min(1, this.v / 20) * -1, dt * 7);
+    this.miring = lunak(this.miring, (melayang || w.roda2 ? -0.46 : perahu && diAir ? -0.2 : 0.07) * this.setir * min(1, this.v / 20) * -1, dt * 7);
     // masuk air
     if (basah && !perahu) {
       this.diAir += dt;
@@ -204,14 +214,21 @@ export class Kendara {
   }
   #udara(dt, m, nitro) {
     const w = this.w;
+    // mendarat otomatis: diminta lewat tombol Turun, atau saat dilepas di atas bantalan H; dibatalkan dengan gas atau naik
+    if (this.autoDarat && (m.gas > 0 || m.naik > 0)) this.autoDarat = false;
+    const pad = m.pad && m.gas <= 0 && !m.naik && hypot(m.pad.x - this.x, m.pad.z - this.z) < m.pad.r ? m.pad : null;
+    if (this.autoDarat || pad) {
+      m = { ...m, belok: 0, gas: 0, rem: this.v > 0.6, naik: this.v < 9 ? -0.7 : 0 };
+      if (pad && this.v < 6) (this.x += (pad.x - this.x) * min(1, dt * 0.8)), (this.z += (pad.z - this.z) * min(1, dt * 0.8));
+    }
     const l = this.lantai(this.x, this.z, this.y + 0.5);
     const dasar = max(l.y, l.air ? 0.3 : -1e9);
     const tinggi = this.y - dasar;
     this.permukaan = 'udara';
     this.diDarat = tinggi < 0.25;
-    const vm = w.vmaks * (this.kebal > 0 ? 1.15 : nitro || this.turbo > 0 ? 1.3 : 1) * (this.diDarat ? 0.42 : 1);
+    const vm = w.vmaks * (this.diDarat ? 1 : this.jelajah) * (this.kebal > 0 ? 1.15 : nitro || this.turbo > 0 ? 1.3 : 1) * (this.diDarat ? 0.42 : 1);
     const gas = this.kena > 0 ? 0 : m.gas;
-    if (gas > 0 && this.v < vm) this.v = min(vm, this.v + w.tarikan * gas * dt * (nitro ? 1.8 : 1) * max(0.2, 1 - (max(0, this.v) / vm) ** 2));
+    if (gas > 0 && this.v < vm) this.v = min(vm, this.v + w.tarikan * this.jelajah * gas * dt * (nitro ? 1.8 : 1) * max(0.2, 1 - (max(0, this.v) / vm) ** 2));
     if (this.v > vm) this.v = lunak(this.v, vm, dt * 1.5);
     if (m.rem) this.v = this.v > 0.5 ? max(0, this.v - 24 * dt) : max(-7, this.v - 8 * dt);
     else if (gas <= 0) this.v -= sign(this.v) * min(abs(this.v), (w.sayap ? 5 : 9) * dt); // tanpa gas: meluncur pelan
@@ -248,6 +265,7 @@ export class Kendara {
     }
     this.pernahTinggi = this.y - lantai > 6 ? true : this.y - lantai < 0.25 ? false : this.pernahTinggi;
     this.terbang = this.y - lantai > 0.25;
+    if (this.autoDarat && !this.terbang) (this.autoDarat = false), this.kejadian.push(['sudahDarat', baru.air]);
     const f = min(1, abs(this.v) / w.vmaks);
     this.miring = lunak(this.miring, -this.setir * (w.sayap ? 0.75 * f + 0.1 : 0.32) * -1, dt * 3.5);
     this.dongak = lunak(this.dongak, w.sayap ? -this.vy * 0.022 * f : f * 0.24 * sign(this.v) - (m.rem ? 0.14 : 0), dt * 3);
@@ -255,6 +273,71 @@ export class Kendara {
     this.macet = 0;
     this.slip = 0;
     if (baru.jalan && !this.terbang) this.aman = { x: this.x, z: this.z, a: this.a, y: this.y };
+  }
+  /** Jalan, lari, lompat, berenang, dan jetpack. Arah tongkat mengikuti arah pandang kamera. */
+  #kaki(dt, m) {
+    const K = KAKI;
+    const [jx, jy] = [m.jx ?? m.belok, m.jy ?? m.gas - (m.rem ? 1 : 0)];
+    const kuat = this.kena > 0 ? 0 : min(1, hypot(jx, jy));
+    const l = this.lantai(this.x, this.z, this.y + 0.5);
+    const air = l.air && l.y < -1;
+    const alas = air ? -0.95 : l.y;
+    this.renang = air && this.y < 0.1 && !this.jet;
+    const tinggi = this.y - alas;
+    this.jet = !!m.nitro && this.bahan > 0 && this.kena <= 0;
+    if (this.jet) {
+      this.bahan = max(0, this.bahan - K.habis * dt);
+      if (!this.bahan) this.kunciJet = true; // habis: tombolnya dilepas dulu
+    } else this.bahan = min(1, this.bahan + (tinggi > 0.3 && !this.renang ? K.isiUdara : K.isi) * dt);
+    if (this.kunciJet) this.jet = false;
+    if (!m.nitro) this.kunciJet = false;
+    if (kuat > 0.08) this.a += selisih(this.a, (m.arah ?? this.a) + Math.atan2(-jx, jy)) * min(1, dt * (this.terbang ? 5 : 11));
+    this.gerak = this.a;
+    const cepat = this.renang ? K.renang : this.jet ? K.jet : this.terbang && this.luncur ? K.luncur : m.drift ? K.lari : K.jalan;
+    this.lari = !!m.drift && kuat > 0.3;
+    const tuju = cepat * (kuat < 0.08 ? 0 : max(0.35, kuat)) * (this.kebal > 0 || this.turbo > 0 ? 1.5 : 1);
+    this.v = lunak(this.v, tuju, dt * (this.terbang ? 2.2 : 10));
+    const [x0, z0] = [this.x, this.z];
+    this.x += sin(this.a) * this.v * dt;
+    this.z += cos(this.a) * this.v * dt;
+    const k = this.isi.tabrak(this.x, this.z, this.w.r, this.y, this.dekat);
+    if (k) (this.x = k.x), (this.z = k.z);
+    if (hypot(this.x - x0, this.z - z0) > 4) (this.x = x0), (this.z = z0);
+    const b = this.lantai(this.x, this.z, this.y + 0.75);
+    const basah = b.air && b.y < -1;
+    const g = basah ? -0.95 : b.y;
+    // tebing terjal tidak bisa didaki tanpa jetpack
+    if (!this.terbang && !basah && g - this.y > 0.55 + this.v * dt * 1.6) (this.x = x0), (this.z = z0), (this.v = 0);
+    const lompat = m.naik > 0 && !this.tahanLompat;
+    this.tahanLompat = m.naik > 0;
+    if (!this.terbang && (lompat || this.jet)) {
+      this.terbang = true;
+      this.vy = this.jet ? max(this.vy, 3) : K.lompat;
+      if (lompat) this.kejadian.push(['lompatKaki']);
+    }
+    if (this.terbang) {
+      this.lamaUdara += dt;
+      const atas = this.y > K.tinggi + max(0, alas) ? 0 : 1;
+      if (this.jet) this.vy = lunak(this.vy, K.naik * atas, dt * 3.4);
+      else if (!this.luncur) this.vy -= GRAVITASI * dt;
+      // jatuh dari tempat tinggi: sayap jetpack terbuka sendiri
+      this.luncur = !this.jet && (this.luncur || (this.vy < K.turun && tinggi > 1.6 && this.lamaUdara > 0.5));
+      if (this.luncur) this.vy = lunak(this.vy, K.turun, dt * 7);
+      this.y += this.vy * dt;
+      if (this.y <= g && this.vy <= 0) {
+        this.y = g;
+        this.terbang = this.luncur = false;
+        this.getar = min(0.4, -this.vy / 30);
+        if (this.lamaUdara > 2.5 && !basah) this.kejadian.push(['mendaratUdara']);
+        this.vy = this.lamaUdara = 0;
+      }
+    } else if (this.y - g > 0.8) (this.terbang = true), (this.vy = 0), (this.lamaUdara = 0);
+    else this.y = lunak(this.y, g, dt * 18);
+    this.permukaan = basah ? 'air' : 'tanah';
+    this.setir = this.miring = 0;
+    this.dongak = lunak(this.dongak, this.terbang && (this.jet || this.luncur) ? 0.32 * min(1, this.v / 12) : 0, dt * 5);
+    this.drift = this.macet = this.slip = this.diAir = 0;
+    if (b.jalan && !this.terbang) this.aman = { x: this.x, z: this.z, a: this.a, y: this.y };
   }
   /** Kembali ke jalan terdekat, menghadap searah tujuan bila diketahui. */
   tolong(tuju) {

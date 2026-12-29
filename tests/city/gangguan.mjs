@@ -100,20 +100,20 @@ const buruk = await budi.evaluate(async () => {
   const { main } = window.__kota;
   const { kota } = main;
   const r = Math.random;
-  const tombol = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'KeyC', 'ShiftLeft', 'KeyE'];
-  for (let i = 0; i < 90; i++) {
-    if (i % 13 === 0) kota.ganti((i / 13) % 7);
+  const tombol = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'KeyC', 'ShiftLeft', 'KeyE', 'KeyF'];
+  for (let i = 0; i < 130; i++) {
+    if (i % 13 === 0) kota.ganti((i / 13 + 5) % 12);
     for (const code of tombol) dispatchEvent(new KeyboardEvent(r() < 0.5 ? 'keydown' : 'keyup', { code, bubbles: true }));
     if (r() < 0.2) kota.pakai(['nitro', 'perisai', 'topeng', 'roket', 'jeli'][Math.floor(r() * 5)]);
     if (r() < 0.05) kota.jemput?.('reset');
     await new Promise((k) => setTimeout(k, 90));
     const { k } = kota;
-    if (![k.x, k.y, k.z, k.a, k.v].every(Number.isFinite) || k.y > 270 || k.y < -12) return [k.x, k.y, k.z, k.a, k.v, k.kd];
+    if (![k.x, k.y, k.z, k.a, k.v].every(Number.isFinite) || k.y > 270 || k.y < -12 || k.kaki !== (kota.saya.kd === 11)) return [k.x, k.y, k.z, k.a, k.v, k.kd];
   }
   for (const code of tombol) dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
   return null;
 });
-harus(!buruk, `tombol sembarangan di tujuh kendaraan tetap waras (${buruk})`);
+harus(!buruk, `tombol sembarangan di semua kendaraan dan saat berjalan kaki tetap waras (${buruk})`);
 await g.getByRole('button', { name: 'Akhiri sesi' }).click();
 await g.getByRole('button', { name: 'Akhiri', exact: true }).click();
 await Promise.all([ani, budi].map((s) => s.waitForSelector('#nilai-akhir', { timeout: 50_000 })));

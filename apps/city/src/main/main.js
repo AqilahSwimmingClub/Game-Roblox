@@ -18,7 +18,7 @@ import { ATURAN_KOTA, UPAH, antreanSoal, skorKota } from '../data/aturan.js';
 import { KATEGORI, susunMisi } from '../data/misi.js';
 import { bacaKota } from '../data/pos.js';
 import { sisaUang } from '../data/toko.js';
-import { KENDARAAN, nomorKendaraan } from '../gerak/kendaraan.js';
+import { JALAN_KAKI, KENDARAAN, nomorKendaraan } from '../gerak/kendaraan.js';
 import { minimap } from '../peta/gambar.js';
 import { ZONA, zonaDari } from '../peta/zona.js';
 import { bukaGarasi, bukaPeta } from './garasi.js';
@@ -33,7 +33,8 @@ const lemah = (navigator.deviceMemory ?? 8) <= 3 || (navigator.hardwareConcurren
 const TINGKAT = [['Rendah', 'rendah'], ['Sedang', 'sedang'], ['Tinggi', 'tinggi'], ['Ultra', 'ultra']];
 const kualitas = params.get('grafis') ?? ingat.baca('grafis') ?? (lemah ? 'rendah' : matchMedia('(pointer: coarse)').matches ? 'sedang' : 'tinggi');
 const HITUNG = 3400; // 3-2-1-MULAI
-const JEDA_KILAT = 20; // detik antara dua bus kilat
+const JEDA_KILAT = 45; // detik antara dua bus kilat
+const DEKAT_TUJUAN = 800; // halte sedekat ini dari tujuan misi terkunci, supaya perjalanannya tidak terlewati
 const NADA = { kota: 0, pantai: 3, hutan: -2, bandara: 2, salju: 5, masa: -4 };
 const kecil = (t) => h('p', null, t);
 
@@ -204,6 +205,7 @@ class Permainan {
         h(
           'div',
           { class: 'aksi-kota' },
+          bulat('keluar', 'kecil', 'Keluar', 'keluar', 'Turun dari kendaraan'),
           bulat('reset', 'kecil', 'Reset', 'reset', 'Reset posisi'),
           bulat('ganti', 'kecil', 'Ganti', 'ganti', 'Ganti kendaraan'),
           t('pakai', h('button', { type: 'button', class: 'bulat slot-item kosong', id: 'item', 'aria-label': 'Pakai item' }, h('span'), h('small', null, 'Item'))),
@@ -218,8 +220,8 @@ class Permainan {
       t('atas', h('div', { class: 'atas-semua' })),
       putarHP(),
     );
-    const sekali = { item: () => this.#pakaiItem(), reset: () => this.#reset(), ganti: () => this.#garasi(), peta: () => this.#peta() };
-    for (const [k, n] of [['pakai', 'item'], ['reset', 'reset'], ['ganti', 'ganti']]) {
+    const sekali = { item: () => this.#pakaiItem(), reset: () => this.#reset(), ganti: () => this.#garasi(), keluar: () => this.#naikTurun(), peta: () => this.#peta() };
+    for (const [k, n] of [['pakai', 'item'], ['reset', 'reset'], ['ganti', 'ganti'], ['keluar', 'keluar']]) {
       e[k].addEventListener('pointerdown', (ev) => (ev.preventDefault(), n === 'item' && sekali[n]()));
       e[k].addEventListener('click', (ev) => (n !== 'item' || ev.detail === 0) && sekali[n]());
     }
@@ -228,12 +230,29 @@ class Permainan {
     this.#rupaTombol();
   }
   #rupaTombol() {
-    const u = this.kota.k.udara;
+    const { k } = this.kota;
+    const [u, kaki] = [k.udara, k.kaki];
     const e = this.e;
-    e.drift.hidden = u;
-    e.naik.hidden = e.turun.hidden = !u;
-    e.tinggi.hidden = !u;
-    e.gas.lastChild.textContent = u ? 'Maju' : 'Gas';
+    const isi = (el, g, nama, label = nama) => (el.replaceChildren(gambar(g, 30), h('small', null, nama)), el.setAttribute('aria-label', label));
+    this.kendali.kaki = kaki;
+    e.drift.hidden = u || (!kaki && !k.w.nada);
+    e.naik.hidden = !u && !kaki;
+    e.turun.hidden = !u;
+    e.nitro.hidden = e.rem.hidden = kaki;
+    e.tinggi.hidden = !u && !kaki;
+    e.gas.parentElement.classList.toggle('kaki', kaki);
+    isi(e.gas, kaki ? 'jetpack' : 'gas', kaki ? 'Jetpack' : u ? 'Maju' : 'Gas');
+    isi(e.drift, kaki ? 'lari' : 'drift', kaki ? 'Lari' : 'Drift');
+    isi(e.naik, 'naik', kaki ? 'Lompat' : 'Naik');
+    isi(e.keluar, kaki ? 'masuk' : 'keluar', kaki ? 'Masuk' : 'Keluar', kaki ? 'Naik kendaraan' : 'Turun dari kendaraan');
+  }
+  /** Turun dari kendaraan, atau naik lagi. */
+  #naikTurun() {
+    const { kota } = this;
+    if (!this.#bisaJalan) return;
+    if (kota.k.kaki) kota.masuk();
+    else kota.keluar();
+    this.#tawaran();
   }
   get #bisaJalan() {
     return this.kota.mode === 'main' && !this.lapis;
@@ -286,7 +305,7 @@ class Permainan {
   }
   #garasi(tab) {
     const { kota } = this;
-    if (!kota.bolehGanti) return this.kabarkan(kota.k.udara ? 'Mendarat dulu, baru ganti kendaraan.' : 'Tunggu sebentar.', '', null, 1800);
+    if (!kota.bolehGanti) return this.kabarkan(kota.k.terbang ? 'Mendarat dulu, baru ganti kendaraan.' : 'Tunggu sebentar.', '', null, 1800);
     this.#lapisan((tutup) =>
       bukaGarasi(this.e.atas, {
         tab, milik: this.milik, tutup,
@@ -311,7 +330,13 @@ class Permainan {
       bukaPeta(this.e.atas, {
         tutup,
         data: () => ({ aku: kota.k, tujuan: kota.pandu.t, rute: kota.pandu.rute?.titik, warna: this.misi && KATEGORI[this.misi.j].warna, orang: [...kota.lawan.values()].map((r) => ({ x: r.x, z: r.z, warna: r.warna })) }),
-        bolehKilat: () => (kota.k.terbang ? 'Mendarat dulu, baru bisa naik bus kilat.' : kota.t < (this.kilatLagi ?? 0) ? `Bus kilat berikutnya ${Math.ceil(this.kilatLagi - kota.t)} detik lagi.` : ''),
+        bolehKilat: (x) => {
+          if (kota.k.terbang) return 'Mendarat dulu, baru bisa naik bus kilat.';
+          if (kota.t < (this.kilatLagi ?? 0)) return `Bus kilat berikutnya ${Math.ceil(this.kilatLagi - kota.t)} detik lagi.`;
+          const s = kota.peta.simpang[x.id];
+          const t = kota.pandu.t;
+          return t && this.fase === 'main' && !this.#tertinggal && Math.hypot(s.x - t.x, s.z - t.z) < DEKAT_TUJUAN ? 'Halte ini terlalu dekat dengan tujuan. Pilih halte lain, lalu lanjutkan perjalananmu.' : '';
+        },
         kilat: (x) => this.#kilat(x),
       }),
     );
@@ -424,7 +449,7 @@ class Permainan {
     this.kota.mode = 'main';
     this.#musik();
     this.e.petunjuk.hidden = false;
-    this.e.petunjuk.textContent = 'Menunggu guru memulai. Pemanasan dulu: coba mengemudi, lalu tekan Ganti untuk mencoba helikopter!';
+    this.e.petunjuk.textContent = 'Menunggu guru memulai. Pemanasan dulu: coba mengemudi, tekan Ganti untuk motor atau helikopter, lalu Keluar untuk mencoba jetpack!';
   }
   #musik() {
     musik(NADA[this.kota.zona] ?? 0, 118);
@@ -437,7 +462,7 @@ class Permainan {
     this.item = [];
     this.#gambarItem();
     if (kota.tolong) kota.tolong = null;
-    if (kota.k.udara) kota.ganti(0), this.#rupaTombol();
+    if (kota.k.udara || kota.k.kaki) kota.ganti(0), this.#rupaTombol();
     kota.taruhAwal(this.meta.zona, this.siapa.absen);
     this.#hitungMundur(this.meta.mulai + HITUNG);
   }
@@ -447,7 +472,7 @@ class Permainan {
     const { kota } = this;
     kota.uang = Math.max(this.meta.uang?.[`a${this.siapa.absen}`] ?? 0, s?.uang ?? 0);
     if (s) {
-      kota.ganti(s.kd);
+      kota.ganti(s.kd === JALAN_KAKI ? 0 : s.kd);
       this.#rupaTombol();
       // dimulai di tanah, walau tadi sedang terbang
       kota.taruh({ x: s.x, z: s.z, a: s.a, y: kota.k.udara ? undefined : s.y });
@@ -521,18 +546,24 @@ class Permainan {
     if (i) this.kabarkan(t.teks, '', n > 1 ? kecil(`${i + 1} dari ${n}`) : null, 1500);
     this.#tawaran();
   }
+  /** Misinya lebih sedikit daripada yang seharusnya selesai pada menit ini. */
+  get #tertinggal() {
+    const terpakai = 1 - sisaWaktu(this.meta, this.sesi.sekarang()) / (this.meta.durasi * 60_000);
+    return !!this.misi && terpakai > (this.misi.no - 1) / this.antrean.length + 0.08;
+  }
   /** Tombol bantuan sesuai keadaan: kendaraan yang cocok, atau drone pengantar untuk tujuan yang jauh dan siswa yang tertinggal. */
   #tawaran() {
     const { misi: m, kota } = this;
     const isi = [];
     if (m && this.fase === 'main' && !this.kuis) {
       const saran = nomorKendaraan(m.kendaraan);
-      if (saran !== kota.k.kd && kota.bolehGanti && kota.tahap === 0 && kota.lamaTahap < 25) isi.push(['pakai-saran', KENDARAAN[saran].id, `Pakai ${KENDARAAN[saran].nama}`, () => (kota.ganti(saran), this.#rupaTombol(), suara.miniTurbo(), this.#tawaran())]);
-      const jatah = Math.max(35, ((this.meta.durasi * 60) / this.antrean.length) * 0.6);
-      const terpakai = 1 - sisaWaktu(this.meta, this.sesi.sekarang()) / (this.meta.durasi * 60_000);
-      const tertinggal = terpakai > (m.no - 1) / this.antrean.length + 0.08;
+      if (saran !== kota.k.kd && !kota.k.kaki && kota.bolehGanti && kota.tahap === 0 && kota.lamaTahap < 25) isi.push(['pakai-saran', KENDARAAN[saran].id, `Pakai ${KENDARAAN[saran].nama}`, () => (kota.ganti(saran), this.#rupaTombol(), suara.miniTurbo(), this.#tawaran())]);
+      const jatah = Math.max(35, ((this.meta.durasi * 60) / this.antrean.length) * 0.75);
       const jauh = kota.pandu.jarak < 1e5 ? kota.pandu.jarak : 0;
-      if (!kota.tolong && jauh > 130 && m.tahap[kota.tahap].j !== 'lompat' && (jauh > 520 || tertinggal || kota.lamaTahap > jatah)) isi.push(['antar', 'drone', 'Drone, antar aku', () => (kota.antar(), this.#tawaran())]);
+      const t = m.tahap[kota.tahap];
+      if (['kaki', 'cincin'].includes(t.j) && !kota.k.kaki && !kota.k.udara && jauh < 60) isi.push(['turun-kaki', 'jalan', 'Turun, jalan kaki', () => this.#naikTurun()]);
+      if (kota.k.kaki && !['kaki', 'cincin'].includes(t.j) && jauh > 150) isi.push(['naik-lagi', 'masuk', 'Naik kendaraan', () => this.#naikTurun()]);
+      if (!kota.tolong && jauh > 130 && t.j !== 'lompat' && t.j !== 'cincin' && (this.#tertinggal || kota.lamaTahap > jatah)) isi.push(['antar', 'drone', 'Drone, antar aku', () => (kota.antar(), this.#tawaran())]);
     }
     const kunci = isi.map((x) => x[0] + x[1]).join();
     if (kunci === this.kunciTawar) return;
@@ -702,7 +733,10 @@ class Permainan {
     if (jenis === 'roketKena') this.kabarkan(`Roketmu mengenai ${isi.split(' ')[0]}!`, '', null, 1600);
     if (jenis === 'npc') this.kabarkan('Tiin! Hati-hati di jalan', '', baru('npc') ? kecil('Salip lewat jalur sebelah.') : null, 1500);
     if (jenis === 'tepi') this.kabarkan('Ini ujung laut', '', kecil('Kita putar balik ke pulau.'), 1800);
-    if (jenis === 'jemput') this.kabarkan({ air: 'Drone penyelamat datang!', macet: 'Drone penyelamat datang!', reset: 'Kembali ke jalan', salah: 'Drone membawamu kembali', antar: 'Drone mengantarmu' }[isi], '', isi === 'air' ? kecil('Pakai Kapal Amfibi atau jembatan untuk menyeberang.') : null, 1900);
+    if (jenis === 'jemput') this.kabarkan({ air: 'Drone penyelamat datang!', macet: 'Drone penyelamat datang!', reset: 'Kembali ke jalan', salah: 'Drone membawamu kembali', antar: 'Drone mengantarmu' }[isi], '', isi === 'air' ? kecil('Pakai Kapal Amfibi, jembatan, atau jetpack untuk menyeberang.') : null, 1900);
+    if (jenis === 'mode') this.#rupaTombol(), this.#tawaran(), this.kendali.bersih();
+    if (jenis === 'autoDarat') this.kabarkan('Mendarat otomatis…', '', baru('autoDarat') ? kecil('Tekan Maju atau Naik untuk membatalkan.') : null, 1800);
+    if (jenis === 'dikirim') this.kabarkan(`${KENDARAAN[isi].nama} datang!`, '', null, 1300);
     if (jenis === 'zona') {
       const z = zonaDari(isi);
       if (this.kota.mode === 'main' && this.zonaKabar !== isi) this.kabarkan(z.nama, 'besar zona-baru', kecil(z.ket), 1900);
@@ -741,14 +775,14 @@ class Permainan {
     const { k } = kota;
     const n = (this.hitungDetik = (this.hitungDetik ?? 0) + 1);
     const jalan = kota.mode === 'main' && !document.hidden;
-    bunyiJalan({ v: Math.min(1, Math.abs(k.v) / k.w.vmaks), turbo: k.dorong ? 1 : 0, drift: k.drift && !k.terbang ? 1 : 0, nada: k.w.nada, hidup: jalan && m.status !== 'jeda', terbang: k.udara && k.terbang, baling: k.w.id === 'heli', hover: k.w.id === 'hover' || k.w.id === 'vtol', zona: kota.zona, hujan: mesin.dunia.hari.gerimis, laut: kota.zona === 'pantai' ? 1 : 0 });
+    bunyiJalan({ v: Math.min(1, Math.abs(k.v) / k.w.vmaks), turbo: k.dorong ? 1 : 0, drift: k.drift && !k.terbang ? 1 : 0, nada: k.w.nada, hidup: jalan && m.status !== 'jeda', terbang: k.terbang && (k.udara || k.kaki), jet: k.jet, baling: k.w.id === 'heli', hover: k.w.id === 'hover' || k.w.id === 'vtol', zona: kota.zona, hujan: mesin.dunia.hari.gerimis, laut: kota.zona === 'pantai' ? 1 : 0 });
     e.laju.firstChild.textContent = Math.round(Math.abs(k.v) * 3.6);
     e.laju.classList.toggle('turbo', !!k.dorong);
-    e.laju.querySelector('i').style.width = `${Math.round(k.nitro * 100)}%`;
-    if (k.udara) e.tinggi.textContent = `${Math.max(0, Math.round(k.y - Math.max(0, kota.peta.tanah(k.x, k.z))))} m`;
+    e.laju.querySelector('i').style.width = `${Math.round((k.kaki ? k.bahan : k.nitro) * 100)}%`;
+    if (k.udara || k.kaki) e.tinggi.textContent = `${Math.max(0, Math.round(k.y - Math.max(0, kota.peta.tanah(k.x, k.z))))} m`;
     if (n % 2 === 0) {
       const teman = [...kota.lawan.values()].map((r) => ({ x: r.x, z: r.z, warna: r.warna }));
-      minimap(e.peta.getContext('2d'), 280, { x: k.x, z: k.z, a: kota.kam.a, rute: kota.pandu.rute?.titik, tujuan: kota.pandu.t, warna: this.misi ? KATEGORI[this.misi.j].warna : undefined, teman }, k.udara ? 330 : 190);
+      minimap(e.peta.getContext('2d'), 280, { x: k.x, z: k.z, a: kota.kam.a, rute: kota.pandu.rute?.titik, tujuan: kota.pandu.t, warna: this.misi ? KATEGORI[this.misi.j].warna : undefined, teman }, k.udara ? 380 : k.kaki ? 130 : 230);
     }
     if (this.misi && this.jarak) {
       const d = kota.pandu.jarak;
@@ -852,7 +886,7 @@ function pilihCoba() {
 void mulaiLobi({
   nama: NAMA,
   judul: ['DJAWAS CITY', 'EXPLORER'],
-  ajakan: 'Jelajahi enam zona dengan mobil, kapal, helikopter, dan pesawat. Selesaikan misinya, jawab soalnya, bangun kotamu!',
+  ajakan: 'Jelajahi enam wilayah dengan sepeda, motor, mobil, kapal, helikopter, dan jetpack. Selesaikan misinya, jawab soalnya, bangun kotamu!',
   panggilan: 'Penjelajah',
   coba: pilihCoba,
   contoh: async () => ({ soal: (await import('../data/contoh.js')).SOAL_CONTOH, KelasSimulasi: (await import('../data/bot.js')).KelasSimulasi }),

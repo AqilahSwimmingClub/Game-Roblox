@@ -90,7 +90,7 @@ export class Penanda {
   tujuan(t, kategori = 'kurir') {
     this.t = t;
     for (const x of [this.pilar, this.lingkar, this.panah]) x.visible = !!t;
-    this.gerbang.visible = !!t && (t.j === 'gerbang' || t.j === 'lompat');
+    this.gerbang.visible = !!t && (t.j === 'gerbang' || t.j === 'lompat' || t.j === 'cincin');
     this.kapsul.visible = t?.j === 'kapsul';
     if (!t) return void (this.garis.visible = false);
     const w = WARNA_MISI[kategori];
@@ -99,8 +99,8 @@ export class Penanda {
     this.pilar.position.set(t.x, t.y - 1, t.z);
     this.lingkar.position.set(t.x, t.y + 0.35, t.z);
     this.lingkar.scale.setScalar(t.r);
-    this.lingkar.visible = t.j !== 'gerbang' && t.j !== 'lompat';
-    this.gerbang.position.set(t.x, t.y + (t.j === 'lompat' ? -0.6 : 0), t.z);
+    this.lingkar.visible = t.j !== 'gerbang' && t.j !== 'lompat' && t.j !== 'cincin';
+    this.gerbang.position.set(t.x, t.y + (t.j === 'lompat' ? -0.6 : t.j === 'cincin' ? -4 : 0), t.z);
     this.gerbang.rotation.y = t.a ?? 0;
   }
   /** Garis GPS dari pemain sepanjang rute; titik = [[x, y, z] …]. */
@@ -137,8 +137,8 @@ export class Penanda {
       const j = hypot(this.t.x - x, this.t.z - z);
       this.pilar.scale.set(min(3, max(1, j / 160)), 1, min(3, max(1, j / 160)));
       this.pilar.visible = j > this.t.r * 0.8;
-      this.panah.position.set(this.t.x, this.t.y + 7.5 + sin(t * 3) * 0.7 + min(40, j * 0.05), this.t.z);
-      this.panah.scale.setScalar(max(1, j / 70));
+      this.panah.position.set(this.t.x, this.t.y + (this.t.j === 'kaki' ? 4.4 : this.t.j === 'cincin' ? 10 : 7.5) + sin(t * 3) * 0.7 + min(40, j * 0.05), this.t.z);
+      this.panah.scale.setScalar(max(this.t.j === 'kaki' ? 0.5 : 1, min(9, j / 70)));
       this.panah.rotation.y = t * 1.6;
       this.kapsul.position.set(this.t.x, this.t.y + 1.9 + sin(t * 2.2) * 0.25, this.t.z);
       this.kapsul.rotation.set(0.3, t * 1.4, 0);

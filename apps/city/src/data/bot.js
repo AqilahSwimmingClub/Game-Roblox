@@ -3,7 +3,7 @@ import { sisaWaktu } from '../../../ekspedisi/src/aturan.js';
 import { KelasSimulasi as Dasar } from '../../../racing/src/data/bot.js';
 import { soalBerikut } from '../../../racing/src/data/aturan.js';
 import { PEMBALAP } from '../../../racing/src/data/pembalap.js';
-import { KENDARAAN, nomorKendaraan } from '../gerak/kendaraan.js';
+import { KENDARAAN, jelajah, nomorKendaraan } from '../gerak/kendaraan.js';
 import { peta } from '../peta/peta.js';
 import { HALTE } from '../peta/zona.js';
 import { antreanSoal, batasJalanan } from './aturan.js';
@@ -26,8 +26,8 @@ export class KelasSimulasi extends Dasar {
       const q = pos?.[uid] ? bacaKota(pos[uid]) : null;
       const g = P.titik(e, Math.min(e.total - 8, 14 + n * 6), (n % 2 ? 1 : -1) * e.lebar * 0.22);
       this.bot.push({
-        uid, absen: p.absen, k: (n * 7 + 3) % PEMBALAP.length, cat: n % 5, kd: n % 5, x: q?.x ?? g.x, y: q?.y ?? g.y, z: q?.z ?? g.z, a: q?.a ?? g.a, v: 0, uang: q?.uang ?? 0,
-        laju: 13 + ((n * 5) % 9), pintar: 0.45 + ((n * 7) % 10) / 20, jawab: { ...jawab?.[uid] }, antre: antreanSoal(id, uid), kuis: 0, kena: 0, no: 0, titik: null,
+        uid, absen: p.absen, k: (n * 7 + 3) % PEMBALAP.length, cat: n % 5, kd: [0, 1, 9, 10, 2, 3, 7][n % 7], x: q?.x ?? g.x, y: q?.y ?? g.y, z: q?.z ?? g.z, a: q?.a ?? g.a, v: 0, uang: q?.uang ?? 0,
+        laju: 22 + ((n * 5) % 9), pintar: 0.45 + ((n * 7) % 10) / 20, jawab: { ...jawab?.[uid] }, antre: antreanSoal(id, uid), kuis: 0, kena: 0, no: 0, titik: null,
         misi: susunMisi({ jumlah: id.length, kunci: `${s.kode}-${p.absen}`, zona: meta?.zona, detik: ((meta?.durasi ?? 30) * 60) / Math.max(1, id.length) }),
       });
     }
@@ -79,10 +79,12 @@ export class KelasSimulasi extends Dasar {
       const t = m ? m.tahap.at(-1) : HALTE.map((h) => P.simpang[h.id])[Math.floor(Math.random() * HALTE.length)];
       b.selesai = !m;
       // kendaraan darat saja: rutenya mengikuti jalan
-      if (m) b.kd = Math.min(4, nomorKendaraan(m.kendaraan));
-      b.titik = P.rute(b.x, b.z, t.x, t.z, b.y + 1).titik.slice(1);
+      if (m) b.kd = KENDARAAN[nomorKendaraan(m.kendaraan)].medan === 'udara' ? 0 : nomorKendaraan(m.kendaraan);
+      const r = P.rute(b.x, b.z, t.x, t.z, b.y + 1);
+      b.titik = r.titik.slice(1);
+      b.cepat = jelajah(r.jarak);
     }
-    let sisa = Math.min(b.laju, KENDARAAN[b.kd].vmaks) * (0.85 + Math.random() * 0.3);
+    let sisa = Math.min(b.laju, KENDARAAN[b.kd].vmaks) * (b.cepat ?? 1) * (0.85 + Math.random() * 0.3);
     b.v = sisa;
     while (sisa > 0 && b.titik.length) {
       const [x, y, z] = b.titik[0];

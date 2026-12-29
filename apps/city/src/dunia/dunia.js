@@ -7,11 +7,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { jam } from '../../../racing/src/dunia/bahan.js';
 import { Efek, garisCepat } from '../../../racing/src/dunia/efek.js';
 import { mutu, siapkanTekstur } from '../../../racing/src/dunia/tekstur.js';
-import { SEKTOR, TENGARA, isiPulau } from '../peta/isi.js';
-import { SETENGAH } from '../peta/zona.js';
+import { SEKTOR, SX, SZ, TENGARA, isiPulau } from '../peta/isi.js';
+import { X0, Z0 } from '../peta/zona.js';
 import { Hari, uNyala } from './hari.js';
 import { Isi3D, Rumput } from './isi3d.js';
-import { JML, bahanTanah, buatJalan, buatLaut, petaSektor, tanahJauh, tanahSektor } from './tanah.js';
+import { bahanTanah, buatJalan, buatLaut, petaSektor, tanahJauh, tanahSektor } from './tanah.js';
 import { buatTengara } from './tengara.js';
 
 /** tanah = jarak sektor tanah rinci, benda = jarak dasar benda kecil (m), kabut = pengali tebal kabut. */
@@ -125,13 +125,13 @@ export class Dunia {
     const { k, sektor } = this;
     let pilih = null;
     let jd = 1e9;
-    const [ci, cj] = [floor((x + SETENGAH) / SEKTOR), floor((z + SETENGAH) / SEKTOR)];
+    const [ci, cj] = [floor((x - X0) / SEKTOR), floor((z - Z0) / SEKTOR)];
     const R = Math.ceil(k.tanah[2] / SEKTOR) + 1;
-    for (let j = max(0, cj - R); j <= min(JML - 1, cj + R); j++)
-      for (let i = max(0, ci - R); i <= min(JML - 1, ci + R); i++) {
-        const [tx, tz] = [(i + 0.5) * SEKTOR - SETENGAH, (j + 0.5) * SEKTOR - SETENGAH];
+    for (let j = max(0, cj - R); j <= min(SZ - 1, cj + R); j++)
+      for (let i = max(0, ci - R); i <= min(SX - 1, ci + R); i++) {
+        const [tx, tz] = [(i + 0.5) * SEKTOR + X0, (j + 0.5) * SEKTOR + Z0];
         const d = max(0, hypot(tx - x, tz - z) - SEKTOR * 0.5);
-        const n = i + j * JML;
+        const n = i + j * SX;
         const kini = sektor.get(n);
         const beri = kini ? 40 : 0; // supaya tidak bolak-balik di batas jarak
         const mutuT = d < k.tanah[0] + (kini?.l === 1 ? beri : 0) ? 1 : d < k.tanah[1] + (kini?.l <= 2 ? beri : 0) ? 2 : d < k.tanah[2] + beri ? 4 : 0;
@@ -139,7 +139,7 @@ export class Dunia {
         if (!mutuT) this.#buangSektor(n);
         else if (d < jd) (jd = d), (pilih = [n, i, j, mutuT]);
       }
-    for (const n of sektor.keys()) if (Math.abs((n % JML) - ci) > R || Math.abs(((n / JML) | 0) - cj) > R) this.#buangSektor(n);
+    for (const n of sektor.keys()) if (Math.abs((n % SX) - ci) > R || Math.abs(((n / SX) | 0) - cj) > R) this.#buangSektor(n);
     if (!pilih) return false;
     const [n, i, j, l] = pilih;
     const m = new THREE.Mesh(tanahSektor(this.isi.peta, i, j, l), this.bahanTanah);

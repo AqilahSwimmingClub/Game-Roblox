@@ -50,7 +50,7 @@ function siapkan() {
   return (M = { ctx, mesin, nadaMesin, angin, desis, alam, baling, cacah });
 }
 /** Dipanggil beberapa kali per detik. v = 0–1; nada dari jenis kendaraan; zona menentukan suara sekitar. */
-export function bunyiJalan({ v = 0, turbo = 0, drift = 0, nada: n = 1, hidup = true, terbang = false, baling = false, hover = false, zona = 'kota', hujan = 0, laut = 0 } = {}) {
+export function bunyiJalan({ v = 0, turbo = 0, drift = 0, nada: n = 1, hidup = true, terbang = false, jet = false, baling = false, hover = false, zona = 'kota', hujan = 0, laut = 0 } = {}) {
   const m = siapkan();
   if (!m) return;
   const t = m.ctx.currentTime;
@@ -58,12 +58,12 @@ export function bunyiJalan({ v = 0, turbo = 0, drift = 0, nada: n = 1, hidup = t
   const f = (hover ? 90 + v * 150 : 44 + v * 112 + turbo * 40) * n;
   for (const [o, x] of m.nadaMesin) ke(o.frequency, f * x, 0.07);
   ke(m.mesin.s.frequency, (hover ? 700 : 300) + v * 850 + turbo * 700);
-  ke(m.mesin.g.gain, hidup ? (baling ? 0.03 : 0.05) + v * 0.04 : 0);
+  ke(m.mesin.g.gain, hidup && n ? (baling ? 0.03 : 0.05) + v * 0.04 : 0);
   ke(m.baling.g.gain, hidup && baling ? 0.34 : 0, 0.3);
   ke(m.cacah.frequency, 9 + v * 4);
   ke(m.angin.g.gain, hidup ? v * v * (terbang ? 0.12 : 0.05) : 0, 0.3);
   ke(m.angin.s.frequency, 500 + v * 900, 0.3);
-  ke(m.desis.g.gain, hidup ? drift * 0.045 + turbo * 0.03 : 0, 0.06);
+  ke(m.desis.g.gain, hidup ? drift * 0.045 + turbo * 0.03 + (jet ? 0.07 : 0) : 0, 0.06);
   // ombak naik turun, desir hutan, dan gerimis memakai derau yang sama
   const ombak = laut * (0.05 + 0.035 * Math.sin(t * 0.7));
   ke(m.alam.g.gain, hidup ? ombak + hujan * 0.07 + (zona === 'hutan' ? 0.02 : zona === 'salju' ? 0.03 : 0.008) : 0, 0.5);
@@ -76,6 +76,9 @@ const kicau = () => {
 };
 export const suara = {
   ...balap,
+  langkah: () => nada(95 + Math.random() * 30, 0, 0.05, { tipe: 'triangle', keras: 0.05, ke: 60 }),
+  loncat: () => nada(300, 0, 0.14, { tipe: 'sine', keras: 0.07, ke: 520 }),
+  pintu: () => [210, 160].forEach((f, i) => nada(f, i * 0.07, 0.09, { tipe: 'square', keras: 0.05 })),
   koin: () => [1320, 1980].forEach((f, i) => nada(f, i * 0.05, 0.11, { tipe: 'square', keras: 0.04 })),
   gerbang: () => [784, 1175].forEach((f, i) => nada(f, i * 0.07, 0.2, { tipe: 'triangle', keras: 0.14 })),
   klakson: () => [0, 0.17].forEach((t) => (nada(415, t, 0.12, { tipe: 'square', keras: 0.06 }), nada(523, t, 0.12, { tipe: 'square', keras: 0.05 }))),

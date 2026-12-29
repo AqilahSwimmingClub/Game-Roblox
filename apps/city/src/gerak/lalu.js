@@ -5,11 +5,14 @@ const { hypot, floor, atan2, min, max } = Math;
 export const BENTUK_NPC = ['sedan', 'van', 'truk', 'angkot'];
 const TITIK = 12;
 export class LaluLintas {
-  constructor(peta, jumlah = 110) {
+  constructor(peta, jumlah = 150) {
     this.peta = peta;
     const simpang = Object.values(peta.simpang).filter((s) => s.ruas.length && s.ruas.some((e) => !['landasan', 'tanah', 'kayu'].includes(e.jenis)));
     this.mobil = Array.from({ length: jumlah }, (_, i) => {
-      const [a, b] = [simpang[floor(acakTitik(i, 91) * simpang.length)], simpang[floor(acakTitik(i, 57) * simpang.length)]];
+      const a = simpang[floor(acakTitik(i, 91) * simpang.length)];
+      // tujuannya tidak terlalu jauh, supaya tiap wilayah selalu kebagian mobil
+      const dekat = simpang.filter((s) => hypot(s.x - a.x, s.z - a.z) < 1300 && s !== a);
+      const b = dekat[floor(acakTitik(i, 57) * dekat.length)] ?? simpang[0];
       return { i, a, b, j: floor(acakTitik(i, 33) * 4), w: floor(acakTitik(i, 12) * 8), v: 9 + acakTitik(i, 71) * 5, awal: acakTitik(i, 5) * 900, x: 0, y: -99, z: 0, arah: 0, f: 0 };
     });
     this.siap = 0;
