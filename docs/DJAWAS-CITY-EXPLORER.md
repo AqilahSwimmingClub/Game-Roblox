@@ -36,7 +36,7 @@ Karena salah tetap mendapat 50%, siswa yang menjawab semua soal bernilai paling 
 | `src/main/` | layar siswa: alur, kota, kendali, garasi, suara |
 | `src/guru/` | yang khas kota di halaman guru; sisanya bersama `apps/ekspedisi` |
 
-Firebase diatur di `apps/city/public/firebase-config.js`. Sekarang memakai proyek yang sama dengan Djawas Racing, jadi keduanya berbagi batas 100 perangkat. Untuk pindah ke proyek sendiri, pasang `apps/ekspedisi/firebase/database.rules.json`, nyalakan masuk Anonymous, lalu ganti isi berkas itu.
+Firebase diatur di `apps/city/public/firebase-config.js`: proyek sendiri, `djawas-eduplay-3`, dengan aturan `apps/ekspedisi/firebase/database.rules.json`. Batas 100 perangkat (dua kelas) tidak dibagi dengan game lain.
 
 ## Menjalankan dan menguji
 
