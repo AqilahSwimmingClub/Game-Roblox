@@ -59,7 +59,7 @@ function desa(d) {
     const h = tinggiTanah(px, pz);
     b.push(bagian(tabung(0.05, 0.07, 2.4, 6), 0x7a5230, { p: [px, h + 1.2, pz] }), bagian(bola(0.26, 10, 8), [0xff8a5c, 0xffd23f, 0x7fe0c2, 0xff9fbd][i % 4], { p: [px, h + 2.5, pz], s: [1, 1.15, 1] }));
   }
-  d.jaring(satukan(b), bahan({ side: THREE.DoubleSide }));
+  d.jaring(satukan(b), bahan({ side: THREE.DoubleSide, musim: 'salju' }));
 }
 
 function gunung(d) {
@@ -100,7 +100,7 @@ function mercusuar(d) {
   for (let i = 0; i < 6; i++) b.push(bagian(tabung(2.25 - (i + 1) * 0.17, 2.25 - i * 0.17, 2.6, 18), i % 2 ? 0xfdf6e3 : 0xe0463a, { p: [0, 2.2 + i * 2.6, 0] }));
   b.push(bagian(tabung(2, 1.8, 0.3, 18), 0x33404a, { p: [0, 16.6, 0] }), bagian(tabung(0.95, 0.95, 1.9, 12), 0xffe9a0, { p: [0, 17.7, 0] }), bagian(new THREE.ConeGeometry(1.6, 1.4, 16), 0xe0463a, { p: [0, 19.3, 0] }), bagian(kotakHalus(1.1, 1.9, 0.2, 0.05), 0x7a5230, { p: [0, 1.8, -2.25] }));
   for (let i = 0; i < 14; i++) b.push(bagian(tabung(0.04, 0.04, 0.9, 5), 0x33404a, { p: [cos(i * 0.449) * 1.85, 17.1, sin(i * 0.449) * 1.85] }));
-  d.jaring(taruh(satukan(b), x, y, z + 2), bahan());
+  d.jaring(taruh(satukan(b), x, y, z + 2), bahan({ musim: 'salju' }));
   const sinar = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 4.5, 36, 14, 1, true).rotateX(-PI / 2).translate(0, 0, 18), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   sinar.position.set(x, y + 17.7, z + 2);
   d.scene.add(sinar);

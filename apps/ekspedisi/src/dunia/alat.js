@@ -101,9 +101,29 @@ export const waktu = { value: 0 };
 /** Kencangnya angin; 1 = biasa. Diatur oleh cuaca. */
 export const angin = { value: 1 };
 /** Material standar; `angin` membuat daun bergoyang di kartu grafis (tanpa beban CPU). */
-export function bahan({ angin: ayun = 0, ...o } = {}) {
+/** Kekuatan musim: x = gugur, y = dingin, z = semi (semuanya 0 = musim panas). */
+export const musim = { value: new THREE.Vector3() };
+/**
+ * Warna musim, dipasang setelah `normal` diketahui: bagian hijau menjadi jingga atau berbunga, permukaan yang menghadap ke atas bersalju.
+ * acak = angka 0..1 per pohon; daun = seberapa kuat bagian hijaunya berubah; tebal = tebal salju.
+ */
+export const warnaMusim = (acak, daun = '1.', tebal = '1.') => `
+  if (uMusim.x + uMusim.y + uMusim.z > .01) {
+    vec3 cm = diffuseColor.rgb; float am = ${acak};
+    float hijau = smoothstep(0., .14, (cm.g - max(cm.r, cm.b)) / max(cm.g, .001)) * ${daun};
+    vec3 gugur = am < .5 ? mix(vec3(.95, .30, .03), vec3(1., .62, .06), am * 2.) : mix(vec3(1., .5, .04), vec3(.72, .09, .03), am * 2. - 1.);
+    cm = mix(cm, gugur * (.35 + diffuseColor.g * 1.5), hijau * uMusim.x);
+    vec3 semi = am > .55 ? vec3(1., .5, .66) * (.5 + diffuseColor.g * 1.2) : diffuseColor.rgb * vec3(1.35, 1.25, .9);
+    cm = mix(cm, semi, hijau * uMusim.z);
+    float atas = dot(viewMatrix[1].xyz, normal);
+    cm = mix(cm, vec3(.34, .42, .40) * (.5 + diffuseColor.g), hijau * uMusim.y * .55);
+    cm = mix(cm, vec3(.86, .92, 1.), smoothstep(.12, .62, atas) * uMusim.y * ${tebal});
+    diffuseColor.rgb = cm;
+  }`;
+/** musim: 'daun' = hijaunya berganti warna, berbunga, dan bersalju; 'rumput' = sama tanpa bunga; 'salju' = hanya bersalju. */
+export function bahan({ angin: ayun = 0, musim: ikut, ...o } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...o });
-  if (ayun) {
+  if (ayun || ikut) {
     m.onBeforeCompile = (s) => {
       s.uniforms.uWaktu = waktu;
       s.uniforms.uAngin = angin;
@@ -117,10 +137,17 @@ export function bahan({ angin: ayun = 0, ...o } = {}) {
         #endif
         float ayun = ${ayun.toFixed(3)} * uAngin * max(0., position.y - .2);
         transformed.x += sin(uWaktu * 1.5 + fase) * ayun;
-        transformed.z += cos(uWaktu * 1.15 + fase * 1.7) * ayun * .7;`,
+        transformed.z += cos(uWaktu * 1.15 + fase * 1.7) * ayun * .7;
+        ${ikut ? 'vAcak = fract(sin(fase * 127.1) * 437.5);' : ''}`,
       );
+      if (!ikut) return;
+      s.uniforms.uMusim = musim;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAcak;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vAcak; uniform vec3 uMusim;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${warnaMusim(ikut === 'rumput' ? '(vAcak * .5)' : 'vAcak', ikut === 'salju' ? '0.' : '1.', ikut === 'salju' ? '.85' : '.95')}`);
     };
-    m.customProgramCacheKey = () => `angin${ayun}`;
+    m.customProgramCacheKey = () => `angin${ayun}${ikut ?? ''}`;
   }
   return m;
 }

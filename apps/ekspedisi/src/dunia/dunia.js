@@ -1,6 +1,6 @@
 /** Dunia 3D pulau: cahaya, langit, tanah, laut, tumbuhan, jembatan, candi, gua, dan partikel. */
 import * as THREE from 'three';
-import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, satukan, tabung, teksturBercak, teksturKilau, waktu, warna } from './alat.js';
+import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, satukan, tabung, teksturBercak, teksturKilau, musim, waktu, warna, warnaMusim } from './alat.js';
 import { Cuaca3D } from './cuaca3d.js';
 import { Satwa } from './satwa.js';
 import { tambahWilayah } from './wilayah.js';
@@ -219,14 +219,20 @@ export class Dunia {
     mat.onBeforeCompile = (s) => {
       // jala cahaya yang bergerak di dasar laut
       s.uniforms.uWaktu = waktu;
+      s.uniforms.uMusim = musim;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDunia;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDunia = (modelMatrix * vec4(position, 1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDunia; uniform float uWaktu;').replace(
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDunia; uniform float uWaktu; uniform vec3 uMusim;').replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         if (vDunia.y < -.3) { vec2 q = vDunia.xz * .75; float T = uWaktu * .8;
           for (int i = 0; i < 3; i++) q += .6 * vec2(sin(q.y * 1.3 + T), cos(q.x * 1.2 - T * .9));
           float j = pow(abs(sin(q.x) * sin(q.y)), .35);
           diffuseColor.rgb *= 1. + (1. - j) * 1.5 * smoothstep(-.3, -1.6, vDunia.y) * smoothstep(-13., -5., vDunia.y); }`,
+      ).replace(
+        '#include <normal_fragment_maps>',
+        // jalan setapak dan pasir hanya tertutup salju tipis, supaya jalannya tetap terbaca
+        `#include <normal_fragment_maps>
+        ${warnaMusim('(.22 + .2 * sin(vDunia.x * .21 + sin(vDunia.z * .17) * 2.))', '.8', '(mix(.42, .92, smoothstep(0., .14, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, .001))) * smoothstep(.15, 1.4, vDunia.y))')}`,
       );
     };
     // satu petak: titik (p+1)² + tepi yang dilipat ke bawah supaya sambungan antarpetak tidak berlubang
@@ -413,12 +419,13 @@ export class Dunia {
       for (let i = 0; i < 4; i++) b.push(bagian(bola(0.17, 6, 4), 0x7b5a2e, { p: [px + Math.cos(i * 1.7) * 0.24, py - 0.16, Math.sin(i * 1.7) * 0.24] }));
       return satukan(b);
     };
-    const daun = bahan({ angin: 0.022, side: THREE.DoubleSide });
-    const pohonMat = bahan({ angin: 0.011 });
+    const kelapaMat = bahan({ angin: 0.022, musim: 'salju', side: THREE.DoubleSide }); // kelapa tetap hijau sepanjang tahun
+    const daun = bahan({ angin: 0.022, musim: 'rumput', side: THREE.DoubleSide });
+    const pohonMat = bahan({ angin: 0.011, musim: 'daun' });
     this.kawanan(pohon(1, [0x2f7a34, 0x86c94c]), pohonMat, TANAMAN.pohon.filter((_, i) => i % 3));
     this.kawanan(pohon(5, [0x2c6b42, 0x5fb35a]), pohonMat, TANAMAN.pohon.filter((_, i) => i % 3 === 0));
-    this.kawanan(kelapa(), daun, TANAMAN.kelapa);
-    this.kawanan(satukan([bagian(gumpal(1, det === 1 ? 1 : 2, 0.62, 3), batu, { s: [1.05, 0.72, 0.92] }), bagian(gumpal(0.42, 1, 0.62, 8), batu, { p: [0.95, -0.05, 0.4] })]), bahan({ roughness: 0.95 }), TANAMAN.batu, { letak: (t, o) => (o.position.y -= 0.12 * t.s) });
+    this.kawanan(kelapa(), kelapaMat, TANAMAN.kelapa);
+    this.kawanan(satukan([bagian(gumpal(1, det === 1 ? 1 : 2, 0.62, 3), batu, { s: [1.05, 0.72, 0.92] }), bagian(gumpal(0.42, 1, 0.62, 8), batu, { p: [0.95, -0.05, 0.4] })]), bahan({ roughness: 0.95, musim: 'salju' }), TANAMAN.batu, { letak: (t, o) => (o.position.y -= 0.12 * t.s) });
     const pakis = satukan(Array.from({ length: 8 }, (_, i) => bagian(helai(0.95, 0.15, 0.62, 3, 0.4), (x, y, z) => warna(0x2f8a3a).lerp(warna(0x9ad653), Math.min(1, Math.hypot(x, z))), { r: [0, i * 0.785 + 0.2, 0.35] })));
     this.kawanan(pakis, daun, ambil(TANAMAN.pakis, f), { bayang: false, jauh: 62 });
     const rumput = satukan(
@@ -428,7 +435,7 @@ export class Dunia {
         return bagian(g, (x, y) => warna(0x4f9a37).lerp(warna(0xb5e06a), Math.min(1, y * 1.7)), { p: [Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16], r: [Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35] });
       }),
     );
-    const rumputMat = bahan({ angin: 0.14 });
+    const rumputMat = bahan({ angin: 0.14, musim: 'rumput' });
     this.kawanan(rumput, rumputMat, ambil(TANAMAN.rumput, f), { bayang: false, jauh: 46 });
     [0xff6f91, 0xffc93c, 0xffffff, 0xb388ff].forEach((w, k) => {
       const b = [];
@@ -456,7 +463,7 @@ export class Dunia {
     // peti dan tong perbekalan
     b.push(bagian(kotakHalus(0.9, 0.8, 0.9), 0xc08a4c, { p: [x + 0.9, y + 0.4, utara ? z0 + 2 : z1 - 2] }), bagian(tabung(0.36, 0.36, 0.95, 12), 0x8b5a2f, { p: [x - 0.95, y + 0.48, utara ? z0 + 3 : z1 - 3] }));
     }
-    this.jaring(satukan(b), bahan());
+    this.jaring(satukan(b), bahan({ musim: 'salju' }));
   }
 
   #jembatan() {
@@ -488,7 +495,7 @@ export class Dunia {
         for (const y of [1.0, 1.25]) b.push(bagian(new THREE.TorusGeometry(0.25, 0.05, 5, 12), 0xe9cf93, { p: [x + s * 1.75, JEMBATAN.y + y, z], r: [Math.PI / 2, 0, 0] }));
       }
     }
-    this.jaring(satukan(b), bahan());
+    this.jaring(satukan(b), bahan({ musim: 'salju' }));
   }
 
   /** Obor: tiang di mesh gabungan, apinya bersama-sama dalam satu kawanan. */
@@ -562,7 +569,7 @@ export class Dunia {
     }
     b.push(bagian(kotak(6.4, 0.7, 1.35), batu, { p: [x, y + 5.3, gz] }), bagian(kotak(4.6, 0.5, 1.1), batu, { p: [x, y + 5.9, gz] }));
     for (const s of [-1, 1]) for (const [a, c] of [[7.5, 5], [7.5, -10]]) b.push(bagian(tabung(0.26, 0.36, 1.7, 9), batu, { p: [x + s * a, y + 0.85, z + c + 7] }), bagian(tabung(0.46, 0.26, 0.34, 10), 0x5b5144, { p: [x + s * a, y + 1.85, z + c + 7] }));
-    this.jaring(satukan(b), bahan({ roughness: 0.95 }));
+    this.jaring(satukan(b), bahan({ roughness: 0.95, musim: 'salju' }));
 
     // batu permata puncak + lambang gerbang: menyala penuh setelah misi gerbang selesai
     this.permata = new THREE.Mesh(new THREE.OctahedronGeometry(0.62), new THREE.MeshStandardMaterial({ color: 0x6ff0e0, emissive: 0x1fd6c4, emissiveIntensity: 1.1, roughness: 0.15, metalness: 0.2 }));
@@ -594,7 +601,7 @@ export class Dunia {
     // atap menggantung di sisi belakang
     for (const [dx, dz, s] of [[-5, -2.4, 4.2], [-2.4, -6, 4], [-5.2, 3, 3.4]]) b.push(bagian(gumpal(1, 2, 0.6, dx), gelap, { p: [GUA.x + dx, GUA.y + 8.6, GUA.z + dz], s: [s, 1.7, s] }));
     b.push(bagian(tabung(0.1, 0.14, 1.9, 7), 0x6e4a2a, { p: [GUA.x + 9.2, GUA.y + 0.9, GUA.z + 4.5] }), bagian(tabung(0.24, 0.13, 0.3, 9), 0x4a3a2c, { p: [GUA.x + 9.2, GUA.y + 1.85, GUA.z + 4.5] }));
-    this.jaring(satukan(b), bahan({ roughness: 0.95 }));
+    this.jaring(satukan(b), bahan({ roughness: 0.95, musim: 'salju' }));
     // rumpun kristal bercahaya
     const kristal = [[0x5ef2ff, 0x19bfe0], [0xd18bff, 0x8a3df0], [0x7dffb0, 0x1fc873]];
     kristal.forEach(([w, e], k) => {

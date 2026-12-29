@@ -91,6 +91,9 @@ h1, h2, p { margin: 0; }
 .kartu-misi { right: var(--kanan); display: flex; align-items: center; gap: .9rem; font-variant-numeric: tabular-nums; pointer-events: auto; padding-block: .3rem; padding-right: .35rem; }
 .kartu-misi .waktu { display: inline-flex; gap: .3rem; align-items: center; }
 .kartu-misi .cuaca { display: inline-flex; }
+.kartu-misi .iklim { display: inline-flex; align-items: center; gap: .35rem; }
+.kartu-misi .musim { font-weight: 700; font-size: .78rem; white-space: nowrap; }
+@media (max-width: 760px) { .kartu-misi .musim { display: none; } }
 .kartu-misi .genting { color: #ffe28a; }
 .menu { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: rgb(255 255 255 / .18); color: #fff; }
 .petunjuk { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); border-radius: 99px; padding: .4rem 1rem; font-weight: 700; font-size: .92rem; white-space: nowrap; display: flex; gap: .5rem; align-items: center; }

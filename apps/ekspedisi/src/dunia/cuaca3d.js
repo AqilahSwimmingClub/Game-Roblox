@@ -1,7 +1,7 @@
-/** Tampilan cuaca: langit, cahaya, kabut, hujan, percikan, petir, dan pelangi. Semuanya berubah perlahan. */
+/** Tampilan musim dan cuaca: warna daun, salju, langit, cahaya, kabut, hujan, percikan, petir, dan pelangi. Semuanya berubah perlahan. */
 import * as THREE from 'three';
-import { angin, waktu } from './alat.js';
-import { CUACA } from './cuaca.js';
+import { angin, musim, waktu } from './alat.js';
+import { CUACA, MUSIM } from './cuaca.js';
 import { GUA, tinggiTanah } from './pulau.js';
 
 const CERAH = new THREE.Color(0xb9e4e0);
@@ -12,31 +12,97 @@ const AWAN = new THREE.Color(0xffffff);
 const AWAN_GELAP = new THREE.Color(0x77838c);
 const PANCAR = new THREE.Color(0xbfe0f2);
 const PANCAR_GELAP = new THREE.Color(0x5a666f);
-const TITIK = { rendah: [420, 16], sedang: [1100, 48], tinggi: [1900, 80] };
-const KUNCI = ['awan', 'hujan', 'kabut', 'pelangi', 'angin', 'petir'];
+const TITIK = { rendah: [420, 16, 320], sedang: [1100, 48, 800], tinggi: [1900, 80, 1400] };
+/** Yang melayang turun: [ragam shader, banyaknya saat cerah]. */
+const JATUH = { panas: null, gugur: [0, 0.5], dingin: [1, 0.3], semi: [2, 0.5] };
+const SURYA = { panas: 0xfff0cf, gugur: 0xffd49a, dingin: 0xe2ecff, semi: 0xfff1dc };
+const KUNCI = ['awan', 'hujan', 'kabut', 'pelangi', 'angin', 'petir', 'salju'];
 
 export class Cuaca3D {
   /** bunyi: { hujan(kuat), guntur() } dipasang oleh permainan. */
   constructor(d) {
     this.d = d;
     this.nama = 'cerah';
-    this.kini = { ...CUACA.cerah };
+    this.kini = { salju: 0, ...CUACA.cerah };
+    this.musim = 'panas';
+    this.warnaSurya = new THREE.Color();
+    this.kuatJatuh = 0;
     this.basah = 0;
     this.kilat = 0;
     this.tungguKilat = 4;
     this.warnaKabut = CERAH.clone();
     this.terang = { surya: d.surya.intensity, langit: d.cahayaLangit.intensity };
-    const [n, p] = TITIK[d.tingkat] ?? TITIK.sedang;
+    const [n, p, j] = TITIK[d.tingkat] ?? TITIK.sedang;
     this.#hujan(n);
     this.#percik(p);
+    this.#jatuh(j);
     this.#sambaran();
+  }
+  aturMusim(nama, langsung = false) {
+    if (!MUSIM[nama]) return;
+    this.musim = nama;
+    if (!langsung) return;
+    this.#arahMusim(1);
+    this.kuatJatuh = 0;
+  }
+  #arahMusim(l) {
+    const m = musim.value;
+    m.x += ((this.musim === 'gugur') - m.x) * l;
+    m.y += ((this.musim === 'dingin') - m.y) * l;
+    m.z += ((this.musim === 'semi') - m.z) * l;
+    this.d.surya.color.lerp(this.warnaSurya.set(SURYA[this.musim]), l);
+  }
+  /** Daun gugur, salju, atau kelopak bunga yang melayang di sekitar kamera. */
+  #jatuh(n) {
+    const g = new THREE.BufferGeometry();
+    const a = new Float32Array(n * 3).map(() => Math.random());
+    g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uWaktu: waktu, rapat: { value: this.d.dprDasar }, ragam: { value: 0 }, kuat: { value: 0 } },
+      vertexShader: `uniform float uWaktu; uniform float rapat; uniform float ragam; uniform float kuat; varying float a; varying float s; varying float putar;
+        void main(){ vec3 kotak = vec3(32., 16., 32.); s = fract(position.x * 37. + position.z * 11.);
+          float salju = step(.5, ragam) * step(ragam, 1.5);
+          float turun = mix(.9, 1.5, salju) + s * .8;
+          vec3 q = position * kotak + vec3(uWaktu * .7, -uWaktu * turun, uWaktu * .3);
+          q.x += sin(uWaktu * (.7 + s) + s * 40.) * mix(1.1, .5, salju); q.z += cos(uWaktu * (.6 + s) + s * 23.) * mix(1., .5, salju);
+          q = mod(q - cameraPosition, kotak) - kotak * .5;
+          putar = uWaktu * (1. + s * 2.) + s * 30.;
+          vec4 v = viewMatrix * vec4(cameraPosition + q, 1.);
+          a = step(fract(s * 91.7), kuat) * smoothstep(16., 12., length(q.xz)) * smoothstep(2.2, 4., length(q)) * smoothstep(8., 6., abs(q.y));
+          gl_PointSize = rapat * mix(110., 52. + 40. * s, salju) / max(1., -v.z); gl_Position = projectionMatrix * v; }`,
+      fragmentShader: `uniform float ragam; varying float a; varying float s; varying float putar;
+        void main(){ if (a < .01) discard; vec2 p = gl_PointCoord * 2. - 1.; vec3 w; float b;
+          if (ragam > .5 && ragam < 1.5) { w = vec3(1.); b = smoothstep(1., .35, length(p)) * .9; }
+          else { float c = cos(putar); float n = sin(putar); p = mat2(c, n, -n, c) * p; p.y *= 1.5 + 1.2 * abs(sin(putar * .7));
+            b = smoothstep(1., .85, length(p) + .25 * abs(p.x));
+            w = ragam < .5 ? mix(vec3(.93, .42, .10), vec3(.96, .74, .18), s) * (.8 + .2 * p.x) : mix(vec3(1., .72, .82), vec3(1., .90, .94), s); }
+          gl_FragColor = vec4(w, a * b); }`,
+    });
+    this.jatuh = new THREE.Points(g, mat);
+    this.jatuh.frustumCulled = false;
+    this.jatuh.renderOrder = 4;
+    this.jatuh.visible = false;
+    this.d.scene.add(this.jatuh);
+  }
+  #gerakJatuh(dt, tertutup) {
+    const u = this.jatuh.material.uniforms;
+    const j = JATUH[this.musim];
+    // ragam baru dipasang setelah yang lama habis
+    const cocok = j && u.ragam.value === j[0];
+    const tuju = cocok ? Math.min(1, j[1] + this.kini.salju * 0.7 + (this.musim === 'gugur' ? (this.kini.angin - 1) * 0.3 : 0)) : 0;
+    this.kuatJatuh += (tuju - this.kuatJatuh) * (1 - Math.exp(-dt / 2));
+    if (j && !cocok && this.kuatJatuh < 0.03) u.ragam.value = j[0];
+    u.kuat.value = this.kuatJatuh;
+    this.jatuh.visible = this.kuatJatuh > 0.02 && !tertutup;
   }
   /** langsung = tanpa peralihan (baru masuk di tengah permainan, atau podium). */
   atur(nama, langsung = false) {
     if (!CUACA[nama]) return;
     this.nama = nama;
     if (!langsung) return;
-    for (const k of KUNCI) this.kini[k] = CUACA[nama][k];
+    for (const k of KUNCI) this.kini[k] = CUACA[nama][k] ?? 0;
     this.basah = this.kini.hujan;
   }
 
@@ -151,7 +217,8 @@ export class Cuaca3D {
     const { d, kini } = this;
     const tuju = CUACA[this.nama];
     const l = 1 - Math.exp(-dt / 4);
-    for (const k of KUNCI) kini[k] += (tuju[k] - kini[k]) * l;
+    for (const k of KUNCI) kini[k] += ((tuju[k] ?? 0) - kini[k]) * l;
+    this.#arahMusim(1 - Math.exp(-dt / 5));
     this.basah += (Math.min(1, kini.hujan * 1.4) - this.basah) * (1 - Math.exp(-dt / (kini.hujan > this.basah ? 6 : 25)));
     // kilat: satu kedip lembut, paling cepat tiap 7 detik (aman untuk mata)
     this.kilat = Math.max(0, this.kilat - dt * 2.2);
@@ -192,6 +259,7 @@ export class Cuaca3D {
     d.matTanah.roughness = 0.96 - 0.4 * this.basah;
 
     const diGua = !!fokus && fokus.y > 5 && Math.hypot(fokus.x - GUA.x, fokus.z - GUA.z) < 8;
+    this.#gerakJatuh(dt, d.selam || diGua);
     const turun = kini.hujan > 0.04 && !d.selam;
     this.tetes.visible = turun && !diGua;
     this.percik.visible = turun;

@@ -4,7 +4,7 @@ import { LARI_CEPAT_DETIK, NAMA_ZONA, STREAK, TIM, hitungSkor, jawabDari, menit,
 import { warnaPeserta } from '../data/bot-dasar.js';
 import { bacaPosisi, karakterPeserta, karakterSah } from '../data/karakter.js';
 import { Sesi } from '../data/sesi.js';
-import { CUACA, cuacaPada } from '../dunia/cuaca.js';
+import { CUACA, MUSIM, iklimPada } from '../dunia/cuaca.js';
 import { el, h, ikon, konfeti } from '../ui.js';
 import { bukaKuis } from './kuis.js';
 import { pilihKarakter } from './pilih.js';
@@ -156,7 +156,7 @@ class Permainan {
         'div',
         { class: 'hud' },
         h('section', { class: 'kartu-saya kaca' }, h('b', { class: 'nama' }, s.nama), s.tim ? h('span', { class: 'tim', style: `--tim:${TIM[s.tim].warna}` }, TIM[s.tim].nama) : null, h('div', { class: 'angka' }, h('span', { class: 'skor' }, ikon('bintang', 20), t('skor', h('b', { id: 'skor' }, '0'))), h('span', { class: 'permata' }, ikon('permata', 20), t('permata', h('b', null, '0'))), h('span', { class: 'mutiara', title: 'Mutiara tersembunyi' }, ikon('mutiara', 18), t('mutiara', h('b', null, '0'))), t('peringkat', h('span', { class: 'peringkat' }, '')))),
-        h('section', { class: 'kartu-misi kaca' }, h('span', { class: 'artefak' }, 'Artefak: ', t('artefak', h('b', { id: 'artefak' }, '0/0'))), t('cuaca', h('span', { class: 'cuaca', role: 'img' })), h('span', { class: 'waktu' }, ikon('jam', 18), t('waktu', h('b', { id: 'waktu' }, '00:00'))), h('button', { type: 'button', class: 'menu', 'aria-label': 'Menu', onclick: () => this.#menu() }, ikon('menu', 24))),
+        h('section', { class: 'kartu-misi kaca' }, h('span', { class: 'artefak' }, 'Artefak: ', t('artefak', h('b', { id: 'artefak' }, '0/0'))), h('span', { class: 'iklim' }, t('cuaca', h('span', { class: 'cuaca', role: 'img' })), t('musim', h('small', { class: 'musim' }))), h('span', { class: 'waktu' }, ikon('jam', 18), t('waktu', h('b', { id: 'waktu' }, '00:00'))), h('button', { type: 'button', class: 'menu', 'aria-label': 'Menu', onclick: () => this.#menu() }, ikon('menu', 24))),
         t('petunjuk', h('div', { class: 'petunjuk kaca', hidden: true })),
         t('cepat', h('div', { class: 'cepat', hidden: true }, 'LARI CEPAT!')),
         t('udara', h('div', { class: 'udara kaca', hidden: true, role: 'meter', 'aria-label': 'Udara' }, 'Udara', h('span', null, h('i')))),
@@ -584,7 +584,15 @@ class Permainan {
   #cuaca() {
     const { cuaca } = mesin.dunia;
     const m = this.meta;
-    const nama = this.cuacaUji ?? (m.status === 'lobi' ? 'cerah' : cuacaPada((this.sesi.sekarang() - m.mulai) / 1000, this.sesi.kode));
+    const kini = { ...iklimPada(m.status === 'lobi' ? -1 : (this.sesi.sekarang() - m.mulai) / 1000, m.durasi), ...this.iklimUji };
+    if (kini.musim !== this.namaMusim) {
+      cuaca.aturMusim(kini.musim, !this.namaMusim);
+      this.namaMusim = kini.musim;
+      this.sejakMusim = Date.now();
+      this.e.musim.textContent = MUSIM[kini.musim].nama;
+      this.e.musim.dataset.musim = kini.musim;
+    }
+    const nama = kini.cuaca;
     if (nama !== this.namaCuaca) {
       cuaca.atur(nama, !this.namaCuaca);
       this.namaCuaca = nama;
@@ -593,10 +601,11 @@ class Permainan {
       this.e.cuaca.title = CUACA[nama].nama;
       this.e.cuaca.setAttribute('aria-label', `Cuaca: ${CUACA[nama].nama}`);
     }
-    const { kabar, fakta } = CUACA[nama];
+    const musimBaru = m.status === 'berjalan' && !this.tahuCuaca.has(this.namaMusim);
+    const [apa, sejak, { kabar, fakta }] = musimBaru ? [this.namaMusim, this.sejakMusim, MUSIM[this.namaMusim]] : [nama, this.sejakCuaca, CUACA[nama]];
     // menunggu sebentar supaya langitnya sudah tampak berubah
-    if (!kabar || this.tahuCuaca.has(nama) || Date.now() - this.sejakCuaca < 4000 || !this.boleh || this.dekat || this.pemain.menyelam || this.e.kabar.childElementCount) return;
-    this.tahuCuaca.add(nama);
+    if (!kabar || this.tahuCuaca.has(apa) || Date.now() - sejak < 4000 || !this.boleh || this.dekat || this.pemain.menyelam || this.e.kabar.childElementCount) return;
+    this.tahuCuaca.add(apa);
     this.kabarkan(kabar, 'satwa cuaca', h('p', null, fakta), 6000);
   }
 
@@ -627,6 +636,7 @@ class Permainan {
     const juara = juaraDari(papan, kelompok && this.meta.tim);
     app.querySelector('.hud').hidden = true;
     dunia.cuaca.atur('cerah', true); // podium selalu cerah
+    dunia.cuaca.aturMusim('panas', true);
     this.podium = pasangPodium(dunia, rombongan, juara, { x: 0, z: 63, tinggi: mesin.pulau.tinggiTanah, rupa: (u) => (u === this.sesi.uid ? this.siapa.karakter : (this.rupa[u] ?? karakterPeserta(this.peserta[u]))) });
     this.wasit?.henti();
     this.kelas?.henti();

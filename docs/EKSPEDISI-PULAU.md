@@ -38,13 +38,22 @@ Mode Demo berjalan di satu perangkat saja. Di komputer: WASD/panah untuk berjala
 - Jip, jamur pantul, tali luncur dari lereng gunung ke pantai, dan 24 mutiara tersembunyi (hiasan, tidak menambah nilai).
 - Tekan peta kecil untuk membuka peta besar. Panah di atas layar menunjukkan misi terdekat, termasuk tempat mengambil alat selam atau perahu bila diperlukan.
 
-## Cuaca
+## Empat musim dan cuaca
 
-Cuaca berganti sendiri dalam babak 4 menit: cerah → berawan → hujan, hujan petir, atau kabut → pelangi (setelah kabut: cerah lagi). Babak pertama selalu hujan.
+Musim berganti berurutan: **panas → gugur → dingin → semi**. Lama satu musim = seperempat durasi permainan (paling singkat 2, paling lama 4 menit), jadi permainan 8 menit ke atas melewati keempatnya.
 
-- Jadwalnya dihitung dari jam server dan kode ruang (`src/dunia/cuaca.js`), jadi semua HP di satu ruang melihat cuaca yang sama tanpa memakai kuota database.
-- Hanya suasana: tidak mengubah kecepatan, soal, waktu, atau nilai. Lobi dan podium selalu cerah.
-- Setiap jenis cuaca memunculkan satu fakta IPA singkat, sekali per siswa.
+| Musim | Tampilan | Cuaca utama |
+| --- | --- | --- |
+| Panas | hijau seperti biasa | hujan petir, lalu pelangi |
+| Gugur | daun dan rumput kuning, jingga, merah; daun beterbangan | kabut |
+| Dingin | tanah, pohon, dan atap bersalju | salju turun |
+| Semi | hijau muda dan pohon berbunga merah muda; kelopak beterbangan | hujan, lalu pelangi |
+
+Di dalam tiap musim: cerah → berawan → cuaca utama → reda. Tahun kedua cuaca utamanya sedikit berbeda.
+
+- Jadwalnya dihitung dari jam server (`src/dunia/cuaca.js`), jadi semua HP di satu ruang melihat hal yang sama tanpa memakai kuota database.
+- Hanya suasana: tidak mengubah kecepatan, soal, waktu, atau nilai. Lobi dan podium selalu musim panas yang cerah.
+- Setiap musim dan jenis cuaca memunculkan satu fakta IPA singkat, sekali per siswa.
 - Kilat berupa satu kedip lembut, paling cepat tiap 7 detik. Jumlah titik hujan mengikuti pilihan Grafis.
 - Uji: `node tests/ekspedisi/cuaca.mjs`.
 

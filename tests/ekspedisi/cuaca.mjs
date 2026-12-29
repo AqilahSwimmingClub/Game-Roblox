@@ -28,21 +28,26 @@ await s.locator('[data-karakter="16"]').click();
 await s.getByRole('button', { name: 'MAIN', exact: true }).click();
 await s.waitForFunction(() => window.__ekspedisi?.main?.misi, null, { timeout: 60_000 });
 cek('mulai cerah', await tunggu(() => __ekspedisi.main.namaCuaca === 'cerah' && document.querySelector('.cuaca').getAttribute('aria-label') === 'Cuaca: Cerah'));
-// jam server dimajukan: menit kedua sudah hujan
+cek('musim panas diumumkan', await tunggu(() => /Musim panas/.test(document.querySelector('.kabar').textContent)));
+// jam server dimajukan ke tengah musim semi
 await s.evaluate(() => {
   const { sesi, meta } = __ekspedisi.main;
   const asli = sesi.sekarang.bind(sesi);
-  const geser = 150_000 - (asli() - meta.mulai);
-  sesi.sekarang = () => asli() + geser;
+  window.keDetik = (d) => {
+    const geser = d * 1000 - (asli() - meta.mulai);
+    sesi.sekarang = () => asli() + geser;
+  };
+  window.lama = (meta.durasi * 60) / 4;
+  keDetik(lama * 3.6);
 });
-cek('dua setengah menit kemudian hujan', await tunggu(() => __ekspedisi.main.namaCuaca === 'hujan'));
+cek('musim semi: hujan', await tunggu(() => __ekspedisi.main.namaCuaca === 'hujan' && __ekspedisi.main.namaMusim === 'semi'));
 cek('hujan turun perlahan sampai lebat', await tunggu(() => __ekspedisi.mesin.dunia.cuaca.tetes.visible && __ekspedisi.mesin.dunia.cuaca.kini.hujan > 0.4));
-cek('fakta hujan muncul', await tunggu(() => /Titik air di awan/.test(document.querySelector('.kabar').textContent)));
+cek('fakta musim semi muncul', await tunggu(() => /bertunas/.test(document.querySelector('.kabar').textContent)));
 if (FOTO) await s.screenshot({ path: `${FOTO}/0-fakta.png` });
-for (const n of ['cerah', 'berawan', 'hujan', 'badai', 'kabut', 'pelangi']) {
+for (const n of ['cerah', 'berawan', 'hujan', 'badai', 'kabut', 'salju', 'pelangi']) {
   await s.evaluate((n) => {
     const { main, mesin } = __ekspedisi;
-    main.cuacaUji = n;
+    main.iklimUji = { cuaca: n };
     mesin.dunia.cuaca.atur(n, true);
     main.pemain.yaw = Math.PI + 0.35;
     if (n === 'badai') setTimeout(() => mesin.dunia.cuaca.menyambar(), 300);
@@ -53,10 +58,20 @@ for (const n of ['cerah', 'berawan', 'hujan', 'badai', 'kabut', 'pelangi']) {
   if (FOTO) await s.screenshot({ path: `${FOTO}/${n}.png` });
   cek(`tampilan ${n}`, ok);
 }
+for (const [i, n] of ['panas', 'gugur', 'dingin', 'semi'].entries()) {
+  await s.evaluate(([i, n]) => {
+    const { main, mesin } = __ekspedisi;
+    main.iklimUji = null;
+    keDetik(lama * (i + 0.1));
+    mesin.dunia.cuaca.aturMusim(n, true);
+  }, [i, n]);
+  cek(`musim ${n} sesuai jam`, await tunggu((n) => __ekspedisi.main.namaMusim === n && document.querySelector('.musim').dataset.musim === n && (n === 'panas' || __ekspedisi.mesin.dunia.cuaca.jatuh.visible), n));
+  if (FOTO) await s.screenshot({ path: `${FOTO}/m-${n}.png` });
+}
 const kabut = await s.evaluate(() => __ekspedisi.mesin.dunia.scene.fog.density);
 await s.evaluate(() => {
   const { main, mesin } = __ekspedisi;
-  main.cuacaUji = 'badai';
+  main.iklimUji = { cuaca: 'badai' };
   mesin.dunia.cuaca.atur('badai', true);
   const { GUA } = mesin.pulau;
   main.pemain.pindah(GUA.x, GUA.z);
@@ -79,7 +94,7 @@ await s.evaluate(() => {
   main.pemain.pindah(0, 74);
   void main.sesi.akhiri();
 });
-cek('podium selalu cerah', await tunggu(() => __ekspedisi.main.podium && __ekspedisi.mesin.dunia.cuaca.kini.hujan === 0 && __ekspedisi.mesin.dunia.cuaca.nama === 'cerah'));
+cek('podium selalu cerah', await tunggu(() => __ekspedisi.main.podium && __ekspedisi.mesin.dunia.cuaca.kini.hujan === 0 && __ekspedisi.mesin.dunia.cuaca.nama === 'cerah' && __ekspedisi.mesin.dunia.cuaca.musim === 'panas'));
 cek('tanpa galat JavaScript', !galat.length, galat.slice(0, 3));
 await b.close();
 console.log(gagal ? `${gagal} GAGAL` : 'SEMUA LULUS');
