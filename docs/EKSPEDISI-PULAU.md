@@ -149,3 +149,16 @@ node tests/ekspedisi/firebase-web.mjs   # NYATA=1: ke proyek Firebase yang terpa
 Setiap wilayah punya penghuni (20 jenis, `src/dunia/satwa.js` dan `satwa-bentuk.js`): rusa, monyet, dan harimau di hutan; gajah, raptor, dan kelelawar di candi dan gua; T-Rex, komodo, dan pteranodon di sekitar gunung api; Brachiosaurus, Triceratops, ayam, dan kambing di arah desa; buaya di sungai; kepiting di pantai; hiu, pari manta, dan paus di laut. Yang kecil kabur bila didekati, yang besar berhenti dan menoleh. Mendekati jenis baru menampilkan satu fakta singkat.
 
 Satwa tidak menyerang, tidak menutupi titik misi, tidak memengaruhi nilai, dan tidak dikirim lewat internet. Setelan Grafis rendah mengurangi jumlah dan kehalusan bentuknya.
+
+## Bila ada gangguan di kelas
+
+Berlaku untuk Ekspedisi Pulau dan Jelajah Tata Surya. Semuanya diuji di `tests/ekspedisi/gangguan.mjs` dan `apps/ekspedisi/src/gangguan.test.js`.
+
+| Kejadian | Yang terjadi |
+| --- | --- |
+| HP mati atau ganti HP | Guru menekan **Lepas** di samping nama siswa. Jawabannya disimpan di tablet guru (`Wasit.lepas`) dan tetap terkirim ke Dashboard. Siswa masuk lagi dengan nama depan dan nomor absen yang sama: jawabannya kembali, dengan waktu aslinya |
+| Satu HP dipakai bergantian | Siswa berikutnya mendapat tanda pengenal baru (`gantiIdentitas`); nilai siswa sebelumnya tidak berubah |
+| Sinyal putus setelah menekan JAWAB | Pilihannya sudah tercatat; hasilnya dinilai tablet guru dalam 4 detik, atau saat permainan berakhir (`Wasit.tuntaskan`) |
+| Login guru habis (12 jam) saat permainan berjalan | Halaman tidak berpindah. Tulisan "Login habis" membuka halaman masuk di tab baru, lalu nilai terkirim sendiri |
+| Memori grafis HP habis (layar hitam) | Halaman dimuat ulang dan siswa kembali ke tempatnya; bila terulang, grafis diturunkan ke Rendah |
+| Layar redup | Layar HP siswa dan tablet guru dijaga tetap menyala selama permainan |

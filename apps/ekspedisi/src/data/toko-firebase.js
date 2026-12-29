@@ -1,7 +1,7 @@
 /** Firebase Realtime Database. Hanya dimuat bila firebase-config.js sudah diisi. */
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth';
-import { getDatabase, ref, get, set, update, onValue, onDisconnect, forceWebSockets, connectDatabaseEmulator } from 'firebase/database';
+import { getAuth, signInAnonymously, signOut, connectAuthEmulator } from 'firebase/auth';
+import { getDatabase, ref, get, set, update, onValue, onDisconnect, goOffline, goOnline, forceWebSockets, connectDatabaseEmulator } from 'firebase/database';
 
 export class TokoFirebase {
   jenis = 'firebase';
@@ -43,6 +43,16 @@ export class TokoFirebase {
   }
   pantau(p, cb, galat) {
     return onValue(ref(this.db, p), (s) => cb(s.val()), (e) => galat?.(e));
+  }
+  /** HP yang sama dipakai siswa lain: tanda pengenal baru, jawaban siswa sebelumnya tidak tersentuh. Sambungan dibuka ulang supaya memakai tanda yang baru. */
+  async gantiIdentitas() {
+    goOffline(this.db);
+    try {
+      await signOut(this.auth);
+      this.uid = (await signInAnonymously(this.auth)).user.uid;
+    } finally {
+      goOnline(this.db);
+    }
   }
   saatPutus(p) {
     void onDisconnect(ref(this.db, p)).remove();

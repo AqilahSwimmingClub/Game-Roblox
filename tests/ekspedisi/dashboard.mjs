@@ -133,7 +133,11 @@ await g.waitForFunction(() => document.querySelector('#jumlah').textContent.star
 await g.getByRole('button', { name: 'Mulai permainan' }).click();
 await Promise.all([a, c].map(siap));
 cek('jawaban Ayu', JSON.stringify(await jawab(a, [['q1', 'B'], ['q2', 'A,C'], ['q3', 'B,S'], ['q4', 'A']])) === '[true,true,true,true]');
+// login guru habis di tengah ujian: halaman pengatur permainan tidak boleh terlempar ke halaman masuk
+await g.evaluate(() => localStorage.setItem('eduverse.guru.token', 'kedaluwarsa'));
 await jawab(c, [['q1', 'A'], ['q1', 'B'], ['q2', 'A'], ['q2', 'A,B']]);
+cek('login guru habis: diberi tahu tanpa meninggalkan permainan', (await g.waitForFunction(() => /Login habis/.test(document.querySelector('#simpanan').textContent), null, { timeout: 35_000 }).then(() => true, () => false)) && g.url().includes('guru.html?ujian=') && (await g.getByRole('button', { name: 'Akhiri sesi' }).count()) === 1);
+await g.evaluate((t) => localStorage.setItem('eduverse.guru.token', t), token);
 await akhiri();
 await foto(g, 'ruang-selesai');
 const h1 = await api(`/sessions/${id1}/hasil`);

@@ -5,8 +5,10 @@ import { NAMA, misiUntuk, terbuka, tujuanBerikut } from '../atur.js';
 import { LARI_CEPAT_DETIK, STREAK, TIM, hitungSkor, jawabDari, menit, sisaWaktu, statusMisi, urutkanTim } from '../../../ekspedisi/src/aturan.js';
 import { warnaPeserta } from '../../../ekspedisi/src/data/bot-dasar.js';
 import { bacaPosisi, karakterPeserta, karakterSah } from '../../../ekspedisi/src/data/karakter.js';
+import { AWALAN } from '../../../ekspedisi/src/data/nama.js';
 import { Sesi } from '../../../ekspedisi/src/data/sesi.js';
 import { el, h, ikon, konfeti } from '../../../ekspedisi/src/ui.js';
+import { layarMenyala, pulihkanGrafis, tahanGalat } from '../../../ekspedisi/src/layar.js';
 import { bukaKuis } from '../../../ekspedisi/src/main/kuis.js';
 import { pilihKarakter } from '../../../ekspedisi/src/main/pilih.js';
 import { ingat, ingatRuang, keLobi, lupakanRuang, mulaiLobi, putarHP } from '../../../ekspedisi/src/main/lobi.js';
@@ -34,6 +36,7 @@ const siap3D = (async () => {
   await semesta.muat('bulan');
   mesin = { semesta, rombongan: new Rombongan(semesta, 48, GAYA), Misi3D, Warp, Pemain, Kendali, peta };
   putaran();
+  pulihkanGrafis(el('kanvas'), { nama: AWALAN, boleh: () => !main?.podium, sebelum: () => main?.catatPosisi(), ringankan: () => ingat.tulis('grafis', 'rendah') });
   return mesin;
 })();
 siap3D.catch((e) => {
@@ -46,7 +49,7 @@ function putaran() {
   const { semesta, rombongan } = mesin;
   let lalu = performance.now();
   let t = 0;
-  semesta.renderer.setAnimationLoop((n) => {
+  semesta.renderer.setAnimationLoop(tahanGalat((n) => {
     const dt = Math.max(0, Math.min(0.1, (n - lalu) / 1000)); // bingkai pertama bisa bertanda waktu sebelum `lalu`
     lalu = n;
     t += dt;
@@ -68,7 +71,7 @@ function putaran() {
     main?.misi?.gambar(t, dt, kam);
     rombongan.gambar(dt, kam);
     semesta.gambar(dt, fokus);
-  });
+  }));
 }
 
 async function masukRuang(t, kode, siapa, { sendiri = false } = {}) {
@@ -80,6 +83,7 @@ async function masukRuang(t, kode, siapa, { sendiri = false } = {}) {
     await sesi.gabung(siapa); // selama memilih, guru bisa saja melepas siswa atau mengakhiri permainan
   }
   ingatRuang(sesi, siapa, sendiri);
+  layarMenyala();
   app.querySelector('.layar-lobi')?.append(h('div', { class: 'memuat' }, 'Menyiapkan roket…'));
   await siap3D;
   main = new Permainan(sesi, siapa, sendiri);
@@ -120,7 +124,7 @@ class Permainan {
 
     sesi.pantau('meta', (m) => this.#meta(m));
     sesi.pantau('peserta', (v) => this.#peserta(v ?? {}));
-    sesi.pantau('hadir', (v) => ((this.hadir = v ?? {}), this.#teman()));
+    sesi.pantau('hadir', (v) => ((this.hadir = v ?? {}), sesi.jagaHadir(v), this.#teman()));
     sesi.pantau('pos', (v) => ((this.posisi = v ?? {}), this.#teman()));
     sesi.pantau('papan', (v) => ((this.papan = v ?? []), this.#skor()));
     sesi.pantau(`jawab/${sesi.uid}`, (v) => this.#jawabMasuk(v ?? {}));
@@ -415,14 +419,15 @@ class Permainan {
     this.#skor();
   }
   async #pasangSoal() {
-    // beberapa kali dicoba: aturan database baru membuka soal sesaat setelah status berubah
-    for (let i = 0; i < 6; i++) {
+    // dicoba terus: aturan database baru membuka soal sesaat setelah status berubah, dan sinyal kelas bisa putus tepat saat mulai
+    for (let i = 0; this.jam !== null; i++) {
       try {
         this.soal = (await this.sesi.toko.baca(`${this.sesi.akar}/soal`)) ?? {};
         break;
       } catch (e) {
-        if (i === 5) throw e;
-        await new Promise((r) => setTimeout(r, 700));
+        if (i === 8) this.kabarkan('Soal belum termuat. Periksa sinyalmu, sedang dicoba lagi…');
+        console.warn('soal', e?.message);
+        await new Promise((r) => setTimeout(r, Math.min(3000, 700 + i * 300)));
       }
     }
     this.poin = Object.fromEntries(Object.entries(this.soal).map(([id, s]) => [id, s.poin]));
@@ -483,8 +488,15 @@ class Permainan {
   }
   #peserta(v) {
     this.peserta = v;
-    if (v[this.sesi.uid]) this.terdaftar = true;
+    const aku = v[this.sesi.uid];
+    if (aku) this.terdaftar = true;
     else if (this.terdaftar && this.meta?.status !== 'selesai') return keluar('Guru melepas namamu dari ruang. Kamu bisa masuk lagi.');
+    if (aku?.tim && aku.tim !== this.siapa.tim && !this.podium) {
+      // jawaban dari HP lama milik tim yang lama: ikut kembali ke tim itu
+      this.siapa.tim = aku.tim;
+      ingatRuang(this.sesi, this.siapa, this.sendiri);
+      return location.reload();
+    }
     this.#teman();
   }
   /** Hanya teman di planet yang sama yang digambar. */
@@ -623,7 +635,7 @@ class Permainan {
       return { x: 0, y: 0, z: -14 };
     }
     const k = this.kendali.baca();
-    if (!this.boleh || this.pulih) Object.assign(k, { x: 0, y: 0 });
+    if (!this.boleh || this.pulih) Object.assign(k, { x: 0, y: 0, naik: false });
     // langkah kecil agar HP lambat pun tidak menembus dinding
     for (let sisa = dt; sisa > 0; sisa -= 1 / 30) {
       const kejadian = this.pemain.langkah(Math.min(sisa, 1 / 30), k);
@@ -832,8 +844,12 @@ class Permainan {
     setTimeout(() => suara.roket(), 2400);
     konfeti(this.e.atas, 9);
   }
+  catatPosisi() {
+    this.#simpan();
+  }
   tutup() {
     clearInterval(this.jam);
+    this.jam = null;
     this.wasit?.henti();
     this.kelas?.henti();
     this.sesi.tutup();

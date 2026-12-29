@@ -59,12 +59,13 @@ export class Penyimpan {
     this.sibuk = (async () => {
       try {
         this.kabar('simpan');
-        await panggil(`/sessions/${this.id}/ekspedisi`, { method: 'POST', json: isi });
+        // login habis di tengah ujian: halaman ini tidak boleh ditinggalkan, permainan tetap diatur dari sini
+        await api(`/sessions/${this.id}/ekspedisi`, { method: 'POST', json: isi, tetap: true });
         this.lama = teks;
         this.kabar('tersimpan');
         return true;
       } catch (e) {
-        this.kabar('gagal', e.message);
+        this.kabar(e.status === 401 ? 'login' : 'gagal', e.message);
         return false;
       } finally {
         this.sibuk = null;

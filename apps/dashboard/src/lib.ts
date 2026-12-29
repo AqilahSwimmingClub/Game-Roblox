@@ -5,9 +5,9 @@ const TOKEN_KEY = 'eduverse.guru.token';
 let memToken = '';
 /** Token login guru (12 jam). Disimpan di localStorage agar tetap masuk saat tablet memuat ulang halaman. */
 export function getToken(): string {
-  if (memToken) return memToken;
   try {
-    memToken = localStorage.getItem(TOKEN_KEY) ?? '';
+    // selalu dari simpanan: guru bisa saja masuk lagi di tab lain
+    memToken = localStorage.getItem(TOKEN_KEY) ?? memToken;
   } catch {
     /* mode privat */
   }
@@ -129,7 +129,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   return JSON.parse(ada) as T;
 }
 
-async function kirim<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+async function kirim<T = unknown>(path: string, init: RequestInit & { json?: unknown; tetap?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   let body = init.body;
   if (init.json !== undefined) {
@@ -147,7 +147,7 @@ async function kirim<T = unknown>(path: string, init: RequestInit & { json?: unk
   const ct = res.headers.get('content-type') ?? '';
   const data = ct.includes('json') ? await res.json() : null;
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith('/auth/login')) {
+    if (res.status === 401 && !init.tetap && !path.startsWith('/auth/login')) {
       setToken('');
       location.hash = '#/masuk';
     }

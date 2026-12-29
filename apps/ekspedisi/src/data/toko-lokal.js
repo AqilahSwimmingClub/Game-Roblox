@@ -90,6 +90,13 @@ export class TokoLokal {
     queueMicrotask(() => this.pendengar.has(d) && cb(structuredClone(this.ambil(p))));
     return () => this.pendengar.delete(d);
   }
+  /** HP yang sama dipakai siswa lain: tanda pengenal baru, jawaban siswa sebelumnya tidak tersentuh. */
+  async gantiIdentitas() {
+    for (const p of this.putus ?? []) await this.tulis(p, null);
+    this.putus?.clear();
+    this.uid = `s${Math.random().toString(36).slice(2, 10)}`;
+    globalThis.sessionStorage?.setItem(`${AWALAN}.uid`, this.uid);
+  }
   saatPutus(p) {
     (this.putus ??= new Set()).add(p);
   }

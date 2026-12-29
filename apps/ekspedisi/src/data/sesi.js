@@ -52,6 +52,7 @@ export class Sesi {
     return stop;
   }
   tutup() {
+    clearTimeout(this.pasang);
     for (const f of this.lepas.splice(0)) f();
   }
 
@@ -102,11 +103,20 @@ export class Sesi {
   async meta() {
     return this.toko.baca(`${this.akar}/meta`);
   }
-  async gabung({ nama, absen, tim }) {
+  /** siapa = { nama, absen, tim }; tim-nya disesuaikan bila siswa ini sudah terdaftar di tim lain. */
+  async gabung(siapa) {
+    const { nama, absen } = siapa;
     const meta = await this.meta();
     if (!meta) throw new Error('Kode ruang tidak ditemukan. Cek lagi kode di layar guru.');
     const lama = await this.toko.baca(`${this.akar}/peserta/${this.uid}`);
     if (meta.status === 'selesai') throw new Error('Permainan di ruang ini sudah selesai.');
+    if (lama && lama.absen !== absen && (await this.toko.baca(`${this.akar}/jawab/${this.uid}`))) {
+      // HP dipakai bergantian: siswa sebelumnya sudah menjawab, jadi yang ini harus tercatat sebagai orang lain
+      await this.toko.gantiIdentitas();
+      return this.gabung(siapa);
+    }
+    // tim tidak bisa diganti setelah permainan dimulai: poinnya sudah milik tim itu
+    if (lama?.tim && lama.absen === absen && meta.mode === 'kelompok' && meta.status !== 'lobi') siapa.tim = lama.tim;
     if (lama && lama.absen !== absen) await this.toko.perbarui({ [`${this.akar}/absen/${lama.absen}`]: null });
     const pemegang = await this.toko.baca(`${this.akar}/absen/${absen}`);
     if (pemegang && pemegang !== this.uid) throw new Error(`Nomor absen ${absen} sudah dipakai. Bila itu nomormu, minta guru menekan "Lepas" di samping namamu.`);
@@ -116,9 +126,17 @@ export class Sesi {
       if (ditolak(e)) throw new Error(`Nomor absen ${absen} baru saja dipakai teman lain.`);
       throw e;
     }
-    await this.toko.tulis(`${this.akar}/peserta/${this.uid}`, JSON.parse(JSON.stringify({ nama: bersihNama(nama), absen, tim: meta.mode === 'kelompok' ? tim : undefined })));
+    await this.toko.tulis(`${this.akar}/peserta/${this.uid}`, JSON.parse(JSON.stringify({ nama: bersihNama(nama), absen, tim: meta.mode === 'kelompok' ? siapa.tim : undefined })));
     this.tandaiHadir();
     return meta;
+  }
+  /** Sambungan lama yang baru ditutup server bisa menghapus tanda hadir siswa yang sudah tersambung lagi (pindah Wi-Fi ke data): pasang lagi. */
+  jagaHadir(hadir) {
+    if (hadir?.[this.uid] || this.pasang) return;
+    this.pasang = setTimeout(() => {
+      this.pasang = null;
+      if (this.lepas.length) void this.tandaiHadir();
+    }, 800);
   }
   tandaiHadir() {
     this.toko.saatPutus(`${this.akar}/hadir/${this.uid}`);
@@ -145,9 +163,13 @@ export class Sesi {
         await this.toko.tulis(`${p}/h${n}`, true);
       } catch (e) {
         if (!ditolak(e)) throw e;
-        await this.toko.tulis(`${p}/h${n}`, false);
+        // ditolak lagi berarti tablet guru sudah lebih dulu mencatat hasilnya
+        await this.toko.tulis(`${p}/h${n}`, false).catch((x) => {
+          if (!ditolak(x)) throw x;
+        });
       }
-      j = await this.toko.baca(p);
+      j = (await this.toko.baca(p)) ?? {};
+      if (typeof j[`h${n}`] !== 'boolean') throw new Error('Jawaban belum tercatat.');
     }
     const akhir = statusMisi(j, ulang);
     const kunci = akhir.selesai ? await this.toko.baca(`${this.akar}/kunci/${idSoal}`) : null;

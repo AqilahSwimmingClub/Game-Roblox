@@ -12,7 +12,8 @@ import { warnaPeserta } from '../data/bot-dasar.js';
 import { bacaPosisi, karakterPeserta } from '../data/karakter.js';
 import { AWALAN } from '../data/nama.js';
 import { Sesi, bukaToko, firebaseTerisi } from '../data/sesi.js';
-import { Wasit } from '../data/wasit.js';
+import { Wasit, simpananTitipan } from '../data/wasit.js';
+import { layarMenyala } from '../layar.js';
 import { el, h, konfeti } from '../ui.js';
 import { siapkanSuara, suara } from '../main/suara.js';
 import { daftarPaket } from './simpanan.js';
@@ -294,10 +295,10 @@ async function ruang() {
           'li',
           { class: `${b.selesai && b.peringkat <= 3 ? `atas-${b.peringkat}` : ''}${b.anggota === undefined && !hadir[b.uid] ? ' putus' : ''}`, 'data-uid': b.uid },
           h('span', { class: 'no' }, b.peringkat),
-          h('span', { class: 'siapa' }, h('strong', null, b.nama), h('small', null, b.anggota === undefined ? `Absen ${b.absen}${b.tim ? ` · ${TIM[b.tim].nama}` : ''}${hadir[b.uid] ? '' : ' · terputus'}` : `${b.anggota} siswa`), G.tempat ? lencana(b) : null),
+          h('span', { class: 'siapa' }, h('strong', null, b.nama), h('small', null, b.anggota === undefined ? `Absen ${b.absen}${b.tim ? ` · ${TIM[b.tim].nama}` : ''}${b.dilepas ? ' · dilepas, jawabannya disimpan' : hadir[b.uid] ? '' : ' · terputus'}` : `${b.anggota} siswa`), G.tempat ? lencana(b) : null),
           h('span', { class: 'maju' }, h('i', { style: `width:${Math.round((b.selesai / Math.max(1, meta.jumlah)) * 100)}%;background:${b.tim ? TIM[b.tim].warna : '#1568bd'}` }), h('small', null, b.anggota === undefined ? `${b.selesai}/${meta.jumlah}` : `${b.selesai}/${meta.jumlah}`)),
           h('b', { class: 'nilai' }, b.skor),
-          b.anggota === undefined && meta.status !== 'selesai' ? btn('Lepas', 'kecil', () => yakin(`Lepas ${b.nama}?`, 'Jawabannya dihapus dan nomor absennya bisa dipakai lagi.', 'Lepas', () => s.keluarkan(b.uid, b.absen))) : h('span'),
+          b.anggota === undefined && meta.status !== 'selesai' ? (b.dilepas ? btn('Hapus', 'kecil', () => yakin(`Hapus ${b.nama}?`, 'Jawaban yang disimpan ikut dihapus.', 'Hapus', () => wasit.hapusTitipan(b.absen))) : btn('Lepas', 'kecil', () => yakin(`Lepas ${b.nama}?`, 'Pakai ini bila siswa ganti HP atau salah nama. Jawabannya disimpan dan dilanjutkan saat ia masuk lagi dengan nama dan nomor absen yang sama.', 'Lepas', () => wasit.lepas(b.uid)))) : h('span'),
         ),
       ),
     );
@@ -324,12 +325,14 @@ async function ruang() {
     h('div', { class: 'grid dua-kolom' }, h('section', { class: 'card col' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Peringkat langsung'), saklar), jumlah, daftar), h('div', { class: 'col' }, h('section', { class: 'card col' }, h('h2', null, G.peta.judul), peta), h('section', { class: 'card col' }, h('h2', null, 'Soal yang paling banyak salah'), analisis))),
   );
 
-  wasit ??= new Wasit(s, soal);
+  wasit ??= new Wasit(s, soal, gambar, simpananTitipan(`${AWALAN}.guru.titipan`, s.kode));
+  layarMenyala();
   wasit.berubah = gambar;
   const kabarSimpan = (k, galat) => {
     simpanan.hidden = false;
-    simpanan.className = `chip ${{ simpan: 'abu', tersimpan: 'hijau', gagal: 'oranye' }[k]}`;
-    simpanan.textContent = { simpan: 'Menyimpan nilai…', tersimpan: 'Nilai tersimpan', gagal: 'Nilai belum tersimpan, dicoba lagi' }[k];
+    simpanan.className = `chip ${{ simpan: 'abu', tersimpan: 'hijau', gagal: 'oranye', login: 'oranye' }[k]}`;
+    simpanan.textContent = { simpan: 'Menyimpan nilai…', tersimpan: 'Nilai tersimpan', gagal: 'Nilai belum tersimpan, dicoba lagi', login: 'Login habis. ' }[k];
+    if (k === 'login') simpanan.append(h('a', { href: `${DASHBOARD}#/masuk`, target: '_blank', rel: 'noopener' }, 'Masuk lagi di tab baru'));
     simpanan.title = galat ?? '';
     if (k === 'tersimpan' && wasit?.meta?.status === 'selesai') catatRuang(s.kode, true);
   };

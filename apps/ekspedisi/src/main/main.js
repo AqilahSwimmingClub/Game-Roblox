@@ -3,9 +3,11 @@ import './gaya.css';
 import { LARI_CEPAT_DETIK, NAMA_ZONA, STREAK, TIM, hitungSkor, jawabDari, menit, sisaWaktu, statusMisi, urutkanTim } from '../aturan.js';
 import { warnaPeserta } from '../data/bot-dasar.js';
 import { bacaPosisi, karakterPeserta, karakterSah } from '../data/karakter.js';
+import { AWALAN } from '../data/nama.js';
 import { Sesi } from '../data/sesi.js';
 import { CUACA, MUSIM, iklimPada } from '../dunia/cuaca.js';
 import { el, h, ikon, konfeti } from '../ui.js';
+import { layarMenyala, pulihkanGrafis, tahanGalat } from '../layar.js';
 import { bukaKuis } from './kuis.js';
 import { pilihKarakter } from './pilih.js';
 import { ingat, ingatRuang, keLobi, lupakanRuang, mulaiLobi, putarHP } from './lobi.js';
@@ -23,6 +25,7 @@ const siap3D = (async () => {
   const dunia = new Dunia(el('kanvas'), kualitas);
   mesin = { udaraDetik: UDARA_DETIK, JUMLAH_SATWA, dunia, rombongan: new Rombongan(dunia), Misi3D, Pemain, Kendali, pulau, peta };
   putaran();
+  pulihkanGrafis(el('kanvas'), { nama: AWALAN, boleh: () => !main?.podium, sebelum: () => main?.catatPosisi(), ringankan: () => ingat.tulis('grafis', 'rendah') });
   return mesin;
 })();
 siap3D.catch((e) => {
@@ -35,7 +38,7 @@ function putaran() {
   const { dunia, rombongan } = mesin;
   let lalu = performance.now();
   let t = 0;
-  dunia.renderer.setAnimationLoop((n) => {
+  dunia.renderer.setAnimationLoop(tahanGalat((n) => {
     const dt = Math.min(0.1, (n - lalu) / 1000);
     lalu = n;
     t += dt;
@@ -54,7 +57,7 @@ function putaran() {
     main?.misi?.gambar(t, dt);
     rombongan.gambar(dt, dunia.kamera);
     dunia.gambar(dt, fokus);
-  });
+  }));
 }
 
 // ================= permainan =================
@@ -67,6 +70,7 @@ async function masukRuang(t, kode, siapa, { sendiri = false } = {}) {
     await sesi.gabung(siapa); // selama memilih, guru bisa saja melepas siswa atau mengakhiri permainan
   }
   ingatRuang(sesi, siapa, sendiri);
+  layarMenyala();
   app.querySelector('.layar-lobi')?.append(h('div', { class: 'memuat' }, 'Menyiapkan pulau…'));
   await siap3D;
   main = new Permainan(sesi, siapa, sendiri);
@@ -112,7 +116,7 @@ class Permainan {
 
     sesi.pantau('meta', (m) => this.#meta(m));
     sesi.pantau('peserta', (v) => this.#peserta(v ?? {}));
-    sesi.pantau('hadir', (v) => ((this.hadir = v ?? {}), this.#teman()));
+    sesi.pantau('hadir', (v) => ((this.hadir = v ?? {}), sesi.jagaHadir(v), this.#teman()));
     sesi.pantau('pos', (v) => ((this.posisi = v ?? {}), this.#teman()));
     sesi.pantau('papan', (v) => ((this.papan = v ?? []), this.#skor()));
     sesi.pantau(`jawab/${sesi.uid}`, (v) => this.#jawabMasuk(v ?? {}));
@@ -270,14 +274,15 @@ class Permainan {
     this.#skor();
   }
   async #pasangSoal() {
-    // beberapa kali dicoba: aturan database baru membuka soal sesaat setelah status berubah
-    for (let i = 0; i < 6; i++) {
+    // dicoba terus: aturan database baru membuka soal sesaat setelah status berubah, dan sinyal kelas bisa putus tepat saat mulai
+    for (let i = 0; this.jam !== null; i++) {
       try {
         this.soal = (await this.sesi.toko.baca(`${this.sesi.akar}/soal`)) ?? {};
         break;
       } catch (e) {
-        if (i === 5) throw e;
-        await new Promise((r) => setTimeout(r, 700));
+        if (i === 8) this.kabarkan('Soal belum termuat. Periksa sinyalmu, sedang dicoba lagi…');
+        console.warn('soal', e?.message);
+        await new Promise((r) => setTimeout(r, Math.min(3000, 700 + i * 300)));
       }
     }
     this.poin = Object.fromEntries(Object.entries(this.soal).map(([id, s]) => [id, s.poin]));
@@ -329,8 +334,15 @@ class Permainan {
   }
   #peserta(v) {
     this.peserta = v;
-    if (v[this.sesi.uid]) this.terdaftar = true;
+    const aku = v[this.sesi.uid];
+    if (aku) this.terdaftar = true;
     else if (this.terdaftar && this.meta?.status !== 'selesai') return keluar('Guru melepas namamu dari ruang. Kamu bisa masuk lagi.');
+    if (aku?.tim && aku.tim !== this.siapa.tim && !this.podium) {
+      // jawaban dari HP lama milik tim yang lama: ikut kembali ke tim itu
+      this.siapa.tim = aku.tim;
+      ingatRuang(this.sesi, this.siapa, this.sendiri);
+      return location.reload();
+    }
     this.#teman();
   }
   #teman() {
@@ -656,8 +668,12 @@ class Permainan {
     suara.juara();
     konfeti(this.e.atas, 9);
   }
+  catatPosisi() {
+    this.#simpan();
+  }
   tutup() {
     clearInterval(this.jam);
+    this.jam = null;
     this.wasit?.henti();
     this.kelas?.henti();
     this.sesi.tutup();
