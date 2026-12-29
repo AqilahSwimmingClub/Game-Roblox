@@ -1,5 +1,6 @@
 /**
  * Gangguan yang biasa terjadi di kelas, dengan browser terpisah dan Firebase (emulator, lihat tests/ekspedisi/firebase.mjs):
+ * NYATA=1: pakai firebase-config.js yang terpasang (proyek sungguhan) alih-alih emulator; datanya dihapus di akhir.
  * ganti HP di tengah permainan, sinyal putus saat menjawab, tablet guru dimuat ulang, memori grafis habis, tombol ditekan sembarangan.
  */
 import { BASE, catatGalat, harus, peramban } from './alat.mjs';
@@ -11,7 +12,7 @@ const galat = [];
 const buka = async (width, height) => {
   const c = await b.newContext({ viewport: { width, height }, hasTouch: true });
   c.setDefaultTimeout(30_000);
-  await c.route('**/firebase-config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: KONFIG }));
+  if (!process.env.NYATA) await c.route('**/firebase-config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: KONFIG }));
   const p = await c.newPage();
   p.on('pageerror', (e) => galat.push(e.message));
   return p;
@@ -118,4 +119,10 @@ await g.getByRole('button', { name: 'Akhiri', exact: true }).click();
 await Promise.all([ani, budi].map((s) => s.waitForSelector('#nilai-akhir', { timeout: 50_000 })));
 harus(/1 benar dari 30/.test(await ani.textContent('#nilai-akhir')), 'podium di semua HP, nilai dari jawaban saja');
 harus(galat.length === 0, `tanpa galat (${galat.slice(0, 3).join(' | ')})`);
+if (process.env.NYATA) {
+  console.log('kode', kode, await g.evaluate(() => window.EKSPEDISI_FIREBASE.projectId));
+  await g.getByRole('button', { name: 'Tutup' }).click();
+  await g.getByRole('button', { name: 'Sesi baru' }).click();
+  await g.waitForTimeout(2500);
+}
 await b.close();

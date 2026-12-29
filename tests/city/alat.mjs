@@ -4,7 +4,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 export const BASE = process.env.BASE ?? 'http://localhost:4183/city/';
 export const HP = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 };
 export const FOTO = process.env.FOTO;
-export const peramban = () => chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+export const peramban = () => chromium.launch({ ...(process.env.NYATA && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' } } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 export const catatGalat = (p, daftar) => {
   p.on('pageerror', (e) => daftar.push(`${e.message} ${e.stack?.split('\n')[1] ?? ''}`));
   p.on('console', (m) => m.type() === 'error' && !/ERR_|Failed to load resource/.test(m.text()) && daftar.push(m.text()));
