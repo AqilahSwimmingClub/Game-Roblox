@@ -1,6 +1,7 @@
 /** Dunia 3D pulau: cahaya, langit, tanah, laut, tumbuhan, jembatan, candi, gua, dan partikel. */
 import * as THREE from 'three';
 import { bagian, bahan, bola, gumpal, helai, kotak, kotakHalus, satukan, tabung, teksturBercak, teksturKilau, waktu, warna } from './alat.js';
+import { Cuaca3D } from './cuaca3d.js';
 import { Satwa } from './satwa.js';
 import { tambahWilayah } from './wilayah.js';
 import { BATU_GUA, CANDI, GUA, GUNUNG, JEMBATAN, LUAS, MULAI, SEMUA_DERMAGA, TANAMAN, TINGKAT, derau, keJalur, kePantai, keSungai, tinggiJembatan, tinggiTanah, zonaDi } from './pulau.js';
@@ -11,7 +12,6 @@ export const KUALITAS = {
   tinggi: { dpr: 2, bayangan: 2048, ruas: 448, lihat: 260, kabut: 0.0048, tumbuh: 1, partikel: 300, sinar: true, antialias: true, lampu: 3 },
 };
 const KABUT = 0xb9e4e0;
-const AIR = 0x1c93b4;
 const PETAK = 8; // tanah dibagi 8 × 8 petak
 const LIHAT = 300; // lebih jauh dari ini sudah tertutup kabut
 const ARAH_SURYA = new THREE.Vector3(0.55, 0.78, 0.42).normalize();
@@ -39,6 +39,10 @@ export class Dunia {
     this.kamera = new THREE.PerspectiveCamera(58, 1, 0.15, 620);
     this.kilau = teksturKilau();
     this.animasi = [];
+    this.cerah = { value: 1 }; // sinar matahari: 0 saat mendung
+    this.uHujan = { value: 0 };
+    this.uAwan = { value: 0 };
+    this.skalaAwan = 1;
     this.#cahaya();
     this.#langit();
     this.#tanah();
@@ -52,6 +56,7 @@ export class Dunia {
     this.satwa = new Satwa(this);
     if (k.sinar) this.#sinarHutan();
     this.#partikel();
+    this.cuaca = new Cuaca3D(this);
     this.ukur();
     this.pantau = new ResizeObserver(() => this.ukur());
     this.pantau.observe(kanvas.parentElement);
@@ -95,16 +100,15 @@ export class Dunia {
       this.kubah.position.set(this.kamera.position.x, 0, this.kamera.position.z);
     }
     this.#bawahAir(this.kamera.position.y < 0);
+    this.cuaca.gambar(dt, fokus);
     this.renderer.render(this.scene, this.kamera);
   }
 
-  /** Di bawah permukaan: kabut biru, tanpa langit, gelembung menggantikan debu cahaya. */
+  /** Di bawah permukaan: tanpa langit, gelembung menggantikan debu cahaya. Warna kabutnya diatur cuaca. */
   #bawahAir(ya) {
     if (ya === this.selam) return;
     this.selam = ya;
-    this.scene.fog.color.set(ya ? AIR : KABUT);
-    this.scene.fog.density = ya ? 0.026 : this.k.kabut;
-    this.scene.background = ya ? new THREE.Color(AIR) : null;
+    this.scene.background = ya ? new THREE.Color() : null;
     this.kubah.visible = this.awan.visible = !ya;
     this.debu.material.uniforms.air.value = ya ? 1 : 0;
   }
@@ -118,7 +122,7 @@ export class Dunia {
   }
 
   #cahaya() {
-    this.scene.add(new THREE.HemisphereLight(0x9fdcff, 0xb7c46a, 1.85));
+    this.scene.add((this.cahayaLangit = new THREE.HemisphereLight(0x9fdcff, 0xb7c46a, 1.85)));
     const s = (this.surya = new THREE.DirectionalLight(0xfff0cf, 2.7));
     s.position.copy(ARAH_SURYA).multiplyScalar(70);
     if (this.k.bayangan) {
@@ -137,14 +141,24 @@ export class Dunia {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { surya: { value: ARAH_SURYA } },
-      vertexShader: 'varying vec3 a; void main(){ a = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 a; uniform vec3 surya;
+      uniforms: { surya: { value: ARAH_SURYA }, lawan: { value: new THREE.Vector3(-ARAH_SURYA.x, -0.1, -ARAH_SURYA.z).normalize() }, kabut: { value: new THREE.Color(KABUT) }, mendung: { value: 0 }, pelangi: { value: 0 }, kilat: { value: 0 } },
+      vertexShader: 'varying vec3 a; void main(){ a = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec3 a; uniform vec3 surya; uniform vec3 lawan; uniform vec3 kabut; uniform float mendung; uniform float pelangi; uniform float kilat;
         void main(){ vec3 d = normalize(a); float t = clamp(d.y, 0., 1.);
           vec3 c = mix(vec3(.74,.92,.90), vec3(.36,.73,.95), smoothstep(0., .28, t));
           c = mix(c, vec3(.13,.45,.84), smoothstep(.22, .95, t));
           float s = max(dot(d, surya), 0.);
-          c += vec3(1.,.87,.6) * (pow(s, 8.) * .22 + pow(s, 420.) * 1.6);
+          c += vec3(1.,.87,.6) * (pow(s, 8.) * .22 + pow(s, 420.) * 1.6) * (1. - mendung);
+          if (mendung > .001) {
+            float g = sin(d.x * 5. + sin(d.z * 7.)) * sin(d.z * 6. + sin(d.x * 4.) * 1.4) + .5 * sin(d.x * 13. + d.z * 9.) * sin(d.z * 15. - d.x * 6.);
+            c = mix(c, kabut * (1. - smoothstep(.0, .5, t) * (.28 + g * .1)), mendung);
+          }
+          if (pelangi > .001) {
+            float b = (acos(clamp(dot(d, lawan), -1., 1.)) - .66) / .085; // 0 = ungu (dalam), 1 = merah (luar)
+            vec3 w = clamp(abs(mod((1. - b) * 4.6 + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.);
+            c = mix(c, w * .85 + .12, smoothstep(-.05, .2, b) * smoothstep(1.05, .85, b) * smoothstep(-.02, .12, d.y) * pelangi * .5);
+          }
+          c += vec3(.75, .8, 1.) * kilat * .22;
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
         }`,
@@ -161,7 +175,7 @@ export class Dunia {
         const a = c.a + t * 0.0025;
         sementara.position.set(Math.cos(a) * c.r, c.y, Math.sin(a) * c.r);
         sementara.rotation.set(0, -a + 1.57, 0);
-        sementara.scale.setScalar(c.s);
+        sementara.scale.setScalar(c.s * this.skalaAwan);
         sementara.updateMatrix();
         m.setMatrixAt(i, sementara.matrix);
       });
@@ -201,7 +215,7 @@ export class Dunia {
       if (y < -0.7) c.lerp(C.dasar, halus(-0.7 - y, 0, 1.1));
       return c.multiplyScalar(0.93 + r2 * 0.12);
     };
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: teksturBercak(150) });
+    const mat = (this.matTanah = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: teksturBercak(150) }));
     mat.onBeforeCompile = (s) => {
       // jala cahaya yang bergerak di dasar laut
       s.uniforms.uWaktu = waktu;
@@ -299,20 +313,31 @@ export class Dunia {
     const mat = new THREE.MeshStandardMaterial({ color: 0x35cbbd, transparent: true, roughness: 0.16, metalness: 0.05, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uWaktu = waktu;
-      s.uniforms.dalam = { value: dalam };
+      Object.assign(s.uniforms, { dalam: { value: dalam }, uHujan: this.uHujan, uAwan: this.uAwan });
       const ambil = `(texture2D(dalam, (vXZ / ${LUAS.toFixed(1)} + .5) * ${((n - 1) / n).toFixed(6)} + ${(0.5 / n).toFixed(6)}).r)`;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uWaktu;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uWaktu; uniform float uAwan;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vXZ = position.xz;
-          transformed.y += (sin(position.x * .16 + uWaktu * 1.1) + sin(position.z * .21 - uWaktu * .9)) * .05;`);
+          transformed.y += (sin(position.x * .16 + uWaktu * 1.1) + sin(position.z * .21 - uWaktu * .9)) * (.05 + uAwan * .06);`);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uWaktu; uniform sampler2D dalam;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uWaktu; uniform float uHujan; uniform float uAwan; uniform sampler2D dalam;')
         .replace('#include <normal_fragment_maps>', `
           vec2 q = vXZ; float T = uWaktu;
           float gx = cos(q.x*.9 + T*1.3 + sin(q.y*.5)) * .5 + cos(q.x*2.3 - q.y*1.1 + T*1.9) * .3 + cos((q.x+q.y)*3.7 - T*2.6)*.16;
           float gz = cos(q.y*.8 - T*1.1 + sin(q.x*.6)) * .5 + cos(q.y*2.6 + q.x*1.3 - T*1.7) * .3 + cos((q.y-q.x)*3.3 + T*2.3)*.16;
           float redup = 1. / (1. + length(vViewPosition) * .03);
+          gx *= 1. + uAwan * .8; gz *= 1. + uAwan * .8;
+          if (uHujan > .02 && length(vViewPosition) < 45.) {
+            // lingkaran riak kecil tempat titik hujan jatuh
+            vec2 sel = floor(vXZ * .9); vec2 r = fract(vXZ * .9) - .5;
+            float h = fract(sin(dot(sel, vec2(12.9, 78.2))) * 4375.5);
+            float u = fract(uWaktu * 1.3 + h * 7.);
+            vec2 e = r - (vec2(h, fract(h * 17.)) - .5) * .4;
+            float j = length(e);
+            float riak = sin((j - u * .4) * 55.) * smoothstep(.09, 0., abs(j - u * .4)) * (1. - u) * uHujan * 3.;
+            gx += e.x / max(j, .01) * riak; gz += e.y / max(j, .01) * riak;
+          }
           normal = normalize(normal + (viewMatrix * vec4(gx, 0., gz, 0.)).xyz * .17 * redup);`)
         .replace('#include <color_fragment>', `
           float vDalam = ${ambil};
@@ -320,6 +345,7 @@ export class Dunia {
           float d = max(vDalam, 0.);
           diffuseColor.rgb = mix(vec3(.36,.87,.78), vec3(.02,.47,.60), smoothstep(.2, 4.6, d));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.01,.27,.48), smoothstep(5., 12., d));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .5, .2))) * vec3(.8, .95, 1.), uAwan * .5);
           float tepi = vDalam + sin(vXZ.x * .7 + vXZ.y * .4) * .07;
           float gel = sin(tepi * 6.5 - uWaktu * 1.25 + sin(vXZ.x * .21) * 1.6);
           float busa = smoothstep(.72, .97, gel) * (1. - smoothstep(.15, 1.15, tepi)) + (1. - smoothstep(.0, .13, tepi)) * .8;
@@ -606,7 +632,7 @@ export class Dunia {
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
-      uniforms: { uWaktu: waktu },
+      uniforms: { uWaktu: waktu, cerah: this.cerah },
       vertexShader: `varying vec2 u; varying float f; varying float jarak;
         void main(){ u = uv; vec4 dasar = modelMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
           f = dasar.x; vec3 k = normalize(vec3(cameraPosition.x - dasar.x, 0., cameraPosition.z - dasar.z));
@@ -614,8 +640,8 @@ export class Dunia {
           vec3 p = dasar.xyz + kanan * position.x * lebar + vec3(${ARAH_SURYA.x.toFixed(3)}, ${ARAH_SURYA.y.toFixed(3)}, ${ARAH_SURYA.z.toFixed(3)}) * position.y * tinggi;
           jarak = distance(cameraPosition, dasar.xyz);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-      fragmentShader: `varying vec2 u; varying float f; varying float jarak; uniform float uWaktu;
-        void main(){ float a = smoothstep(0., .5, u.x) * smoothstep(1., .5, u.x) * smoothstep(0., .18, u.y) * smoothstep(1., .45, u.y);
+      fragmentShader: `varying vec2 u; varying float f; varying float jarak; uniform float uWaktu; uniform float cerah;
+        void main(){ float a = cerah * smoothstep(0., .5, u.x) * smoothstep(1., .5, u.x) * smoothstep(0., .18, u.y) * smoothstep(1., .45, u.y);
           a *= (.16 + .06 * sin(uWaktu * .6 + f)) * smoothstep(3., 12., jarak) * smoothstep(75., 45., jarak);
           gl_FragColor = vec4(1., .93, .66, a); }`,
     });
@@ -644,7 +670,7 @@ export class Dunia {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uWaktu: waktu, peta: { value: this.kilau }, rapat: { value: this.dprDasar }, air: { value: 0 } },
+      uniforms: { uWaktu: waktu, peta: { value: this.kilau }, rapat: { value: this.dprDasar }, air: { value: 0 }, cerah: this.cerah },
       vertexShader: `uniform float uWaktu; uniform float rapat; uniform float air; varying float a;
         void main(){ vec3 pusat = modelMatrix[3].xyz; vec3 q = position;
           q.x += uWaktu * .5 + sin(uWaktu * .4 + position.y) * 1.2; q.y = q.y * .25 + sin(uWaktu * .5 + position.x) * .7; q.z += cos(uWaktu * .35 + position.x) * 1.2;
@@ -653,7 +679,7 @@ export class Dunia {
           vec4 v = viewMatrix * vec4(pusat + q, 1.);
           a = (.45 + .55 * sin(uWaktu * 1.4 + position.x * 9.)) * smoothstep(22., 15., length(q.xz));
           gl_PointSize = rapat * (55. + 35. * fract(position.x * 7.)) / max(1., -v.z); gl_Position = projectionMatrix * v; }`,
-      fragmentShader: 'uniform sampler2D peta; uniform float air; varying float a; void main(){ gl_FragColor = vec4(mix(vec3(1., .95, .62), vec3(.7, .95, 1.), air), texture2D(peta, gl_PointCoord).a * max(a, 0.) * .8); }',
+      fragmentShader: 'uniform sampler2D peta; uniform float cerah; uniform float air; varying float a; void main(){ gl_FragColor = vec4(mix(vec3(1., .95, .62), vec3(.7, .95, 1.), air), texture2D(peta, gl_PointCoord).a * max(a, 0.) * .8 * max(cerah, air)); }',
     });
     this.debu = new THREE.Points(g, mat);
     this.debu.frustumCulled = false;

@@ -90,12 +90,13 @@ h1, h2, p { margin: 0; }
 .angka .peringkat { font-size: .88rem; font-weight: 700; }
 .kartu-misi { right: var(--kanan); display: flex; align-items: center; gap: .9rem; font-variant-numeric: tabular-nums; pointer-events: auto; padding-block: .3rem; padding-right: .35rem; }
 .kartu-misi .waktu { display: inline-flex; gap: .3rem; align-items: center; }
+.kartu-misi .cuaca { display: inline-flex; }
 .kartu-misi .genting { color: #ffe28a; }
 .menu { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: rgb(255 255 255 / .18); color: #fff; }
 .petunjuk { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); border-radius: 99px; padding: .4rem 1rem; font-weight: 700; font-size: .92rem; white-space: nowrap; display: flex; gap: .5rem; align-items: center; }
 .petunjuk.tunggu { top: 74px; white-space: normal; text-align: center; max-width: 80vw; }
 .petunjuk .panah { font-style: normal; color: var(--kuning); display: inline-block; }
-@media (max-width: 760px) { .petunjuk { top: 78px; left: var(--kiri); transform: none; } .petunjuk.tunggu { left: 50%; transform: translateX(-50%); width: max-content; } }
+@media (max-width: 900px) { .petunjuk { top: 78px; left: var(--kiri); transform: none; } .petunjuk.tunggu { left: 50%; transform: translateX(-50%); width: max-content; } }
 .cepat { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); padding: .25rem .9rem; border-radius: 99px; background: #ff7a2e; color: #2b0f00; font-weight: 800; }
 .putus { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: #a92f22; color: #fff; border-radius: 10px; padding: .35rem .9rem; font-weight: 600; z-index: 4; }
 .stik { position: absolute; left: calc(var(--kiri) + 6px); bottom: calc(var(--bawah) + 4px); width: 132px; height: 132px; border-radius: 50%; pointer-events: auto; touch-action: none; display: grid; place-items: center; }
@@ -128,6 +129,7 @@ h1, h2, p { margin: 0; }
 .kabar-isi { padding: .5rem 1.2rem; border-radius: 14px; background: rgb(12 44 52 / .82); color: #fff; font-weight: 700; text-align: center; max-width: 80vw; animation: muncul .3s ease-out; }
 .kabar:has(.satwa) { top: auto; left: calc(var(--kiri) + 264px); right: calc(var(--kanan) + 168px); bottom: var(--bawah); pointer-events: none; }
 .kabar-isi.satwa { max-width: 24rem; padding: .4rem .8rem; background: #1d6b46; font-size: 1rem; line-height: 1.25; }
+.kabar-isi.cuaca { background: #1f5877; }
 .kabar-isi.satwa p { margin: .1rem 0 0; font-size: .82rem; font-weight: 600; }
 .kabar-isi.satwa small { white-space: nowrap; font-size: .78rem; }
 @media (orientation: portrait) { .kabar:has(.satwa) { inset: 17% 0 auto; } }

@@ -63,8 +63,58 @@ const HEWAN = {
   paus: [[180, 330, 0, 1.4, 'sine', 0.24], [330, 150, 1.3, 1.6, 'sine', 0.22]],
 };
 suara.satwa = (jenis, keras = 1) => HEWAN[jenis]?.forEach(([a, b, t, l, tipe, k]) => nada(a, t, l, { tipe, keras: Math.max(0.001, k * keras), ke: b }));
+/** Derau panjang yang diulang; `lembut` 0..1 = makin berat bunyinya. */
+function derau(lembut) {
+  const b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  let l = 0;
+  for (let i = 0; i < d.length; i++) d[i] = l = l * lembut + (Math.random() * 2 - 1) * (1 - lembut) * (1 + lembut * 3);
+  return b;
+}
+let rintik;
+/** Bunyi hujan yang terus-menerus; kuat 0..1. */
+export function hujan(kuat) {
+  if (!ctx || (!rintik && kuat < 0.02)) return;
+  if (!rintik) {
+    const s = ctx.createBufferSource();
+    s.buffer = derau(0.35);
+    s.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 2300;
+    f.Q.value = 0.4;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    s.connect(f).connect(g).connect(induk);
+    s.start();
+    rintik = { g, kuat: 0 };
+  }
+  if (Math.abs(rintik.kuat - kuat) < 0.02) return;
+  rintik.kuat = kuat;
+  rintik.g.gain.setTargetAtTime(kuat < 0.03 ? 0 : kuat * 0.2, ctx.currentTime, 0.4);
+}
+/** Gemuruh guntur dari jauh: pelan-pelan masuk, tidak mengagetkan. */
+export function guntur() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const s = ctx.createBufferSource();
+  s.buffer = derau(0.97);
+  const f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(260, t);
+  f.frequency.exponentialRampToValueAtTime(70, t + 2.8);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.8, t + 0.25);
+  g.gain.exponentialRampToValueAtTime(0.35, t + 0.8);
+  g.gain.exponentialRampToValueAtTime(0.5, t + 1.1);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.9);
+  s.connect(f).connect(g).connect(induk);
+  s.start(t);
+  s.stop(t + 3);
+}
 /** Debur ombak dan kicau burung; kencangnya mengikuti jarak ke laut (0..1). */
-export function suasana(laut) {
+export function suasana(laut, kicau = true) {
   if (!ctx) return;
   if (!latar) {
     const b = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
@@ -88,7 +138,7 @@ export function suasana(laut) {
   }
   latar.g.gain.setTargetAtTime(0.05 + laut * 0.3, ctx.currentTime, 0.6);
   latar.lg.gain.setTargetAtTime(0.03 + laut * 0.16, ctx.currentTime, 0.6);
-  if (laut < 0.5 && ctx.currentTime > latar.kicau) {
+  if (kicau && laut < 0.5 && ctx.currentTime > latar.kicau) {
     latar.kicau = ctx.currentTime + 3 + Math.random() * 6;
     const f = 2100 + Math.random() * 1100;
     for (let i = 0; i < 3; i++) nada(f, i * 0.13, 0.09, { tipe: 'sine', keras: 0.035, ke: f * 1.25 });

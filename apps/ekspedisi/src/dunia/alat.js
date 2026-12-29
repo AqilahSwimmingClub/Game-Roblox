@@ -98,13 +98,16 @@ export function helai(panjang, lebar, turun, ruas = 5, lipat = 0.25) {
 }
 
 export const waktu = { value: 0 };
+/** Kencangnya angin; 1 = biasa. Diatur oleh cuaca. */
+export const angin = { value: 1 };
 /** Material standar; `angin` membuat daun bergoyang di kartu grafis (tanpa beban CPU). */
-export function bahan({ angin = 0, ...o } = {}) {
+export function bahan({ angin: ayun = 0, ...o } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...o });
-  if (angin) {
+  if (ayun) {
     m.onBeforeCompile = (s) => {
       s.uniforms.uWaktu = waktu;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWaktu;').replace(
+      s.uniforms.uAngin = angin;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWaktu; uniform float uAngin;').replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -112,12 +115,12 @@ export function bahan({ angin = 0, ...o } = {}) {
         #else
           float fase = 0.;
         #endif
-        float ayun = ${angin.toFixed(3)} * max(0., position.y - .2);
+        float ayun = ${ayun.toFixed(3)} * uAngin * max(0., position.y - .2);
         transformed.x += sin(uWaktu * 1.5 + fase) * ayun;
         transformed.z += cos(uWaktu * 1.15 + fase * 1.7) * ayun * .7;`,
       );
     };
-    m.customProgramCacheKey = () => `angin${angin}`;
+    m.customProgramCacheKey = () => `angin${ayun}`;
   }
   return m;
 }
