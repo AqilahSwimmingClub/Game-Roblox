@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import { defineConfig } from 'vite';
 
-/** Pengaturan Firebase, alamat server, dan logo cukup satu salinan: milik Ekspedisi Pulau. */
+/** Alamat server dan logo cukup satu salinan: milik Ekspedisi Pulau. Proyek Firebase-nya sendiri: public/firebase-config.js. */
 const BERSAMA = new URL('../ekspedisi/public/', import.meta.url);
-const daftar = ['firebase-config.js', 'eduverse-config.js', ...fs.readdirSync(new URL('merek/', BERSAMA)).map((f) => `merek/${f}`)];
+const daftar = ['eduverse-config.js', ...fs.readdirSync(new URL('merek/', BERSAMA)).map((f) => `merek/${f}`)];
 const bersama = {
   name: 'berkas-bersama',
   configureServer(s) {
@@ -15,7 +15,7 @@ const bersama = {
     });
   },
   // berkasnya tidak ada di folder public sendiri, jadi Vite tidak menambahkan awalan alamatnya
-  transformIndexHtml: { order: 'post', handler: (html) => html.replace(/(src|href)="\/(merek\/|firebase-config|eduverse-config)/g, '$1="/racing/$2') },
+  transformIndexHtml: { order: 'post', handler: (html) => html.replace(/(src|href)="\/(merek\/|eduverse-config)/g, '$1="/racing/$2') },
   generateBundle() {
     for (const f of daftar) this.emitFile({ type: 'asset', fileName: f, source: fs.readFileSync(new URL(f, BERSAMA)) });
   },

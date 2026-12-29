@@ -16,7 +16,7 @@ export const cek = (n, ok, info = '') => {
   console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : ` → ${JSON.stringify(info)}`}`);
 };
 export const galat = [];
-export const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+export const b = await pw.chromium.launch({ ...(process.env.NYATA && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' } } : {}), args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 export const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 ctx.setDefaultTimeout(15_000);
 export const halaman = async (nama, ukuran) => {

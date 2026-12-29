@@ -99,7 +99,7 @@ Sudah terpasang ke proyek Firebase `ekspedisi-pulau`. Langkah di bawah hanya per
 7. Bangun dan pasang ulang. Tulisan "Mode Demo" di halaman guru hilang bila berhasil.
 
 Nilai di `firebaseConfig` memang terlihat oleh siapa pun yang membuka halaman; yang mengamankan data adalah `database.rules.json`.
-Paket gratis dibatasi 100 perangkat tersambung bersamaan dan 10 GB unduhan per bulan. Posisi pemain dikirim paling sering sekali per detik supaya hemat.
+Paket gratis dibatasi 100 perangkat tersambung bersamaan dan 10 GB unduhan per bulan. Batas itu berlaku per proyek, jadi Djawas Racing memakai proyek kedua, `djawas-eduplay-2` (`apps/racing/public/firebase-config.js`). Aturan database kedua proyek harus sama. Satu proyek cukup untuk dua kelas (2 × 34 perangkat) bersamaan. Posisi pemain dikirim paling sering sekali per detik supaya hemat.
 
 **Perlu diketahui**
 
