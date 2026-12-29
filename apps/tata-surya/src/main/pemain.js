@@ -131,6 +131,7 @@ export class Pemain {
       this.goyang = (this.goyang ?? 0) + dt;
       const dasar = max(h(j.x, j.z), (h(j.x + s * l, j.z + c * l) + h(j.x - s * l, j.z - c * l)) / 2);
       j.y += (dasar - j.y) * min(1, dt * (J.melayang ? 9 : 14)) + J.melayang + (J.melayang ? sin(this.goyang * 2.4) * 0.002 : 0);
+      j.y = max(j.y, dasar + J.melayang - 0.12);
       const mx = atan2(h(j.x - s * l, j.z - c * l) - h(j.x + s * l, j.z + c * l), 2 * l);
       const mz = atan2(h(j.x + c * l, j.z - s * l) - h(j.x - c * l, j.z + s * l), 2 * l);
       const belok = beda(j.arah, arah0) / max(dt, 0.001);
@@ -140,7 +141,9 @@ export class Pemain {
       this.kecepatan = this.laju;
       if (bebas) this.aman = { x: j.x, z: j.z };
     } else {
-      const v = kuat * (k.lari ? LARI : JALAN) * (this.cepat ? 1.6 : 1);
+      // menanjak curam lebih lambat
+      const naik = this.diTanah && kuat ? (tinggi(id, o.x + sin(tuju), o.z + cos(tuju)) - tinggi(id, o.x, o.z)) : 0;
+      const v = kuat * (k.lari ? LARI : JALAN) * (this.cepat ? 1.6 : 1) * max(0.45, min(1, 1.45 - naik * 0.7));
       this.kecepatan = v;
       if (kuat) {
         o.arah = putar(o.arah, tuju, dt * 11);
@@ -149,7 +152,7 @@ export class Pemain {
       }
       const h = tinggi(id, o.x, o.z);
       if (this.diTanah && h - o.y > -0.7) {
-        o.y += (h - o.y) * min(1, dt * 20);
+        o.y = max(h - 0.1, o.y + (h - o.y) * min(1, dt * 20)); // menanjak kencang pun kaki tidak terbenam
         if (h > HAMPA) this.aman = { x: o.x, z: o.z };
         const b = tempat(id).bantal.find((b) => hypot(b.x - o.x, b.z - o.z) < (b.uap ? 1.7 : 1.4));
         if (b) {
@@ -162,6 +165,8 @@ export class Pemain {
         const y0 = o.y;
         o.y += this.vy * dt;
         // mendarat; di Jupiter hanya bila memang turun menembus permukaan platform
+        // terbang ke arah lereng yang menanjak: ikut naik di permukaannya, tidak menembus bukit
+        if (this.vy > 0 && o.y < h && y0 >= h - 3) o.y = h;
         if (this.vy <= 0 && o.y <= h && (id !== 'jupiter' || y0 >= h - 1)) {
           if (this.vy < -3) kejadian = 'mendarat';
           o.y = h;
@@ -187,7 +192,7 @@ export class Pemain {
     const jauh = (this.naik ? KENDARAAN[this.naik.jenis].jauh : 6) + min(2.2, (this.kecepatan ?? 0) * 0.07);
     const cp = cos(this.pitch);
     const tuju = { x: o.x + sin(this.yaw) * jauh * cp, y: o.y + 1.6 + sin(this.pitch) * jauh, z: o.z + cos(this.yaw) * jauh * cp };
-    for (const f of [0.35, 0.7, 1]) {
+    for (const f of [0.2, 0.4, 0.6, 0.8, 1]) {
       const h = tinggi(this.id, o.x + (tuju.x - o.x) * f, o.z + (tuju.z - o.z) * f) + 0.55;
       const y = o.y + 1.6 + (tuju.y - o.y - 1.6) * f;
       if (y < h) tuju.y += (h - y) / f;
@@ -203,6 +208,7 @@ export class Pemain {
     p.x += (tuju.x - p.x) * a;
     p.y += (tuju.y - p.y) * (1 - Math.exp(-dt * 8));
     p.z += (tuju.z - p.z) * a;
+    p.y = max(p.y, tinggi(this.id, p.x, p.z) + 0.4);
     p.fx += (o.x - p.fx) * min(1, a * 1.4);
     p.fy += (o.y + 1.55 - p.fy) * (1 - Math.exp(-dt * 10));
     p.fz += (o.z - p.fz) * min(1, a * 1.4);

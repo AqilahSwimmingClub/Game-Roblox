@@ -13,6 +13,7 @@ const SUDUT = {
   a: [[4, 3.2, 14], [0, -6, 5], orang],
   b: [[-7, 2.4, 9], [6, -6, 4], [{ x: 0, z: 3, arah: 0.7, gerak: 'NAIK' }, { x: -4.6, z: 5.6, arah: 0.2, gerak: 'd', k: 13 }]],
   c: [[60, 26, 74], [0, -8, 0], []],
+  d: [[-24, 3, -150], [-14, -166, 2], [{ x: -18, z: -160, arah: 3, gerak: 'l', fase: 1 }]],
 };
 /** Tempat bernama: node alat/lihat.mjs <folder> bulan tempat */
 if (process.argv[4] === 'tempat') {

@@ -85,16 +85,16 @@ const KAWAH = (() => {
   return l;
 })();
 function bulan(x, z) {
-  let y = lapis(x, z, 34) * 7 + lapis(x, z, 13) * 1.7 + lapis(x, z, 5) * 0.32;
+  let y = lapis(x, z, 34) * 6 + lapis(x, z, 13) * 1.1 + lapis(x, z, 5) * 0.32;
   for (const c of KAWAH) {
     const [dx, dz, luar] = [x - c.x, z - c.z, c.r * 1.9];
     if (dx > luar || dx < -luar || dz > luar || dz < -luar) continue;
     const d = hypot(dx, dz) / c.r;
     if (d > 1.9) continue;
-    const bibir = Math.exp(-((d - 1) ** 2) * (d < 1 ? 26 : 7)) * c.r * 0.13;
-    y = campur(y, (d < 1 ? (max(d, 0.32) ** 2 - 1) * c.r * 0.27 : 0) + bibir + y * 0.4, d < 1 ? 1 : max(0, 1 - (d - 1) / 0.9)) ;
+    const bibir = Math.exp(-((d - 1) ** 2) * (d < 1 ? 26 : 7)) * c.r * 0.095;
+    y = campur(y, (d < 1 ? (max(d, 0.32) ** 2 - 1) * c.r * 0.2 : 0) + bibir + y * 0.4, d < 1 ? 1 : max(0, 1 - (d - 1) / 0.9)) ;
   }
-  return ratakan('bulan', x, z, y * datar(x, z)) + pagar(x, z, 34);
+  return ratakan('bulan', x, z, y * datar(x, z)) + pagar(x, z, 30);
 }
 
 // ---------- Mars ----------

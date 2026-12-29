@@ -640,6 +640,7 @@ class Permainan {
       const dasar = tinggi(id, o.x, o.z);
       const y = o.tuju.y ?? (dasar < HAMPA + 1 ? o.y : dasar) + (o.gerak === 'h' ? 0.45 : 0);
       o.y += (y - o.y) * Math.min(1, dt * 10);
+      if (dasar > HAMPA + 1 && (id !== 'jupiter' || o.y > dasar - 2)) o.y = Math.max(o.y, dasar - 0.1);
       o.tanah = dasar;
     }
     this.pemain.kamera(semesta.kamera, dt);

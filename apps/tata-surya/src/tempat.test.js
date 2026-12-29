@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { Pemain } from './main/pemain.js';
+import { acakBenih } from '../../ekspedisi/src/aturan.js';
 import { misiUntuk } from './atur.js';
 import { BATAS, HAMPA, JEMBATAN, MULAI, PLANET, PLATFORM, ROKET, gerakkan, letakMisi, platformDi, rute, rutePlanet, tempat, tinggi } from './dunia/tempat.js';
 
@@ -55,6 +57,25 @@ describe.each(PLANET.map((p) => p.id))('%s', (id) => {
     }
     // dua misi pertama sudah tidak berdempetan
     expect(Math.hypot(t.titik[0].x - t.titik[1].x, t.titik[0].z - t.titik[1].z)).toBeGreaterThan(45);
+  });
+  it('tidak pernah masuk ke dalam tanah saat lari, melompat, dan mengemudi', () => {
+    if (id === 'jupiter') return;
+    const acak = acakBenih(8);
+    for (let k = 0; k < 16; k++) {
+      const o = {};
+      const p = new Pemain(o);
+      p.tiba(id);
+      p.pindah((acak() - 0.5) * 300, (acak() - 0.5) * 300);
+      if (k % 2) p.panggil(), p.naikTurun();
+      let a = acak() * 6;
+      for (let i = 0; i < 700; i++) {
+        if (acak() < 0.03) a += acak() - 0.5;
+        if (acak() < 0.05) p.lompat();
+        p.yaw = a + Math.PI;
+        p.langkah(1 / 30, { x: 0, y: 1, lari: true, geser: [0, 0] });
+        expect(tinggi(id, o.x, o.z) - o.y).toBeLessThan(0.3);
+      }
+    }
   });
   it('semua misi bisa didatangi dari titik mulai, dan roket bisa dicapai dari semua misi', () => {
     const jalan = (dari, ke, cukup) => {
