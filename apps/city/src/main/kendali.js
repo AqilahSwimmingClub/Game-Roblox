@@ -43,7 +43,7 @@ export class Kendali {
     const geser = this.geser.ambil();
     if (this.kaki) {
       const T = (k) => (this.tekan.has(k) ? 1 : 0);
-      return { geser, jx: this.stik.x || T('kanan') - T('kiri'), jy: -this.stik.y || T('gas') - T('rem'), belok: 0, gas: 0, rem: false, drift: ada('drift'), nitro: this.tekan.has('s-gas') || ada('nitro'), naik: ada('naik') ? 1 : 0 };
+      return { geser, jx: this.stik.x || T('kanan') - T('kiri'), jy: -this.stik.y || T('gas') - T('rem'), belok: 0, gas: 0, rem: false, drift: ada('drift'), nitro: this.tekan.has('s-gas') || ada('nitro'), naik: (ada('naik') ? 1 : 0) - (ada('turun') ? 1 : 0) };
     }
     return { geser, belok: setirHalus(this.stik.x) || (ada('kanan') ? 1 : 0) - (ada('kiri') ? 1 : 0), gas: ada('gas') || (this.otomatis && !rem) ? 1 : 0, rem, drift: ada('drift'), nitro: ada('nitro'), naik: (ada('naik') ? 1 : 0) - (ada('turun') ? 1 : 0) };
   }

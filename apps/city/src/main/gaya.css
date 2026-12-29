@@ -60,7 +60,7 @@ html, body { background: #123a5e; }
 .aksi-kota .turun { grid-area: turun; background: rgb(18 92 170 / .86); }
 .aksi-kota .kecil[aria-label^=Reset] { grid-area: reset; }
 .aksi-kota .kecil:is([aria-label^=Turun], [aria-label^=Naik]) { grid-area: keluar; background: rgb(20 128 88 / .86); }
-.aksi-kota.kaki { grid-template-areas: "keluar reset ganti item" ". . drift gas" ". . naik gas"; }
+.aksi-kota.kaki { grid-template-areas: "keluar reset ganti item" ". . drift gas" ". turun naik gas"; }
 .aksi-kota.kaki .naik { grid-area: naik; }
 .aksi-kota .kecil[aria-label^=Ganti] { grid-area: ganti; }
 .aksi-kota .slot-item { grid-area: item; width: clamp(68px, 20vh, 84px); height: clamp(68px, 20vh, 84px); border-radius: 20px; }
@@ -159,3 +159,7 @@ html, body { background: #123a5e; }
 @media (max-width: 760px) and (orientation: landscape) { .aksi-kota { gap: 7px; } .aksi-kota .bulat:not(.gas, .slot-item, .kecil) { width: 54px; height: 54px; } .kota .data-saya { max-width: 17vw; } .kartu-tugas { max-width: 32vw; } .tawar { bottom: calc(var(--bawah) + 50px); } .tawar button { font-size: .78rem; } }
 @media (orientation: portrait) { .peta-besar > div { --t: 44vh; --s: 88vw; grid-template-columns: 1fr; grid-template-rows: auto auto; } }
 @media (prefers-reduced-motion: reduce) { .kota .aksi-kota .dekat, .spanduk > i, .spanduk > div { animation: none; } }
+/* kenalan dengan satwa, dan sapaan warga */
+.kota .kabar-isi:not(.besar) { margin-top: 26px; }
+.kota .kabar-isi.kenal-satwa { border-left: 5px solid #ffd23c; background: rgb(12 74 58 / .9); text-align: left; }
+.kota .kabar-isi.sapa-warga { padding: .35rem .9rem; border-radius: 16px 16px 16px 4px; background: rgb(255 255 255 / .94); color: #12304f; font-size: 1rem; text-shadow: none; }

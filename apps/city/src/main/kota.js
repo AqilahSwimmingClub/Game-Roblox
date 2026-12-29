@@ -7,7 +7,7 @@ import { Armada3D } from '../dunia/armada3d.js';
 import { Keramaian } from '../dunia/keramaian3d.js';
 import { Penanda } from '../dunia/penanda.js';
 import { Kendara, selisih } from '../gerak/fisika.js';
-import { JALAN_KAKI, KENDARAAN, diUdara, jelajah } from '../gerak/kendaraan.js';
+import { JALAN_KAKI, KENDARAAN, diUdara, jelajah, nomorKendaraan } from '../gerak/kendaraan.js';
 import { LaluLintas } from '../gerak/lalu.js';
 import { Pandu, tahapTercapai } from '../gerak/pandu.js';
 import { HALTE } from '../peta/zona.js';
@@ -16,6 +16,7 @@ import { suara } from './suara.js';
 const { sin, cos, abs, min, max, hypot, atan2, PI } = Math;
 const lunak = (a, b, k) => a + (b - a) * min(1, k);
 const LAMA_DRONE = 1.7;
+const KAPAL = nomorKendaraan('amfibi');
 
 function papanNama(nama, warna) {
   const c = document.createElement('canvas');
@@ -70,6 +71,7 @@ export class Kota {
     this.mode = 'diam'; // diam | main | kuis | santai
     this.zona = 'kota';
     this.kunjungi = new Set();
+    this.satwa = new Set(); // satwa yang sudah ditemui
     this.kam = { a: 0, putar: 0, tunduk: 0, tahan: 0 };
     this.t = 0;
     this.mata = new THREE.Vector3();
@@ -146,8 +148,9 @@ export class Kota {
     for (const [u, v] of [[1, 0], [-1, 0], [0, -1.8], [0, 2]]) {
       const [x, z] = [k.x + cos(k.a) * u * sisi + sin(k.a) * v * sisi, k.z - sin(k.a) * u * sisi + cos(k.a) * v * sisi];
       const l = k.lantai(x, z, k.y + 1);
-      if (this.isi.tabrak(x, z, 0.5, k.y, {}) || abs(l.y - k.y) > 1.6) continue;
-      di = { x, z, y: l.y };
+      const y = l.air ? max(-0.95, l.y) : l.y; // dari kapal: langsung berenang di sampingnya
+      if (this.isi.tabrak(x, z, 0.5, k.y, {}) || abs(y - k.y) > 1.6) continue;
+      di = { x, z, y };
       break;
     }
     di ??= p;
@@ -155,28 +158,53 @@ export class Kota {
     k.taruh(di.x, di.z, p.a, di.y);
     this.saya.ganti(JALAN_KAKI, this.catKini);
     this.parkir = p;
-    this.mParkir ??= new Armada3D(k.karakter, p.kd, this.catKini, { rinci: 0.6, bayangan: this.d.k.bayangan > 0 });
+    this.#tinggalkan(p);
+    this.#pindahMode();
+  }
+  /** Gambar kendaraan kosong yang ditinggalkan. */
+  #tinggalkan(p) {
+    this.karam = null;
+    this.mParkir ??= new Armada3D(this.k.karakter, p.kd, this.catKini, { rinci: 0.6, bayangan: this.d.k.bayangan > 0 });
     this.mParkir.ganti(p.kd, this.catKini);
     this.mParkir.kosongkan();
     this.d.scene.add(this.mParkir.obj);
     this.mParkir.obj.position.set(p.x, p.y, p.z);
-    this.mParkir.obj.rotation.y = p.a;
-    this.#pindahMode();
+    this.mParkir.obj.rotation.set(0, p.a, 0);
   }
-  /** Yang terjadi bila tombol naik ditekan: 'masuk' kendaraan sendiri, 'pinjam' mobil parkir, atau 'panggil' kendaraan sendiri. */
+  /** Kendaraan masuk air dalam: siswa keluar dan langsung berenang di tempat itu; kendaraannya mengapung sebentar lalu kembali ke garasi. */
+  #cebur() {
+    const { k } = this;
+    const p = { kd: k.kd, x: k.x, y: k.y, z: k.z, a: k.a };
+    const sisi = k.w.r + 1;
+    const di = [1, -1].map((u) => ({ x: k.x + cos(k.a) * u * sisi, z: k.z - sin(k.a) * u * sisi })).find((q) => !this.isi.tabrak(q.x, q.z, 0.5, 0, {})) ?? p;
+    k.ganti(JALAN_KAKI);
+    k.taruh(di.x, di.z, p.a, max(-0.95, this.peta.tanah(di.x, di.z)));
+    this.saya.ganti(JALAN_KAKI, this.catKini);
+    this.#tinggalkan(p);
+    this.karam = { ...p, t: 0 };
+    this.parkir = null;
+    this.kdAkhir = p.kd;
+    this.#kembalikan();
+    this.saya.ekspresi('kaget', 1);
+    this.d.efek.cebur(p.x, 0.2, p.z, { cair: { jenis: 'air', warna: '#2fa8c8' }, jalan: {} });
+    suara.cebur();
+    this.#pindahMode();
+    this.saat.kabar('cebur', p.kd);
+  }
+  /** Yang terjadi bila tombol naik ditekan: 'masuk' kendaraan sendiri, 'pinjam' mobil parkir, 'panggil' kendaraan sendiri, atau 'kapal' saat berenang. */
   get naikApa() {
     const { k, parkir: p } = this;
     const j = p && abs(p.y - k.y) < 5 ? hypot(p.x - k.x, p.z - k.z) : 1e9;
     const m = parkirTerdekat(this.parkiran, k.x, k.y, k.z, this.hilang);
     if (m && hypot(m.x - k.x, m.z - k.z) < j) return ['pinjam', m];
-    return j < 8 ? ['masuk'] : ['panggil'];
+    return j < 8 ? ['masuk'] : [k.renang ? 'kapal' : 'panggil'];
   }
   /** Naik mobil parkir di dekatnya, kendaraan yang ditinggal, atau kendaraan sendiri yang dikirim ke tempatmu. */
   masuk() {
     const { k, parkir: p } = this;
     if (!k.kaki || this.tolong || k.terbang) return;
     const [apa, m] = this.naikApa;
-    const kd = apa === 'pinjam' ? m.kd : (p?.kd ?? 0);
+    const kd = apa === 'pinjam' ? m.kd : apa === 'kapal' ? KAPAL : (p?.kd ?? this.kdAkhir ?? 0);
     const di = apa === 'pinjam' ? m : apa === 'masuk' ? p : { x: k.x, z: k.z, a: k.a, y: max(k.y, 0) };
     this.#lepasParkir();
     if (apa === 'pinjam') {
@@ -188,7 +216,7 @@ export class Kota {
     k.ganti(kd);
     k.taruh(di.x, di.z, di.a, di.y);
     this.saya.ganti(kd, this.catKini);
-    if (apa === 'panggil') this.d.efek.pesta(k.x, k.y + 0.5, k.z), this.saat.kabar('dikirim', kd);
+    if (apa === 'panggil' || apa === 'kapal') this.d.efek.pesta(k.x, k.y + 0.5, k.z), this.saat.kabar('dikirim', kd);
     if (apa === 'pinjam') this.saat.kabar('pinjam', kd);
     this.#pindahMode();
   }
@@ -205,7 +233,7 @@ export class Kota {
     this.saat.kabar('mode');
   }
   #lepasParkir() {
-    this.parkir = null;
+    this.parkir = this.karam = null;
     this.mauKeluar = false;
     if (this.mParkir) this.d.scene.remove(this.mParkir.obj);
   }
@@ -375,7 +403,7 @@ export class Kota {
       r.m.jauhkan(n < penuh && r.j < (r.m.jauh ? 42 : 50) ? 0 : 1);
       const l = this.peta.lantai(r.x, r.z, o.y + 2, (r.lt ??= {}));
       const tanah = l.air ? 0 : l.y;
-      r.y = lunak(r.y, udara ? max(tanah, o.y) : abs(o.y - tanah) > 2.4 ? o.y : tanah, dt * 7);
+      r.y = lunak(r.y, l.air && o.kd === JALAN_KAKI ? o.y : udara ? max(tanah, o.y) : abs(o.y - tanah) > 2.4 ? o.y : tanah, dt * 7);
       const obj = r.m.obj;
       // teman yang berada tepat di depan kamera tidak menutupi layar
       obj.visible = hypot(r.x - this.d.kamera.position.x, r.z - this.d.kamera.position.z) > (o.kd === 2 ? 6 : 4.5) || r.j < 2;
@@ -476,7 +504,7 @@ export class Kota {
       if (j === 'lompatKaki') suara.loncat();
       if (j === 'sudahDarat' && this.mauKeluar) (this.mauKeluar = false), this.keluar();
       if (j === 'tepi') this.saat.kabar('tepi');
-      if (j === 'tenggelam') e.cebur(k.x, 0.2, k.z, { cair: { jenis: 'air', warna: '#2fa8c8' }, jalan: {} }), this.jemput('air');
+      if (j === 'tenggelam') return this.#cebur();
       if (j === 'macet' && !this.tolong) this.jemput('macet');
     }
   }
@@ -515,15 +543,40 @@ export class Kota {
     });
   }
 
+  /** Kenalan dengan satwa yang baru pertama ditemui, dan sapaan warga saat berjalan kaki. */
+  #sekitar() {
+    if (this.mode !== 'main' || this.tolong || this.saat.sibuk?.()) return; // hasil misi dan kabar penting tidak ditimpa
+    const { kenal, sapa } = this.ramai;
+    if (kenal && !this.satwa.has(kenal) && !(this.kabarLagi > this.t)) {
+      this.satwa.add(kenal);
+      this.kabarLagi = this.t + 6;
+      this.tambahUang(5, 'Satwa baru');
+      this.saat.kabar('satwa', kenal);
+    } else if (sapa && !(this.sapaLagi > this.t) && !(this.kabarLagi > this.t)) {
+      this.sapaLagi = this.t + 22;
+      this.saat.kabar('sapa');
+    }
+  }
+
   // ---------- gambar ----------
   gambar(dt, sudut = 'kejar') {
     const { k, d, saya } = this;
     const lantai = this.peta.lantai(k.x, k.z, k.y + 0.6, (this.lt ??= {}));
     const tanah = max(lantai.air ? 0 : lantai.y, this.isi.atap(k.x, k.z, k.y + 0.6));
+    const e = d.efek;
     saya.obj.position.set(k.x, k.y, k.z);
     saya.obj.rotation.y = k.a;
     saya.gerak(dt, { v: k.v, setir: k.setir, drift: k.drift, kena: k.kena, turbo: k.dorong ? 1 : 0, miring: k.miring, dongak: k.dongak, tinggi: max(0, k.y - tanah), gas: 1, jet: k.jet, luncur: k.luncur, renang: k.renang });
     this.mParkir?.gerak(dt, {});
+    if (this.karam) {
+      // mengapung dua detik, lalu turun pelan ke bawah air
+      const q = this.karam;
+      const t = (q.t += dt);
+      this.mParkir.obj.position.y = -0.45 + sin(t * 2.4) * 0.08 - max(0, t - 2) * 0.55;
+      this.mParkir.obj.rotation.set(min(0.35, t * 0.06), q.a, sin(t * 1.7) * 0.06);
+      if (Math.random() < dt * 14) e.debu.tambah(q.x + Math.random() * 2 - 1, 0.05, q.z + Math.random() * 2 - 1, 0, 0.7, 0, '#ffffff', { lama: 0.8, u0: 0.12, u1: 0.5, a: 0.5 });
+      if (t > 7) this.#lepasParkir();
+    }
     if (this.warga) {
       const w = this.warga;
       w.obj.rotation.y = atan2(k.x - w.obj.position.x, k.z - w.obj.position.z);
@@ -531,14 +584,14 @@ export class Kota {
       w.gerak(dt, {});
     }
     this.#gerakLawan(dt);
-    const e = d.efek;
     if (this.mode === 'main' && !this.tolong) {
       const di = this.isi.keras(k.x, k.z);
       const debu = { tanah: di ? null : '#a08a62', salju: '#eef4ff', pasir: '#e6cf98' }[lantai.jalan ? (lantai.jalan.jenis === 'tanah' ? 'tanah' : lantai.jalan.jenis === 'salju' ? 'salju' : '') : this.zona === 'salju' && k.y > 24 ? 'salju' : 'tanah'];
       if (k.kaki) {
         // semburan jetpack dan percikan saat berenang
         if (k.jet) for (const s of [-1, 1]) if (Math.random() < dt * 70) e.nyala.tambah(k.x - sin(k.a) * 0.4 + cos(k.a) * s * 0.18, k.y + 0.75, k.z - cos(k.a) * 0.4 - sin(k.a) * s * 0.18, 0, -5, 0, Math.random() < 0.5 ? '#ffb21a' : '#5ad8ff', { lama: 0.3, u0: 0.42 });
-        if (k.renang && k.v > 1 && Math.random() < dt * 18) e.debu.tambah(k.x, 0.1, k.z, 0, 1.6, 0, '#ffffff', { lama: 0.6, u0: 0.2, u1: 0.9, berat: 6, a: 0.5 });
+        if (k.renang && k.v > 1 && k.dalam < 0.4 && Math.random() < dt * 18) e.debu.tambah(k.x, 0.1, k.z, 0, 1.6, 0, '#ffffff', { lama: 0.6, u0: 0.2, u1: 0.9, berat: 6, a: 0.5 });
+        if (k.dalam > 0.4 && Math.random() < dt * 5) e.debu.tambah(k.x, k.y + 1, k.z, 0, 1.4, 0, '#dff6ff', { lama: 1.2, u0: 0.08, u1: 0.16, a: 0.7 });
       } else if (lantai.air && k.y < 0.8 && k.v > 6) {
         for (const s of [-1, 1]) if (Math.random() < dt * 40 * d.k.partikel) e.debu.tambah(k.x + cos(k.a) * s - sin(k.a) * 1.5, 0.2, k.z - sin(k.a) * s - cos(k.a) * 1.5, cos(k.a) * s * 3, 2.4, -sin(k.a) * s * 3, '#ffffff', { lama: 0.8, u0: 0.4, u1: 1.6, berat: 6, a: 0.6 });
       } else if (!k.udara) e.kart('aku', { x: k.x, y: k.y, z: k.z, a: k.a }, { v: k.v, drift: k.drift, isi: k.lamaDrift, turbo: k.dorong ? 1 : 0, bahu: !lantai.jalan && !di, h: k.terbang ? 1 : 0, basah: this.d.hari.gerimis, sembur: saya.R.sembur, warnaDebu: debu }, dt);
@@ -553,6 +606,7 @@ export class Kota {
     this.penanda.rute(this.mode === 'main' || this.mode === 'kuis' ? this.pandu.rute?.titik : null);
     this.penanda.gerak(k);
     this.ramai.gerak(dt, k, this.T, this.hilang, this.ambil);
+    this.#sekitar();
     this.#kamera(dt, sudut, tanah);
     if (this.lampu) {
       const nyala = d.hari.malam;
@@ -606,7 +660,7 @@ export class Kota {
       const [a, jd] = [kam.a + kam.putar, j * cos(kam.tunduk)];
       mata.set(k.x - sin(a) * jd, k.y + tinggi + naik + sin(kam.tunduk) * j, k.z - cos(a) * jd);
       const maju = 4 + cepat * 5;
-      lihat.set(k.x + sin(a) * maju, k.y + tinggi * 0.62 + (k.udara ? k.vy * 0.12 : 0), k.z + cos(a) * maju);
+      lihat.set(k.x + sin(a) * maju, k.y + tinggi * (k.dalam > 0.7 ? 0.35 : 0.62) + (k.udara ? k.vy * 0.12 : 0), k.z + cos(a) * maju);
       fov = 55 + cepat * 9 + (k.dorong ? 8 : 0);
     }
     // kamera tidak menembus tanah dan gedung
@@ -622,9 +676,11 @@ export class Kota {
     // dan tidak masuk ke badan mobil yang diparkir: kamera naik melewati atapnya
     const atap = (m, r) => m.kd < 7 && hypot(m.x - mata.x, m.z - mata.z) < r && abs(m.y - k.y) < 3 && (mata.y = max(mata.y, m.y + 3.4));
     this.parkiran.sekitar(mata.x, mata.z, 3, (m) => !this.hilang.has(m.i) && atap(m, 3));
-    if (this.parkir) atap(this.parkir, 3);
+    if (this.parkir) atap(this.parkir, k.renang ? 4.5 : 3);
     const bawah = k.lantai(mata.x, mata.z, k.y + 4); // termasuk tanjakan lompat
-    mata.y = max(mata.y, (bawah.air ? 0 : bawah.y) + 1.1, tanah + 0.8);
+    const selam = k.dalam > 0.7 && sudut !== 'keliling';
+    if (selam) mata.y = max(this.peta.tanah(mata.x, mata.z) + 0.7, min(mata.y, -0.45));
+    else mata.y = max(mata.y, (bawah.air ? 0 : bawah.y) + 1.1, tanah + 0.8);
     const s = kam.lompat ? 1 : min(1, dt * (sudut === 'keliling' ? 2.4 : 14));
     if (kam.lompat) kamera.position.copy(mata), (kam.lihat ??= new THREE.Vector3()).copy(lihat);
     kam.lompat = false;

@@ -15,6 +15,7 @@ import { ATURAN_KOTA, UPAH, antreanSoal, skorKota } from '../data/aturan.js';
 import { GADGET, pilihGadget } from '../data/gadget.js';
 import { KATEGORI, susunMisi } from '../data/misi.js';
 import { bacaKota } from '../data/pos.js';
+import { SAPAAN, SATWA } from '../data/kehidupan.js';
 import { sisaUang } from '../data/toko.js';
 import { pembalapPeserta, pembalapSah } from '../data/warga.js';
 import { JALAN_KAKI, KENDARAAN, nomorKendaraan } from '../gerak/kendaraan.js';
@@ -155,6 +156,7 @@ class Permainan {
       capai: (m) => void this.#capai(m),
       tahap: (i, t) => this.#tahap(i, t),
       kabar: (jenis, isi) => this.#kabarKota(jenis, isi),
+      sibuk: () => this.e.kabar.childElementCount > 0 || !!this.kuis || !!this.lapis,
       jam: this.jam,
     });
     this.#hud();
@@ -257,16 +259,18 @@ class Permainan {
     isi(e.gas, kaki ? 'jetpack' : 'gas', kaki ? 'Jetpack' : u ? 'Maju' : 'Gas');
     isi(e.drift, kaki ? 'lari' : 'drift', kaki ? 'Lari' : 'Drift');
     isi(e.naik, 'naik', kaki ? 'Lompat' : 'Naik');
+    isi(e.turun, 'turun', kaki ? 'Selam' : 'Turun');
     this.naik = null;
     this.#rupaNaik();
   }
   /** Tulisan tombol naik mengikuti apa yang ada di dekat siswa. */
   #rupaNaik() {
     const { kota } = this;
+    if (kota.k.kaki) this.e.turun.hidden = !kota.k.renang;
     const apa = kota.k.kaki ? kota.naikApa[0] : 'keluar';
     if (apa === this.naik) return;
     this.naik = apa;
-    const [g, nama, label] = { keluar: ['keluar', 'Keluar', 'Turun dari kendaraan'], masuk: ['masuk', 'Masuk', 'Naik kendaraanmu'], pinjam: ['masuk', 'Pinjam', 'Naik mobil pinjaman'], panggil: ['garasi', 'Panggil', 'Naik kendaraanmu yang dikirim ke sini'] }[apa];
+    const [g, nama, label] = { keluar: ['keluar', 'Keluar', 'Turun dari kendaraan'], masuk: ['masuk', 'Masuk', 'Naik kendaraanmu'], pinjam: ['masuk', 'Pinjam', 'Naik mobil pinjaman'], panggil: ['garasi', 'Panggil', 'Naik kendaraanmu yang dikirim ke sini'], kapal: ['garasi', 'Kapal', 'Panggil kapal ke sini'] }[apa];
     this.e.keluar.replaceChildren(gambar(g, 30), h('small', null, nama));
     this.e.keluar.setAttribute('aria-label', label);
     this.e.keluar.classList.toggle('dekat', apa === 'masuk' || apa === 'pinjam');
@@ -756,7 +760,10 @@ class Permainan {
     }
     if (jenis === 'npc') this.kabarkan('Tiin! Hati-hati di jalan', '', baru('npc') ? kecil('Salip lewat jalur sebelah.') : null, 1500);
     if (jenis === 'tepi') this.kabarkan('Ini ujung laut', '', kecil('Kita putar balik ke pulau.'), 1800);
-    if (jenis === 'jemput') this.kabarkan({ air: 'Drone penyelamat datang!', macet: 'Drone penyelamat datang!', reset: 'Kembali ke jalan', salah: 'Drone membawamu kembali', antar: 'Drone mengantarmu' }[isi], '', isi === 'air' ? kecil('Pakai Kapal Amfibi, jembatan, atau jetpack untuk menyeberang.') : null, 1900);
+    if (jenis === 'jemput') this.kabarkan({ macet: 'Drone penyelamat datang!', reset: 'Kembali ke jalan', salah: 'Drone membawamu kembali', antar: 'Drone mengantarmu' }[isi], '', null, 1900);
+    if (jenis === 'cebur') this.kabarkan('Byur! Ayo berenang', '', kecil(`${KENDARAAN[isi].nama} pulang ke garasi. Tekan Selam atau panggil Kapal.`), 3600);
+    if (jenis === 'satwa') this.kabarkan(SATWA[isi].nama, 'kenal-satwa', kecil(SATWA[isi].fakta), 3600);
+    if (jenis === 'sapa') this.kabarkan(`“${SAPAAN[Math.floor(Math.random() * SAPAAN.length)]}”`, 'sapa-warga', null, 2400);
     if (jenis === 'mode') this.#rupaTombol(), this.#tawaran(), this.kendali.bersih();
     if (jenis === 'autoDarat') this.kabarkan('Mendarat otomatis…', '', baru('autoDarat') ? kecil('Tekan Maju atau Naik untuk membatalkan.') : null, 1800);
     if (jenis === 'pinjam') this.kabarkan(`${KENDARAAN[isi].nama} dipinjam`, '', baru('pinjam') ? kecil('Nanti dikembalikan ke tempat parkirnya.') : null, 1700);

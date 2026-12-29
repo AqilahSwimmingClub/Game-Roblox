@@ -120,7 +120,7 @@ jobs:
           BASE: http://localhost:4173/racing/
           FOTO: e2e-shots
       - name: Djawas City Explorer (misi, nilai 100%/50%, garasi, bus kilat, rekap, podium di Mode Demo)
-        run: node tests/city/demo.mjs && node tests/city/guru.mjs && node tests/city/waktu.mjs
+        run: node tests/city/demo.mjs && node tests/city/guru.mjs && node tests/city/waktu.mjs && node tests/city/hidup.mjs
         env:
           BASE: http://localhost:4173/city/
           FOTO: e2e-shots

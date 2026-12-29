@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import * as alat from './alat.js';
-import { derau } from './pulau.js';
+import { derau } from './derau.js';
 
 const { PI, sin, cos, min, max, abs } = Math;
 const HITAM = 0x14181b;
@@ -314,6 +314,9 @@ function paus() {
     semua([batang([0, 0, -3], [0, 0.12, -5], 0.78, 0.3, w, 12), [-1, 1].map((s) => bagian(bola(0.62, 10, 7), 0x2f5f86, { p: [s * 0.72, 0.14, -5.35], s: [1.35, 0.13, 0.62], r: [0, s * 0.5, 0] }))], KEPALA, [0, 0, -2.8], -0.35),
   ]);
 }
+
+/** Potongan untuk merakit hewan lain (dipakai Djawas City). */
+export { batang, kaki4, kepak, kerucut, kulit, mata, satukan, selaput, semua };
 
 /** Geometri satu jenis hewan. ringan = untuk HP lemah. */
 export function bentukSatwa(jenis, ringan = false) {

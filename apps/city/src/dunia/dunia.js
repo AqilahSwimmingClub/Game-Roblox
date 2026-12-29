@@ -195,6 +195,16 @@ export class Dunia {
     this.tengara.gerak(T, fokus.x, fokus.z);
     this.laju.set(Math.sin(fokus.a) * fokus.v, 0, Math.cos(fokus.a) * fokus.v);
     this.hari.langkah(T, { zona: fokus.zona, y: fokus.y, laju: this.laju });
+    // menyelam: air biru kehijauan yang membatasi pandangan, tanpa langit
+    const selam = kamera.position.y < -0.1;
+    this.laut.visible = this.hari.langit.visible = !selam;
+    if (selam) {
+      this.hari.hujan.visible = this.hari.salju.visible = false;
+      const t = this.laut.material.uniforms.terang.value;
+      this.scene.fog.color.setRGB(0.03 * t, 0.3 * t, 0.42 * t);
+      this.scene.fog.density = 0.042;
+      this.scene.background = this.scene.fog.color;
+    } else this.scene.background = null;
     if (k.bayangan) {
       const g = (2 * this.jBayang) / k.bayangan * 8;
       const d = kamera.getWorldDirection(this.arahK ??= new THREE.Vector3());

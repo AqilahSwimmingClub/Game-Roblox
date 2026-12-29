@@ -1,7 +1,7 @@
 /** Dua puluh karakter manusia dengan satu kerangka (pinggul, lutut, bahu, siku), dipakai berjalan, bersepeda, naik motor, dan duduk. */
 import * as THREE from 'three';
 import { WARGA } from '../data/warga.js';
-import { b, bola, gabung, kotakHalus, tabung } from '../../../racing/src/dunia/bahan.js';
+import { b, bola, gabung, kotak, kotakHalus, tabung } from '../../../racing/src/dunia/bahan.js';
 
 const { sin, cos, abs, min, max, sign, PI } = Math;
 const PAHA = 0.44;
@@ -291,5 +291,47 @@ export const pejalanPadat = (k) => sekali(`pejalan${k}`, () => {
   o.lengan.forEach(([p, q], i) => (ambil(p, 3, i ? 1 : -1), ambil(q, 4, i ? 1 : -1)));
   o.kaki.forEach(([p, q], i) => (ambil(p, 1, i ? 1 : -1), ambil(q, 2, i ? 1 : -1)));
   return gabung(isi);
+});
+/** Warga untuk jarak agak jauh: siluet, warna baju, dan sendinya sama, segitiganya sekitar sepersepuluh. */
+export const pejalanRingan = (k) => sekali(`ringan${k}`, () => {
+  const w = WARGA[k].wujud;
+  const [P, L, B] = [TINGGI_PINGGUL, TINGGI_PINGGUL - PAHA, TINGGI_PINGGUL + 0.44];
+  const baju = w.w;
+  const celana = w.celana;
+  const rambut = w.wr ?? '#1a1210';
+  const isi = [];
+  const pakai = (g, sendi, sisi) => {
+    const n = g.attributes.position.count;
+    const a = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) (a[i * 2] = sendi), (a[i * 2 + 1] = sisi);
+    g.setAttribute('sendi', new THREE.BufferAttribute(a, 2));
+    isi.push(g);
+  };
+  const T = (r1, r2, y1, y2, warna, x = 0, z = 0, sz = 1, n = 6) => b(tabung(r1, r2, y1 - y2, n), warna, 'kain', { p: [x, (y1 + y2) / 2, z], s: [1, 1, sz] });
+  pakai(T(0.185, 0.15, P + 0.47, P + 0.1, baju, 0, 0, 0.62, 8), 0, 0);
+  pakai(T(0.15, 0.165, P + 0.1, P - 0.08, w.baju === 'tunik' || w.baju === 'batik' ? baju : celana, 0, 0, 0.72, 8), 0, 0);
+  if (w.baju === 'tunik') pakai(T(0.17, 0.2, P + 0.02, P - 0.3, baju, 0, 0, 0.8, 8), 0, 0);
+  if (w.dalam && w.baju !== 'jersey') pakai(b(kotak(0.09, 0.32, 0.02), w.dalam, 'kain', { p: [0, P + 0.3, 0.108] }), 0, 0);
+  pakai(T(0.05, 0.055, P + 0.56, P + 0.44, w.rambut === 'hijab' ? w.wr : w.kulit), 0, 0);
+  const y = P + LEHER + 0.1;
+  pakai(b(bola(0.108, 10, 8), w.kulit, 'kulit', { p: [0, y, 0.008], s: [0.88, 1.12, 0.98] }), 0, 0);
+  for (const s of [-1, 1]) pakai(b(bola(0.014, 5, 4), '#15110f', 'plastik', { p: [s * 0.037, y + 0.012, 0.108] }), 0, 0);
+  if (w.rambut === 'hijab') pakai(gabung([b(bola(0.125, 10, 8), w.wr, 'kain', { p: [0, y + 0.02, -0.028], s: [0.98, 1.12, 0.98] }), b(tabung(0.1, 0.19, 0.2, 8), w.wr, 'kain', { p: [0, P + 0.47, 0.01], s: [1, 1, 0.72] })]), 0, 0);
+  else {
+    pakai(b(bola(0.116, 10, 7), ['topi', 'kupluk', 'blangkon'].includes(w.rambut) ? w.topi : rambut, 'kain', { p: [0, y + 0.036, -0.022], s: [0.96, 1.02, 1] }), 0, 0);
+    if (w.rambut === 'topi') pakai(b(kotak(0.15, 0.014, 0.11), w.topi, 'kain', { p: [0, y + 0.07, 0.13] }), 0, 0);
+    if (['panjang', 'kuncir', 'bob', 'gondrong'].includes(w.rambut)) pakai(b(bola(0.09, 8, 6), rambut, 'kain', { p: [0, y - 0.09, -0.075], s: [w.rambut === 'kuncir' ? 0.45 : 1.1, w.rambut === 'panjang' ? 1.9 : 1.3, 0.55] }), 0, 0);
+  }
+  const lengan = ['jersey', 'kaos', 'pantai', 'rompi'].includes(w.baju) ? w.kulit : baju;
+  for (const s of [-1, 1]) {
+    const x = s * (w.wanita ? 0.19 : 0.215);
+    pakai(T(0.052, 0.045, B + 0.02, B - LENGAN * 0.55, baju, x), 3, s);
+    pakai(T(0.043, 0.04, B - LENGAN * 0.5, B - LENGAN, lengan, x), 3, s);
+    pakai(gabung([T(0.04, 0.033, B - LENGAN + 0.01, B - LENGAN - 0.22, lengan, x), b(bola(0.043, 6, 5), w.kulit, 'kulit', { p: [x, B - LENGAN - 0.26, 0], s: [0.7, 1.2, 1] })]), 4, s);
+    const q = s * 0.09;
+    pakai(T(0.082, 0.062, P + 0.02, L, celana, q, 0, 1, 7), 1, s);
+    pakai(gabung([T(0.058, 0.043, L + 0.02, 0.07, w.pendek ? w.kulit : celana, q), b(kotak(0.095, 0.08, 0.25), w.sepatu, 'kain', { p: [q, 0.045, 0.045] })]), 2, s);
+  }
+  return gabung(isi).scale(w.besar ?? 1, w.besar ?? 1, w.besar ?? 1);
 });
 export const SENDI = { pinggul: TINGGI_PINGGUL, lutut: TINGGI_PINGGUL - PAHA, bahu: TINGGI_PINGGUL + 0.44, siku: TINGGI_PINGGUL + 0.44 - LENGAN };

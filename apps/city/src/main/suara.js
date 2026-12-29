@@ -78,6 +78,7 @@ export const suara = {
   ...balap,
   langkah: () => nada(95 + Math.random() * 30, 0, 0.05, { tipe: 'triangle', keras: 0.05, ke: 60 }),
   loncat: () => nada(300, 0, 0.14, { tipe: 'sine', keras: 0.07, ke: 520 }),
+  cebur: () => [520, 380, 260, 170].forEach((f, i) => nada(f, i * 0.05, 0.22, { tipe: 'sine', keras: 0.12, ke: f * 0.5 })),
   pintu: () => [210, 160].forEach((f, i) => nada(f, i * 0.07, 0.09, { tipe: 'square', keras: 0.05 })),
   koin: () => [1320, 1980].forEach((f, i) => nada(f, i * 0.05, 0.11, { tipe: 'square', keras: 0.04 })),
   gerbang: () => [784, 1175].forEach((f, i) => nada(f, i * 0.07, 0.2, { tipe: 'triangle', keras: 0.14 })),

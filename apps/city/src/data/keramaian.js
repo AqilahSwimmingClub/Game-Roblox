@@ -68,44 +68,56 @@ export function koper(P) {
   return (koperan = { isi, sekitar: kisi(isi) });
 }
 
-/** Warga berjalan bolak-balik di trotoar menurut jam bersama; menepi bila ada kendaraan mendekat. */
+/** Warga di pinggir jalan menurut jam bersama: berjalan, lari pagi, dan bersepeda; menepi bila ada kendaraan mendekat. */
+const GAYA = { jalan: { v: 1.05, beda: 0.6, langkah: 3.6 }, lari: { v: 2.9, beda: 0.7, langkah: 2.9 }, kayuh: { v: 4.6, beda: 1, langkah: 1.5 } };
 export class Pejalan {
   constructor(peta, jarak = 26) {
     this.peta = peta;
-    this.isi = [];
+    this.ruas = [];
     peta.ruas.forEach((e, n) => {
-      if (!kota(e) || e.total < 60) return;
-      const banyak = floor(e.total / jarak);
+      if (e.melayang || e.jenis === 'landasan' || e.total < 60) return;
+      const isi = [];
+      this.ruas.push({ e, tengah: peta.titik(e, e.total / 2), isi });
+      const ramai = kota(e);
+      const banyak = floor(e.total / (ramai ? jarak : jarak * 3.4)); // di luar kota: pendaki dan pesepeda di tepi jalan
       for (let i = 0; i < banyak; i++) {
         const q = (k) => acakTitik(n * 5.3 + i, k * 2.9);
-        const p = peta.titik(e, e.total / 2);
-        this.isi.push({ e, k: floor(q(1) * 20), sisi: q(2) < 0.5 ? -1 : 1, v: 1.05 + q(3) * 0.6, awal: q(4) * 2 * e.total, geser: 1.3 + q(5) * 2.2, tengah: p, samping: 0, x: 0, y: 0, z: 0, a: 0, fase: 0 });
+        if (ramai && q(8) < 0.24) {
+          // dua orang berdiri mengobrol di depan toko
+          for (const s of [-1, 1]) isi.push({ e, k: floor(q(s + 10) * 20), gaya: q(9) < 0.7 ? 'ngobrol' : 'lambai', G: { langkah: 0 }, diam: s, trotoar: true, sisi: q(2) < 0.5 ? -1 : 1, v: 0, awal: 6 + q(4) * (e.total - 46), geser: 3.7, kecil: s > 0 && q(7) < 0.3, samping: 0, x: 0, y: 0, z: 0, a: 0, fase: 0 });
+          continue;
+        }
+        const gaya = q(6) < (ramai ? 0.1 : 0.3) ? 'kayuh' : q(6) < (ramai ? 0.22 : 0.45) ? 'lari' : 'jalan';
+        const G = GAYA[gaya];
+        isi.push({ e, k: floor(q(1) * 20), gaya, G, trotoar: ramai && gaya !== 'kayuh', sisi: q(2) < 0.5 ? -1 : 1, v: G.v + q(3) * G.beda, awal: q(4) * 2 * e.total, geser: gaya === 'kayuh' ? (ramai ? -0.5 : 0.5) : ramai ? 1.3 + q(5) * 2.2 : 0.8 + q(5) * 0.8, kecil: gaya !== 'kayuh' && q(7) < 0.16, samping: 0, x: 0, y: 0, z: 0, a: 0, fase: 0 });
       }
     });
   }
   /** f(w) dipanggil untuk warga dalam jarak `jauh`; kendaraan = { x, z, v } milik pemain. */
   sekitar(T, dt, x, z, jauh, kendaraan, f) {
-    for (const w of this.isi) {
-      const { e } = w;
-      if (hypot(w.tengah.x - x, w.tengah.z - z) > e.total / 2 + jauh + 20) continue;
-      const L = e.total - 32; // tidak menyeberang simpang
-      const u = (T * w.v + w.awal) % (2 * L);
-      const pulang = u > L;
-      const p = this.peta.titik(e, 16 + (pulang ? 2 * L - u : u), w.sisi * (e.lebar / 2 + w.geser));
-      const j = hypot(p.x - x, p.z - z);
-      if (j > jauh) continue;
-      // menepi ke arah gedung saat ada kendaraan ngebut di dekatnya
-      const takut = abs(kendaraan.v) > 3 && hypot(p.x - kendaraan.x, p.z - kendaraan.z) < 9;
-      w.samping += ((takut ? 1 : 0) - w.samping) * min(1, dt * (takut ? 7 : 1.2));
-      const g = w.sisi * w.samping * max(0, 4.9 - w.geser);
-      w.x = p.x + cos(p.a) * g;
-      w.z = p.z - sin(p.a) * g;
-      w.y = p.y + 0.17;
-      w.a = p.a + (pulang ? PI : 0);
-      w.fase = T * w.v * 3.6 + w.awal;
-      w.j = j;
-      f(w);
+    for (const { e, tengah, isi } of this.ruas) {
+      if (hypot(tengah.x - x, tengah.z - z) > e.total / 2 + jauh + 20) continue;
+      for (const w of isi) this.#satu(w, e, T, dt, x, z, jauh, kendaraan, f);
     }
+  }
+  #satu(w, e, T, dt, x, z, jauh, kendaraan, f) {
+    const L = e.total - 32; // tidak menyeberang simpang
+    const u = (T * w.v + w.awal) % (2 * L);
+    const pulang = u > L;
+    const p = this.peta.titik(e, 16 + (pulang ? 2 * L - u : u) + (w.diam ?? 0) * 0.45, w.sisi * (e.lebar / 2 + w.geser));
+    const j = hypot(p.x - x, p.z - z);
+    if (j > jauh) return;
+    // menepi ke arah gedung saat ada kendaraan ngebut di dekatnya
+    const takut = abs(kendaraan.v) > 3 && hypot(p.x - kendaraan.x, p.z - kendaraan.z) < 9;
+    w.samping += ((takut ? 1 : 0) - w.samping) * min(1, dt * (takut ? 7 : 1.2));
+    const g = w.sisi * w.samping * max(0, 4.9 - w.geser);
+    w.x = p.x + cos(p.a) * g;
+    w.z = p.z - sin(p.a) * g;
+    w.y = w.trotoar ? p.y + 0.17 : w.geser + w.samping < 0 ? p.y + 0.03 : max(p.y - 0.4, this.peta.lantai(w.x, w.z, p.y + 1, (this.lt ??= {})).y);
+    w.a = w.diam ? p.a + (w.diam > 0 ? PI : 0) : p.a + (pulang ? PI : 0);
+    w.fase = w.diam ? T * 3 + w.awal + w.diam : T * w.v * w.G.langkah + w.awal;
+    w.j = j;
+    f(w);
   }
 }
 /** Mobil parkir terdekat yang bisa dipinjam, atau null. */

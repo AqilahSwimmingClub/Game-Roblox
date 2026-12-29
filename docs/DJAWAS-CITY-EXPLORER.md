@@ -63,6 +63,8 @@ GAME=city node tests/ekspedisi/dashboard.mjs     # Dashboard → main → Hasil 
 - Siswa mulai berjalan kaki di samping mobilnya. Tombol naik berubah menurut keadaan: Masuk (kendaraan sendiri), Pinjam (mobil parkir di dekatnya), Panggil (kendaraan sendiri dikirim ke tempatnya).
 - Mobil pinjaman hanya berpindah di HP peminjamnya, lalu kembali ke tempat parkir saat siswa ganti kendaraan atau meminjam yang lain.
 - `data/keramaian.js`: letak mobil parkir, koper rahasia (+25 Uang Kota), dan warga. Letaknya dihitung dari peta dan jam server, jadi tidak ada data yang dikirim.
+- `data/kehidupan.js`: 27 jenis satwa menurut wilayah (kota, pantai, laut, hutan, salju, ladang, futuristik) dan kegiatan warga (voli, piknik, istana pasir, layang-layang, gerobak jajanan, pemusik, berkemah, boneka salju, berenang). Dihitung di HP masing-masing, tidak dikirim, tidak memengaruhi nilai. Satwa dan warga selalu menghindar; tidak ada yang bisa tertabrak. Satwa yang baru ditemui menampilkan satu fakta singkat dan +5 Uang Kota.
+- Masuk air dalam: siswa langsung berenang di tempat itu, kendaraannya mengapung lalu pulang ke garasi. Tombol **Selam** untuk menyelam, **Kapal** untuk memanggil kapal. Air dangkal bisa dilewati mobil. Drone penyelamat hanya untuk macet, salah arah, atau tombol Reset.
 - `data/gadget.js`: Nitro, Panggil Heli, dan Drone Antar. Semuanya hanya untuk diri sendiri; tidak ada yang mengganggu teman.
 - `data/warga.js`: 20 karakter. `public/warga.webp` berisi potretnya, 5 × 4.
 - Semua karakter sama kuatnya; yang membedakan hanya peningkatan dari toko.

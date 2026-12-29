@@ -156,7 +156,7 @@ describe('Berkendara dan pemandu', () => {
     lewat((w) => 280 - w * 20);
     expect(pandu.salah).toBe(false);
   });
-  it('mobil yang masuk laut minta dijemput, kapal amfibi tidak', () => {
+  it('mobil yang masuk laut dalam mengapung dan siswanya berenang, kapal amfibi tidak', () => {
     for (const [id, harus] of [['sport', true], ['amfibi', false]]) {
       const k = new Kendara(P, 0);
       k.ganti(nomorKendaraan(id));
