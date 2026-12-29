@@ -180,7 +180,7 @@ ingatan.push(await memori());
 tinggi.saturnus = await lompat();
 await foto(s, 'siswa-8-saturnus');
 cek('lompatan mengikuti gravitasi: Bulan paling tinggi, Jupiter paling rendah', tinggi.bulan > tinggi.mars && tinggi.mars > tinggi.jupiter && tinggi.saturnus > tinggi.jupiter, tinggi);
-cek('planet lama dibuang dari memori', ingatan.every(([a, t]) => a < 150 && t < 60), ingatan);
+cek('planet lama dibuang dari memori', ingatan.every(([a, t]) => a < 200 && t < 60) && ingatan.at(-1)[0] < ingatan[1][0] + 25, ingatan);
 await foto(g, 'guru-2-main');
 cek('papan guru menampilkan planet tiap siswa', /Saturnus/.test(await g.locator('#peringkat li', { hasText: 'Sinta Dewi' }).textContent()), await g.locator('#peringkat li', { hasText: 'Sinta Dewi' }).textContent());
 for (const n of [7, 8]) {

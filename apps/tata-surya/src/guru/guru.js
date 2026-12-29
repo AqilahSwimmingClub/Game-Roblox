@@ -15,7 +15,7 @@ mulaiGuru({
   teks: {
     misi: 'Setiap soal akan menjadi satu titik misi. Soal dibagi rata ke Bulan, Mars, Jupiter, dan Saturnus.',
     streak: 'Overdrive (gerak sangat cepat) 12 detik',
-    cara: 'Soal dibagi rata menurut urutannya: Bulan, Mars, Jupiter, lalu Saturnus. Setelah semua misi di satu planet selesai, roketnya menyala dan siswa bisa terbang ke planet berikutnya. Di mode kelompok, misi yang ditutup seorang anggota dihitung untuk seluruh timnya, jadi roket tim menyala bersama. Setiap planet juga punya enam tempat rahasia, 20 kristal, dan bantalan loncat untuk dijelajahi; semuanya tidak memengaruhi nilai.',
+    cara: 'Soal dibagi rata menurut urutannya: Bulan, Mars, Jupiter, lalu Saturnus. Setelah semua misi di satu planet selesai, roketnya menyala dan siswa bisa terbang ke planet berikutnya. Di mode kelompok, misi yang ditutup seorang anggota dihitung untuk seluruh timnya, jadi roket tim menyala bersama. Di luar soal ada banyak yang bisa dijelajahi: tempat rahasia, kristal, bantalan loncat, dan jetpack di semua planet; di Mars, Jupiter, dan Saturnus juga ada luncuran, gua atau platform istimewa, Balap Cincin, dan peristiwa alam. Semuanya tidak memengaruhi nilai.',
   },
   tempat: ({ planet = 0 }) => ({ nama: PLANET[planet].nama, warna: PLANET[planet].warna }),
   peta: { judul: 'Posisi siswa', label: 'Peta empat planet dan posisi siswa', gambar: gambarSemua },

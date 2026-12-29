@@ -6,10 +6,17 @@ import { acakBenih } from '../../../ekspedisi/src/aturan.js';
 import { arah, bahanTanah, batu, bintangJatuh, bola, butiran, jam, kilau, langit, pantulan, surya, tanah } from './alam.js';
 import { rakit } from './bahan.js';
 import { POHON, SAYUR, batang } from './bangunan.js';
-import { JEMBATAN, KUBAH, LOKASI, PLATFORM, SEMBUR, esMars, tempat, tinggi } from './tempat.js';
+import { pusaran } from './petualangan.js';
+import { JEMBATAN, KUBAH, LOKASI, LORONG, PLATFORM, SEMBUR, esMars, keLembah, keLorong, tempat, tinggi } from './tempat.js';
 
 const { sin, cos, PI, min, max } = Math;
 const pijar = (p) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, ...p });
+
+const halus = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const dekat = (l, x, z, dalam, luar) => halus(luar, dalam, Math.hypot(x - l.x, z - l.z));
+const campurW = (w, v, k) => (k ? w.map((a, i) => a + (a * v[i] - a) * k) : w);
+/** Lantai gua redup; sekitarnya biasa. */
+const gelapGua = (id, x, z) => { const d = keLorong(id, x, z); return d < 0 ? 0 : halus(LORONG[id].w + 1.5, LORONG[id].w - 1, d); };
 
 /** Langit hitam berbintang. */
 function bintang(K, terang = 1) {
@@ -64,14 +71,22 @@ export const SUSUN = {
     tekstur: { warna: 'mars-warna', normal: 'mars-normal', awan: 'awan' },
     cahaya: { arah: [-0.55, 0.46, -0.62], surya: 0xffdcb4, kuat: 3.5, langit: 0xf3c19a, tanah: 0xa1542f, kuatLangit: 1.25, kabut: 0xdb9a68, tebalKabut: 0.004, pajanan: 0.98 },
     bangun(K, S) {
-      langit(K, { puncak: 0x9a6a52, cakrawala: 0xdb9a68, bawah: 0xb8714a, halo: 0xd8ecff, surya: S, kuatHalo: 0.55, pita: 0.5, awan: K.tek.awan });
+      K.badai = langit(K, { puncak: 0x9a6a52, cakrawala: 0xdb9a68, bawah: 0xb8714a, halo: 0xd8ecff, surya: S, kuatHalo: 0.55, pita: 0.5, awan: K.tek.awan });
       const mat = bahanTanah({ ...K.tek, ukuran: 10, kuat: 1.35, kasar: 0.9, pantul: 0.3 });
       tanah(K, 'mars', mat, (x, z, y, n) => {
         const g = 0.78 + derau(x / 26, z / 26) * 0.34;
         // tebing: lapisan batuan terang-gelap
         const c = max(0, min(1, (0.86 - n) * 4.5));
         const l = 0.62 + 0.3 * sin(y * 2.3 + derau(x / 9, z / 9) * 3) + 0.12 * sin(y * 6.1);
-        const w = [g * (1 - c) + c * l * 0.92, g * (1 - c) * 0.86 + c * l * 0.62, g * (1 - c) * 0.72 + c * l * 0.48];
+        let w = [g * (1 - c) + c * l * 0.92, g * (1 - c) * 0.86 + c * l * 0.62, g * (1 - c) * 0.72 + c * l * 0.48];
+        // tiap wilayah berona sendiri: gumuk basal gelap, dasar danau pucat, dan hamparan oker atau merah tua
+        const jauh = halus(70, 130, Math.hypot(x, z));
+        const n2 = derau(x / 85 + 12, z / 85 + 4);
+        w = campurW(w, [1.18, 1.22, 1.05], halus(0.56, 0.72, n2) * jauh);
+        w = campurW(w, [0.66, 0.6, 0.62], halus(0.42, 0.26, n2) * jauh);
+        w = campurW(w, [0.62, 0.62, 0.72], dekat(LOKASI.mars[6], x, z, 58, 100));
+        w = campurW(w, [1.25, 1.5, 1.7], dekat(LOKASI.mars[8], x, z, 30, 50));
+        w = campurW(w, [0.3, 0.3, 0.36], gelapGua('mars', x, z));
         // tudung es di kutub: warna di atas 1 untuk mengalahkan merahnya tekstur
         const e = esMars(x, z);
         return e ? [1.3, 2.9, 7.5].map((v, i) => w[i] + (v * (0.8 + g * 0.2) - w[i]) * e) : w;
@@ -90,18 +105,9 @@ export const SUSUN = {
         debu.push(s);
         K.scene.add(s);
       }
-      // dua pusaran debu yang berkelana di kejauhan
-      const pusar = [0, 1].map((i) => {
-        const g = new THREE.CylinderGeometry(3.6, 0.7, 26, 20, 12, true).translate(0, 13, 0);
-        const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-          transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { t: jam, peta: { value: K.tek.awan }, w: { value: new THREE.Color(0xe2a472) }, f: { value: i * 2.1 } },
-          vertexShader: 'varying vec2 u; uniform float t, f; void main(){ u = uv; vec3 p = position; float k = p.y / 26.; p.x += sin(p.y * .32 + t * 1.6 + f) * k * 2.2; p.z += cos(p.y * .27 + t * 1.3 + f) * k * 2.2; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
-          fragmentShader: 'varying vec2 u; uniform float t; uniform vec3 w; uniform sampler2D peta; void main(){ float n = texture2D(peta, vec2(u.x * 2. - t * .9 + u.y * .8, u.y * .8 - t * .25)).g; float a = smoothstep(.45, .95, n) * smoothstep(0., .08, u.y) * smoothstep(1., .55, u.y) * .5; gl_FragColor = vec4(w, a); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }'.replace(' #include', '\n#include'),
-        }));
-        m.frustumCulled = false;
-        K.scene.add(m);
-        return m;
-      });
+      // pusaran debu yang berkelana; yang mendekatinya ikut terangkat
+      const pusar = [0, 1, 2, 3].map((i) => pusaran(K, { tinggi: 26, bawah: 0.7, atas: 3.6, warna: 0xe2a472, f: i * 2.1 }));
+      K.pusar = pusar.map((m) => m.position);
       K.animasi.push((t) => {
         debu.forEach((s, i) => {
           // selalu di sekitar pemain
@@ -112,11 +118,11 @@ export const SUSUN = {
           const x = kam.x + dx;
           const z = kam.z + dz;
           s.position.set(x, tinggi('mars', x, z) + 3.2, z);
-          s.material.opacity = 0.13 * min(1, (120 - Math.abs(dx)) / 30, (110 - Math.abs(dz)) / 30);
+          s.material.opacity = (0.13 + (K.kuat ?? 0) * 0.3) * min(1, (120 - Math.abs(dx)) / 30, (110 - Math.abs(dz)) / 30);
         });
         pusar.forEach((m, i) => {
           const a = t * 0.045 + i * 2.8;
-          const [x, z] = [cos(a) * (110 + i * 60), sin(a * 1.3) * (120 + i * 50)];
+          const [x, z] = [cos(a) * (70 + i * 62), sin(a * 1.3) * (80 + i * 58)];
           m.position.set(x, tinggi('mars', x, z) - 0.5, z);
           m.rotation.y = -t * 2.2;
         });
@@ -315,7 +321,7 @@ export const SUSUN = {
       K.animasi.push((t, dt) => {
         umur += dt;
         if (t > nanti) {
-          nanti = t + 3.5 + r() * 6;
+          nanti = t + (3.5 + r() * 6) * (1 - (K.kuat ?? 0) * 0.8);
           umur = 0;
           buatKilat();
         }
@@ -332,17 +338,44 @@ export const SUSUN = {
       const lantai = new THREE.MeshStandardMaterial({ map: logam, normalMap: normal, vertexColors: true, metalness: 0.55, roughness: 0.42, envMapIntensity: 0.9 });
       const bagianLantai = [];
       // rangka dikelompokkan per arah supaya yang di belakang kamera tidak digambar
-      const kelompok = Array.from({ length: 7 }, () => ({ logam: [], cat: [], pijar: [] }));
+      const kelompok = Array.from({ length: 15 }, () => ({ logam: [], cat: [], pijar: [], kain: [] }));
+      const pagar = Array.from({ length: 15 }, () => []); // pagar hanya digambar dari dekat
+      const pusatK = Array.from({ length: 15 }, () => []);
+      const pohon = [];
+      const RONA = { pusat: [0.4, 0.43, 0.48], logam: [0.4, 0.43, 0.48], surya: [0.14, 0.24, 0.5], kaca: [0.2, 0.52, 0.58], mangkuk: [0.62, 0.36, 0.2], taman: [0.4, 0.43, 0.48] };
       for (const [i, p] of PLATFORM.entries()) {
-        const { logam: rangka, cat, pijar: terang } = kelompok[i ? 1 + Math.floor(((Math.atan2(p.x, p.z + 8) + PI) / (PI * 2)) * 5.999) : 0];
-        const g = new THREE.CircleGeometry(p.r, 48).rotateX(-PI / 2);
+        const ke = i ? (i < 16 ? 1 : 7) + Math.floor(((Math.atan2(p.x, p.z + 8) + PI) / (PI * 2)) * (i < 16 ? 5.999 : 7.999)) : 0;
+        const { logam: rangka, cat, pijar: terang, kain } = kelompok[ke];
+        pusatK[ke].push(p);
+        const g = p.g ? new THREE.RingGeometry(0.01, p.r, 40, 12).rotateX(-PI / 2) : new THREE.CircleGeometry(p.r, 48).rotateX(-PI / 2);
+        if (p.g) {
+          const a = g.attributes.position;
+          for (let k = 0; k < a.count; k++) a.setY(k, tinggi('jupiter', p.x + a.getX(k) * 0.999, p.z + a.getZ(k) * 0.999) - p.y);
+          g.computeVertexNormals();
+        }
+        if (p.ragam === 'taman') {
+          // rumput di atas lantai logam, pohon di lerengnya
+          const rumput = new THREE.RingGeometry(0.01, p.r * 0.9, 40, 12).rotateX(-PI / 2);
+          const a = rumput.attributes.position;
+          for (let k = 0; k < a.count; k++) a.setY(k, tinggi('jupiter', p.x + a.getX(k), p.z + a.getZ(k)) - p.y + 0.03);
+          rumput.computeVertexNormals();
+          kain.push(bagian(rumput, (x, _y, z) => new THREE.Color(0x2f6b2c).lerp(new THREE.Color(0x86bf4c), derau(x / 2.2 + i * 9 + 50, z / 2.2 + 50)), { p: [p.x, p.y, p.z] }));
+          for (let k = 0; k < 14; k++) {
+            const [q, d] = [k * 2.4, p.r * (0.3 + (k % 5) * 0.12)];
+            const [x, z] = [p.x + cos(q) * d, p.z + sin(q) * d];
+            if (i !== 30 || Math.hypot(x - p.x, z - p.z) > 5) pohon.push([x, tinggi('jupiter', x, z), z, 1.2 + (k % 4) * 0.35]);
+          }
+        }
+        if (p.ragam === 'mangkuk') for (const [f, w] of [[0.94, 0xffc02e], [0.6, 0xff6a3a], [0.3, 0x58dcff]]) terang.push(bagian(new THREE.TorusGeometry(p.r * f, 0.1, 4, 48), w, { p: [p.x, tinggi('jupiter', p.x + p.r * f, p.z) + 0.05, p.z], r: [PI / 2, 0, 0] }));
+        if (p.ragam === 'surya' || p.ragam === 'kaca') for (let k = 0; k < 6; k++) terang.push(bagian(new THREE.BoxGeometry(p.r * 1.7, 0.02, 0.09), p.ragam === 'surya' ? 0x6f9cff : 0x8dfff0, { p: [p.x, p.y + 0.02, p.z], r: [0, (k / 6) * PI, 0] }));
         const w = new Float32Array(g.attributes.position.count * 3);
         for (let k = 0; k < g.attributes.position.count; k++) {
           const d = k ? 1 : 0;
-          w.set(d ? [0.4, 0.43, 0.48] : [0.5, 0.53, 0.58], k * 3);
+          w.set(d || p.g ? RONA[p.ragam] : [0.5, 0.53, 0.58], k * 3);
           g.attributes.uv.setXY(k, g.attributes.position.getX(k) / 8, g.attributes.position.getZ(k) / 8);
         }
         g.setAttribute('color', new THREE.BufferAttribute(w, 3));
+        if (p.g < 0) for (let k = 0; k < w.length / 3; k++) if (Math.floor(((Math.atan2(g.attributes.position.getZ(k), g.attributes.position.getX(k)) + PI) / (PI * 2)) * 10) % 2) w.set([0.2, 0.32, 0.5], k * 3);
         g.translate(p.x, p.y, p.z);
         bagianLantai.push(g.toNonIndexed());
         const T = { p: [p.x, p.y, p.z] };
@@ -359,14 +392,32 @@ export const SUSUN = {
         for (let k = 0; k < m; k++) {
           if (!ada[k]) continue;
           const t = (q, y) => [p.x + cos((q / m) * PI * 2) * (p.r + 0.15), p.y + y, p.z + sin((q / m) * PI * 2) * (p.r + 0.15)];
-          rangka.push(batang(t(k, 0), t(k, 1.05), 0.045, 0xd5dce2, 4));
-          if (ada[(k + 1) % m]) for (const y of [0.55, 1.05]) rangka.push(batang(t(k, y), t(k + 1, y), 0.035, 0xd5dce2, 3));
+          pagar[ke].push(batang(t(k, 0), t(k, 1.05), 0.045, 0xd5dce2, 4));
+          if (ada[(k + 1) % m]) for (const y of [0.55, 1.05]) pagar[ke].push(batang(t(k, y), t(k + 1, y), 0.035, 0xd5dce2, 3));
         }
         if (!i) for (let k = 0; k < 28; k++) cat.push(bagian(new THREE.BoxGeometry(0.5, 0.02, 2), k % 2 ? 0xf2b52c : 0x2b3138, { p: [T.p[0] + cos((k / 28) * PI * 2) * 25.6, 0.015, T.p[2] + sin((k / 28) * PI * 2) * 25.6], r: [0, -(k / 28) * PI * 2, 0] }));
       }
       const m = new THREE.Mesh(satukanSemua(bagianLantai), lantai);
       m.receiveShadow = true;
       K.scene.add(m, ...kelompok.map((l) => rakit(l)));
+      const pagar3 = pagar.map((l) => rakit({ logam: l }, { bayang: false }));
+      K.scene.add(...pagar3);
+      K.animasi.push(() => {
+        const c = K.semesta.kamera.position;
+        pagar3.forEach((g, i) => (g.visible = pusatK[i].some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 90 + K.k.rinci * 90)));
+      });
+      const hijau = new THREE.InstancedMesh(satukan(POHON()), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), pohon.length);
+      const o = new THREE.Object3D();
+      pohon.forEach(([x, y, z, s], i) => {
+        o.position.set(x, y - 0.05, z);
+        o.rotation.y = i * 1.7;
+        o.scale.setScalar(s);
+        o.updateMatrix();
+        hijau.setMatrixAt(i, o.matrix);
+      });
+      hijau.castShadow = true;
+      hijau.frustumCulled = false;
+      K.scene.add(hijau);
       // jembatan energi
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { t: jam },
@@ -442,7 +493,17 @@ export const SUSUN = {
         // danau beku: es bening kebiruan
         const d = max(0, min(1, (danau.r - 2 - Math.hypot(x - danau.x, z - danau.z)) / 5));
         if (d) return [[0.86, 0.3], [0.82, 0.68], [0.82, 0.95]].map(([a, b], i) => g * (a + s * [0.42, 0.34, 0.24][i]) * (1 - d) + b * (0.75 + g * 0.35) * d);
-        return [g * (0.86 + s * 0.42), g * (0.82 + s * 0.34), g * (0.82 + s * 0.24)];
+        let w = [g * (0.86 + s * 0.42), g * (0.82 + s * 0.34), g * (0.82 + s * 0.24)];
+        // wilayah berona sendiri: es bertabur tholin jingga, es ungu, dan es toska di lembah dan sekitar gua
+        const jauh = halus(75, 135, Math.hypot(x, z));
+        const n2 = derau(x / 80 + 7, z / 80 + 21);
+        w = campurW(w, [1.12, 0.74, 0.46], halus(0.58, 0.76, n2) * jauh);
+        w = campurW(w, [0.88, 0.8, 1.14], halus(0.4, 0.24, n2) * jauh);
+        w = campurW(w, [0.45, 1.05, 1.3], halus(14, 5, keLembah(x, z)));
+        w = campurW(w, [0.5, 0.85, 1.2], dekat(LOKASI.saturnus[8], x, z, 24, 62));
+        w = campurW(w, [1.15, 1.15, 1.2], dekat(LOKASI.saturnus[6], x, z, 20, 70));
+        w = campurW(w, [0.32, 0.5, 0.8], gelapGua('saturnus', x, z));
+        return w;
       });
       // batu es biasa + gugus kristal biru
       const kristal = {
@@ -461,16 +522,18 @@ export const SUSUN = {
       const n = Math.round(60 * (0.4 + K.k.partikel));
       const p = new Float32Array(SEMBUR.length * n * 3);
       const f = new Float32Array(SEMBUR.length * n);
+      const besar = new Float32Array(f.length);
       SEMBUR.forEach((s, i) => {
         const y = tinggi('saturnus', s.x, s.z);
-        for (let k = 0; k < n; k++) p.set([s.x, y, s.z], (i * n + k) * 3), (f[i * n + k] = k / n + i * 13);
+        for (let k = 0; k < n; k++) p.set([s.x, y, s.z], (i * n + k) * 3), (f[i * n + k] = k / n + i * 13), (besar[i * n + k] = (s.naik ?? 21) / 21);
       });
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(p, 3));
       g.setAttribute('f', new THREE.BufferAttribute(f, 1));
+      g.setAttribute('b', new THREE.BufferAttribute(besar, 1));
       const uap = new THREE.Points(g, new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: { t: jam, peta: { value: kilau() } },
-        vertexShader: 'attribute float f; varying float o; uniform float t; void main(){ float u = fract(f + t * .16); float i = floor(f); vec3 q = position; float a = f * 91.7; q.y += u * 21. * (.8 + .4 * sin(i)); q.xz += vec2(cos(a), sin(a)) * (.25 + u * u * 5.); vec4 v = viewMatrix * vec4(q, 1.); o = (1. - u) * smoothstep(0., .08, u) * .035; gl_PointSize = min(120., 700. * (.7 + u * 3.2) / -v.z); gl_Position = projectionMatrix * v; }',
+        vertexShader: 'attribute float f, b; varying float o; uniform float t; void main(){ float u = fract(f + t * .16); float i = floor(f); vec3 q = position; float a = f * 91.7; q.y += u * 21. * b * (.8 + .4 * sin(i)); q.xz += vec2(cos(a), sin(a)) * (.25 + u * u * 5.) * b; vec4 v = viewMatrix * vec4(q, 1.); o = (1. - u) * smoothstep(0., .08, u) * .035 * (.6 + b * .5); gl_PointSize = min(150., 700. * b * (.7 + u * 3.2) / -v.z); gl_Position = projectionMatrix * v; }',
         fragmentShader: 'varying float o; uniform sampler2D peta; void main(){ gl_FragColor = vec4(vec3(.72, .87, 1.) * texture2D(peta, gl_PointCoord).r * o, 1.); }',
       }));
       uap.frustumCulled = false;

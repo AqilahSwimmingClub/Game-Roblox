@@ -49,6 +49,14 @@ html, body { background: #03060f; }
 .kilat.nyala { animation: kilat .9s ease-out; }
 @keyframes kilat { from { opacity: 1; } to { opacity: 0; } }
 
+/* bahan bakar jetpack: cincin di tombol lompat */
+.bulat.lompat { position: relative; }
+.bulat.lompat::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; padding: 5px; background: conic-gradient(#ffd75e calc(var(--isi, 1) * 360deg), rgb(255 255 255 / .22) 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .3s; }
+.bulat.lompat.terisi::after { opacity: 1; }
+.balap { position: absolute; bottom: calc(var(--bawah) + 6px); left: 50%; transform: translateX(-50%); padding: .3rem .9rem; border-radius: 99px; color: #ffe08a; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 720px) and (orientation: landscape) { .balap { left: calc(50% + 47px); font-size: 13px; } }
+.peta-planet .keterangan { font-size: .8rem; font-weight: 500; }
+
 /* tiba di planet */
 .tiba { position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: 8vh; color: #fff; text-shadow: 0 2px 10px #000, 0 0 2px #000; animation: geser-masuk .6s ease-out; pointer-events: none; }
 .tiba small { font-size: 1rem; font-weight: 600; }

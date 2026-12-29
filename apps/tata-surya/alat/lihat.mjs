@@ -28,6 +28,25 @@ if (process.argv[4] === 'tempat') {
     ['udara', [[0, 170, 250], [0, 0, 0], []]],
   ]);
 }
+/** Luncuran, gua, balap, wilayah, dan peristiwa: node alat/lihat.mjs <folder> mars baru */
+if (process.argv[4] === 'baru') {
+  const { LOKASI, LORONG, tempat } = await import('../src/dunia/tempat.js');
+  const di = (l, a, d, t, f = 3) => [[l.x + Math.sin(a) * d, t, l.z + Math.cos(a) * d], [l.x, l.z, f], []];
+  globalThis.sudutTempat = (id) => {
+    const T = tempat(id);
+    const L = LOKASI[id];
+    const g = LORONG[id]?.titik;
+    const out = {};
+    T.luncur.slice(0, 3).forEach((l, i) => (out[`luncur${i}`] = di(l, Math.atan2(l.x - l.ke.x, l.z - l.ke.z) + 0.5, 11, 5, 1)));
+    if (g) out.mulut = [[g[0].x - 7, 4, g[0].z - 17], [g[3].x, g[3].z, 3], []], out.gua = [[g[6].x, 2.4, g[6].z], [g[13].x, g[13].z, 3], []];
+    L.slice(6).forEach((l, i) => (out[`w${i}`] = di(l, Math.atan2(-l.x, -l.z) + 0.6, l.r * 1.9 + 8, 12, l.atas ? 24 : 4)));
+    if (T.balap[0]) out.balap = di(T.balap[0], T.balap[0].arah + Math.PI + 0.5, 15, 4);
+    if (id === 'mars') out.jembatan = [[52, 7, 12], [84, 25, 14], []];
+    out.udara = [[0, 230, 330], [0, 0, 0], []];
+    out.peristiwa = [[10, 5, 26], [-60, -190, 60], [], 1];
+    return out;
+  };
+}
 try {
   const p = await b.newPage({ viewport: { width: 1180, height: 560 } });
   p.on('pageerror', (e) => console.error('GALAT', e.message));

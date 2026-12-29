@@ -72,7 +72,48 @@ Object.assign(PRA, {
     logam: [bagian(tabung(2.6, 3, 1.2, 16), GELAP, { p: [0, 0.6, 0] }), ...keliling(4, (a) => batang([cos(a) * 2.3, 1, sin(a) * 2.3], [cos(a) * 0.5, 21, sin(a) * 0.5], 0.17, BAJA)), ...[5, 9, 13, 17].map((y) => bagian(new THREE.TorusGeometry(2.35 - y * 0.088, 0.1, 6, 24), BAJA, { p: [0, y, 0], r: [PI / 2, 0, 0] })), bagian(tabung(0.3, 0.3, 20, 10), GELAP, { p: [0, 11, 0] }), bagian(new THREE.TorusGeometry(1.8, 0.5, 12, 30), BAJA, { p: [0, 21.6, 0], r: [PI / 2, 0, 0] })],
     pijar: [bagian(bola(0.85, 16, 12), 0xc9d8ff, { p: [0, 22.4, 0] }), ...[3, 7, 11, 15, 19].map((y) => bagian(new THREE.TorusGeometry(0.62, 0.09, 6, 20), 0x8f9dff, { p: [0, y, 0], r: [PI / 2, 0, 0] }))],
   }),
+  /** Tiang batu berpayung (hoodoo): lehernya terkikis angin, batu keras di puncaknya bertahan. */
+  tiang: () => {
+    const profil = [[1.75, -0.6], [1.5, 0.4], [1.15, 2], [1.3, 3.2], [0.95, 4.6], [1.1, 5.8], [0.72, 7.4], [0.66, 8.6], [1.15, 8.9], [1.5, 9.3], [1.35, 9.9], [0.7, 10.3], [0, 10.35]];
+    const g = new THREE.LatheGeometry(profil.map(([x, y]) => new THREE.Vector2(x, y)), 11);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const f = 0.84 + derau(p.getX(i) * 0.9 + 20, p.getZ(i) * 0.9 + p.getY(i) * 0.7 + 20) * 0.5;
+      p.setX(i, p.getX(i) * f);
+      p.setZ(i, p.getZ(i) * f);
+    }
+    g.computeVertexNormals();
+    const [a, b] = BATU.mars.map((w) => new THREE.Color(w));
+    return { kain: [bagian(g, (x, y, z) => a.clone().lerp(b, y > 8.75 ? 0.25 + derau(x * 2, z * 2) * 0.35 : 0.6 + 0.35 * sin(y * 2.7 + derau(x, z) * 2)))] };
+  },
+  /** Helikopter kecil Mars, seperti Ingenuity. */
+  heli: () => ({
+    cat: [bagian(kotakHalus(0.55, 0.6, 0.55, 0.08), 0xd9c9a4, { p: [0, 1.1, 0] })],
+    logam: [...keliling(4, (a) => batang([cos(a + 0.78) * 0.2, 1, sin(a + 0.78) * 0.2], [cos(a + 0.78) * 1.1, 0, sin(a + 0.78) * 1.1], 0.03, BAJA, 5)), batang([0, 1.3, 0], [0, 2.3, 0], 0.045, GELAP), bagian(kotakHalus(0.7, 0.03, 0.5, 0.01), 0x2450a8, { p: [0, 2.35, 0] }), ...[[1.65, 0.4], [1.95, 1.9]].map(([y, a]) => bagian(kotakHalus(3.4, 0.03, 0.24, 0.01), GELAP, { p: [0, y, 0], r: [0, a, 0.03] }))],
+    pijar: [bagian(bola(0.06, 8, 6), BIRU, { p: [0, 1, 0.3] })],
+  }),
+  /** Paviliun di puncak taman Jupiter. */
+  paviliun: () => ({
+    cat: [...[[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]].map(([x, z]) => bagian(tabung(0.2, 0.26, 3.6, 12), PUTIH, { p: [x, 1.8, z] })), bagian(new THREE.ConeGeometry(4.4, 1.7, 4), 0x2f8fd0, { p: [0, 4.5, 0], r: [0, PI / 4, 0] }), bagian(kotakHalus(5.8, 0.24, 5.8, 0.08), PUTIH, { p: [0, 3.65, 0] })],
+    pijar: [bagian(bola(0.34, 14, 10), 0xfff0c0, { p: [0, 3.2, 0] }), bagian(bola(0.2, 10, 8), BIRU, { p: [0, 5.5, 0] })],
+  }),
+  /** Balon riset yang tertambat. */
+  balon: () => {
+    const garis = (w1, w2) => (x, _y, z) => new THREE.Color(Math.floor(((Math.atan2(z, x) + PI) / PI) * 6) % 2 ? w1 : w2);
+    return {
+      cat: [bagian(new THREE.SphereGeometry(4.4, 48, 20), garis(0xf4f6f8, 0xf0632c), { p: [0, 12.5, 0], s: [1, 1.12, 1] }), bagian(kotakHalus(1.9, 1.2, 1.9, 0.2), 0x8a5a34, { p: [0, 4.6, 0] })],
+      logam: [bagian(tabung(1.2, 1.4, 0.4, 14), GELAP, { p: [0, 0.2, 0] }), batang([0, 0.3, 0], [0, 4, 0], 0.05, BAJA), ...keliling(4, (a) => batang([cos(a) * 0.9, 5.1, sin(a) * 0.9], [cos(a) * 2.5, 8.6, sin(a) * 2.5], 0.035, BAJA, 4))],
+      pijar: [bagian(bola(0.24, 8, 6), 0xffc060, { p: [0, 6, 0] })],
+    };
+  },
+  /** Menara turbin; bilah tegaknya dipasang terpisah supaya berputar. */
+  turbin: () => ({
+    cat: [bagian(tabung(1.1, 2.4, 9, 20), PUTIH, { p: [0, 4.5, 0] })],
+    logam: [bagian(tabung(2.6, 3, 0.8, 18), GELAP, { p: [0, 0.4, 0] }), bagian(tabung(0.4, 0.5, 17, 12), BAJA, { p: [0, 17, 0] })],
+    pijar: [bagian(new THREE.TorusGeometry(1.25, 0.12, 6, 30), BIRU, { p: [0, 9, 0], r: [PI / 2, 0, 0] }), bagian(bola(0.3, 10, 8), 0xff4b3a, { p: [0, 25.8, 0] })],
+  }),
 });
+export const BILAH_TEGAK = () => [...keliling(3, (a) => [bagian(kotakHalus(0.3, 13, 1.5, 0.1), 0xf08a2c, { p: [cos(a) * 5.2, 17.5, sin(a) * 5.2], r: [0, -a, 0] }), ...[12.5, 22.5].map((y) => batang([0, y, 0], [cos(a) * 5.2, y, sin(a) * 5.2], 0.14, BAJA))])];
 /** Bantalan loncat: cakram dengan cincin cahaya. */
 export const BANTALAN = () => ({ logam: [bagian(tabung(1.5, 1.75, 0.22, 28), GELAP, { p: [0, 0.08, 0] })], cat: [bagian(tabung(1.25, 1.25, 0.06, 28), 0x24507a, { p: [0, 0.2, 0] })], pijar: [bagian(new THREE.TorusGeometry(1.36, 0.08, 6, 34), 0x7dffb0, { p: [0, 0.22, 0], r: [PI / 2, 0, 0] }), ...[0, 1].map((k) => bagian(new THREE.ConeGeometry(0.55 - k * 0.12, 0.03, 3), 0xd9ffe8, { p: [0, 0.25, 0.28 - k * 0.62] }))] });
 export const BILAH = () => [bagian(bola(0.4, 12, 9), 0xd5dce2), ...keliling(3, (a) => bagian(kotakHalus(0.55, 5.6, 0.12, 0.05), PUTIH, { p: [-sin(a) * 3, cos(a) * 3, 0], r: [0, 0, a] }))];

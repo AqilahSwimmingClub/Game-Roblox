@@ -4,6 +4,7 @@ import { bagian, satukan, waktu } from '../../../ekspedisi/src/dunia/alat.js';
 import { BAHAN, kumpulkan, rakit, tempatkan } from './bahan.js';
 import { PRA, landasan, roket } from './bangunan.js';
 import { hidupkan } from './hidup.js';
+import { petualangan } from './petualangan.js';
 import './landmark.js';
 import { jam, kilau } from './alam.js';
 import { BANGUNAN, MULAI, PLANET, ROKET, nomorPlanet, tempat, tinggi } from './tempat.js';
@@ -94,6 +95,7 @@ export class Semesta {
     this.#bangunan(K);
     this.#sampel(K);
     hidupkan(K);
+    petualangan(K);
     this.scene.environment = K.pantul?.texture ?? null;
     this.scene.add(K.scene);
     this.siapTerbang(false);
@@ -108,7 +110,7 @@ export class Semesta {
     for (const b of BANGUNAN[K.id]) {
       const l = b.lokasi ?? (K.id === 'jupiter' && Math.hypot(b.x, b.z + 8) > 40 ? 100 + Math.floor((Math.atan2(b.x, b.z) + Math.PI) / 1.6) : -1);
       if (!kelompok.has(l)) kelompok.set(l, []);
-      kelompok.get(l).push(tempatkan(PRA[b.j](K.id), b.x, h(b.x, b.z) - 0.04, b.z, b.a ?? Math.atan2(MULAI.x - b.x, MULAI.z - b.z)));
+      kelompok.get(l).push(tempatkan(PRA[b.j](K.id), b.x, h(b.x, b.z) - 0.04, b.z, b.a ?? Math.atan2(MULAI.x - b.x, MULAI.z - b.z), b.s ?? 1));
     }
     const y = h(ROKET.x, ROKET.z);
     kelompok.get(-1).push(tempatkan(landasan(), ROKET.x, y, ROKET.z));

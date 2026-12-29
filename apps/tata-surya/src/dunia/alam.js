@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { derau } from '../../../ekspedisi/src/dunia/derau.js';
 import { teksturKilau } from '../../../ekspedisi/src/dunia/alat.js';
-import { LEBAR, PETAK, RUAS, jaringTanah, tinggi } from './tempat.js';
+import { PETAK, jaringTanah, lebar, ruas, tinggi } from './tempat.js';
 
 const { sin, cos, PI, sqrt } = Math;
 export const jam = { value: 0 };
@@ -38,6 +38,7 @@ const geo = (pos, uv, warna, idx) => {
 };
 /** Tanah yang diinjak + pegunungan di cakrawala. warna(x, z, y, landai 0..1) → [r,g,b]. */
 export function tanah(K, id, mat, warna) {
+  const [RUAS, LEBAR] = [ruas(id), lebar(id)];
   const t = jaringTanah(id);
   const u = mat.userData.ukuran;
   const [pos, uv, col, idx] = [[], [], [], []];
@@ -54,32 +55,60 @@ export function tanah(K, id, mat, warna) {
         idx.push(a, a + RUAS, a + 1, a + 1, a + RUAS, a + RUAS + 1);
       }
     }
-  // dipotong per petak 6×6: yang di belakang kamera tidak digambar. Normal dihitung utuh dulu agar sambungannya mulus.
-  const utuh = geo(pos, uv, col, []);
-  utuh.setIndex(idx);
-  utuh.computeVertexNormals();
-  const n = Math.ceil((RUAS - 1) / 6);
+  /*
+   * Dipotong per petak ±75 m: yang di belakang kamera tidak digambar, dan yang jauh digambar lebih kasar (2 lalu 4 kali).
+   * Normal dihitung utuh dulu agar sambungannya mulus; tepi tiap petak diberi rok ke bawah supaya beda kekasaran tidak bercelah.
+   */
+  const utuh = geo(pos, uv, col, idx);
+  const n = Math.ceil((RUAS - 1) / Math.round((LEBAR * 2) / 75));
+  const petak = [];
   for (let bj = 0; bj < RUAS - 1; bj += n)
     for (let bi = 0; bi < RUAS - 1; bi += n) {
       const [li, lj] = [Math.min(n, RUAS - 1 - bi) + 1, Math.min(n, RUAS - 1 - bj) + 1];
+      const tepi = [...Array(li).keys()].flatMap((i) => [i, (lj - 1) * li + i]).concat([...Array(lj).keys()].flatMap((j) => [j * li, j * li + li - 1]));
+      const rok = new Map(tepi.map((k) => [k, 0]));
+      [...rok.keys()].forEach((k, i) => rok.set(k, li * lj + i));
       const g = new THREE.BufferGeometry();
       for (const [nama, a] of Object.entries(utuh.attributes)) {
         const k = a.itemSize;
-        const x = new Float32Array(li * lj * k);
+        const x = new Float32Array((li * lj + rok.size) * k);
         for (let j = 0; j < lj; j++) x.set(a.array.subarray(((bj + j) * RUAS + bi) * k, ((bj + j) * RUAS + bi + li) * k), j * li * k);
+        for (const [dari, ke] of rok) {
+          x.copyWithin(ke * k, dari * k, (dari + 1) * k);
+          if (nama === 'position') x[ke * k + 1] -= 3;
+        }
         g.setAttribute(nama, new THREE.BufferAttribute(x, k));
       }
-      const ix = [];
-      for (let j = 0; j < lj - 1; j++)
-        for (let i = 0; i < li - 1; i++) {
-          const a = j * li + i;
-          ix.push(a, a + li, a + 1, a + 1, a + li, a + li + 1);
-        }
-      g.setIndex(ix);
+      const rapat = (l, s) => [...Array(Math.ceil((l - 1) / s)).keys()].map((i) => i * s).concat(l - 1);
+      const indeks = [1, 2, 4].map((s) => {
+        const [I, J] = [rapat(li, s), rapat(lj, s)];
+        const ix = [];
+        for (let b = 0; b < J.length - 1; b++)
+          for (let a = 0; a < I.length - 1; a++) {
+            const [p, q, r, w] = [J[b] * li + I[a], J[b] * li + I[a + 1], J[b + 1] * li + I[a], J[b + 1] * li + I[a + 1]];
+            ix.push(p, r, q, q, r, w);
+          }
+        const dinding = (p, q) => ix.push(p, q, rok.get(p), q, rok.get(q), rok.get(p), p, rok.get(p), q, q, rok.get(p), rok.get(q));
+        for (let a = 0; a < I.length - 1; a++) dinding(I[a], I[a + 1]), dinding((lj - 1) * li + I[a], (lj - 1) * li + I[a + 1]);
+        for (let b = 0; b < J.length - 1; b++) dinding(J[b] * li, J[b + 1] * li), dinding(J[b] * li + li - 1, J[b + 1] * li + li - 1);
+        return new THREE.BufferAttribute(new Uint16Array(ix), 1);
+      });
+      g.setIndex(indeks[0]);
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true;
       K.scene.add(m);
+      petak.push({ g, indeks, x: (bi + li / 2) * PETAK - LEBAR, z: (bj + lj / 2) * PETAK - LEBAR });
     }
+  utuh.dispose();
+  const dekat = 75 + K.k.rinci * 60;
+  K.animasi.push(() => {
+    const c = K.semesta.kamera.position;
+    for (const p of petak) {
+      const d = Math.hypot(p.x - c.x, p.z - c.z);
+      const ix = p.indeks[d < dekat ? 0 : d < dekat * 2.1 ? 1 : 2];
+      if (p.g.index !== ix) p.g.setIndex(ix);
+    }
+  });
   // cakrawala: gelang kasar yang menyambung di bawah tepi jaring
   const [p2, u2, c2, i2] = [[], [], [], []];
   const A = 120;
@@ -164,13 +193,14 @@ export function batu(K, daftar, mat, warna, { lonjong = 0.8, bentukBesar } = {})
 
 /** Kubah langit beratmosfer: puncak → cakrawala, dengan cahaya di sekitar matahari. */
 export function langit(K, { puncak, cakrawala, bawah, halo, surya, kuatHalo = 0.8, pita = 0, awan = null }) {
+  const badai = { value: 0 };
   const m = new THREE.Mesh(
     new THREE.SphereGeometry(700, 32, 20),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { a: { value: new THREE.Color(puncak) }, b: { value: new THREE.Color(cakrawala) }, c: { value: new THREE.Color(bawah) }, h: { value: new THREE.Color(halo) }, s: { value: surya }, k: { value: kuatHalo }, p: { value: pita }, peta: { value: awan }, t: jam },
+      uniforms: { a: { value: new THREE.Color(puncak) }, b: { value: new THREE.Color(cakrawala) }, c: { value: new THREE.Color(bawah) }, h: { value: new THREE.Color(halo) }, s: { value: surya }, k: { value: kuatHalo }, p: { value: pita }, peta: { value: awan }, t: jam, badai },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 a, b, c, h, s; uniform float k, p, t; uniform sampler2D peta;
+      fragmentShader: `varying vec3 d; uniform vec3 a, b, c, h, s; uniform float k, p, t, badai; uniform sampler2D peta;
         void main(){
           vec3 n = normalize(d);
           vec3 w = n.y > 0. ? mix(b, a, pow(clamp(n.y, 0., 1.), .55)) : mix(b, c, clamp(-n.y * 3., 0., 1.));
@@ -181,6 +211,7 @@ export function langit(K, { puncak, cakrawala, bawah, halo, surya, kuatHalo = 0.
           }
           float q = max(0., dot(n, s));
           w += h * (pow(q, 7.) * .28 + pow(q, 90.) * .75 + pow(q, 1400.) * 3.) * k;
+          w = mix(w, b * .82, badai * smoothstep(1.1, .1, n.y)); // badai debu menutup langit
           gl_FragColor = vec4(w, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -190,6 +221,7 @@ export function langit(K, { puncak, cakrawala, bawah, halo, surya, kuatHalo = 0.
   m.frustumCulled = false;
   m.renderOrder = -10;
   K.langit.add(m);
+  return badai;
 }
 /** Matahari menyilaukan untuk langit tanpa udara. */
 export function surya(K, arah, warna, ukuran = 90) {

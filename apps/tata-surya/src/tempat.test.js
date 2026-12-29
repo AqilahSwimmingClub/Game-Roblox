@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Pemain } from './main/pemain.js';
 import { acakBenih } from '../../ekspedisi/src/aturan.js';
 import { misiUntuk } from './atur.js';
-import { BATAS, HAMPA, JEMBATAN, MULAI, PLANET, PLATFORM, ROKET, gerakkan, letakMisi, platformDi, rute, rutePlanet, tempat, tinggi } from './dunia/tempat.js';
+import { HAMPA, JEMBATAN, MULAI, PLANET, PLATFORM, ROKET, gerakkan, batas, langitGua, letakMisi, LAYANG, LOKASI, LORONG, platformDi, rute, rutePlanet, tempat, tinggi, titikLuncur } from './dunia/tempat.js';
 
 const soal = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i + 1}`, { no: i + 1, poin: 10 }]));
 describe('pembagian soal ke planet', () => {
@@ -38,18 +38,18 @@ describe.each(PLANET.map((p) => p.id))('%s', (id) => {
     expect(t.titik).toHaveLength(25);
     t.titik.forEach((a, i) => {
       expect(a.y).toBeGreaterThan(HAMPA + 1);
-      expect(Math.hypot(a.x, a.z)).toBeLessThan(BATAS);
+      expect(Math.hypot(a.x, a.z)).toBeLessThan(batas(id));
       for (const b of t.titik.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(5);
       for (const h of t.halang) expect(Math.hypot(a.x - h.x, a.z - h.z)).toBeGreaterThan(h.r + 0.6);
     });
-    expect(t.sampel).toHaveLength(20);
+    expect(t.sampel).toHaveLength(id === 'bulan' ? 20 : 30);
   });
   it('misi, kristal, dan tempat bernama menyebar ke seluruh peta', () => {
     const jauh = (l) => l.filter((p) => Math.hypot(p.x, p.z) > 120).length;
     expect(jauh(t.titik)).toBeGreaterThan(9);
     expect(jauh(t.sampel)).toBeGreaterThan(8);
-    expect(t.lokasi).toHaveLength(6);
-    t.lokasi.forEach((l) => expect(Math.hypot(l.x, l.z) + 8).toBeLessThan(BATAS));
+    expect(t.lokasi).toHaveLength(id === 'bulan' ? 6 : 10);
+    t.lokasi.forEach((l) => expect(Math.hypot(l.x, l.z) + 8).toBeLessThan(batas(id)));
     // setiap bantalan dan kendaraan berpijak, kosong dari halangan
     for (const p of [...t.bantal, ...t.parkir]) {
       expect(tinggi(id, p.x, p.z)).toBeGreaterThan(HAMPA + 1);
@@ -106,4 +106,124 @@ it('jembatan Jupiter menyambung tanpa celah', () => {
     }
   PLATFORM.forEach((p, i) => PLATFORM.slice(i + 1).forEach((q) => expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(p.r + q.r + 2)));
   expect(platformDi(0, 0)).toBe(0);
+});
+
+const maju = (p, detik, k = {}, tiap) => {
+  for (let i = 0; i < detik * 30; i++) {
+    const kejadian = p.langkah(1 / 30, { x: 0, y: 0, lari: false, geser: [0, 0], ...k });
+    if (tiap?.(kejadian, i) === true) return true;
+  }
+  return false;
+};
+const baru = (id, x, z, y) => {
+  const o = {};
+  const p = new Pemain(o);
+  p.tiba(id);
+  p.pindah(x, z);
+  if (y !== undefined) o.y = y;
+  return [p, o];
+};
+describe('petualangan', () => {
+  it('Mars, Jupiter, dan Saturnus luas dan berisi: luncuran dan balap di ketiganya', () => {
+    for (const id of ['mars', 'jupiter', 'saturnus']) {
+      const t = tempat(id);
+      expect(t.luncur.length, id).toBeGreaterThanOrEqual(3);
+      expect(t.balap.length, id).toBeGreaterThanOrEqual(9);
+      for (const g of t.balap) {
+        expect(g.y).toBeGreaterThan(HAMPA + 1);
+        for (const h of t.halang) expect(Math.hypot(h.x - g.x, h.z - g.z)).toBeGreaterThan(h.r + 3);
+      }
+      expect(LOKASI[id].some((l) => Math.hypot(l.x, l.z) > 280)).toBe(true);
+    }
+  });
+  it.each(['mars', 'jupiter', 'saturnus'])('%s: setiap luncuran mengantar pemain ke pijakan yang aman tanpa menembus tanah', (id) => {
+    for (const l of tempat(id).luncur) {
+      const [p, o] = baru(id, l.x, l.z, l.y);
+      let naik = 0;
+      const sampai = maju(p, 25, {}, (k) => {
+        if (k === 'luncur') naik++;
+        if (p.luncur) expect(tinggi(id, o.x, o.z) - o.y, l.nama).toBeLessThan(0.3);
+        return k === 'sampai';
+      });
+      expect([naik, sampai], l.nama).toEqual([1, true]);
+      expect(Math.hypot(o.x - l.ke.x, o.z - l.ke.z)).toBeLessThan(0.1);
+      maju(p, 1);
+      expect(Math.abs(o.y - tinggi(id, o.x, o.z)), l.nama).toBeLessThan(0.3);
+      for (const h of tempat(id).halang) expect(Math.hypot(h.x - o.x, h.z - o.z), l.nama).toBeGreaterThan(h.r + 0.3);
+      expect(titikLuncur(l, l.panjang + 5).x).toBeCloseTo(l.titik.at(-1)[0]);
+    }
+  });
+  it('jetpack: menahan lompat naik jauh lebih tinggi, bahan bakarnya habis lalu terisi lagi', () => {
+    for (const { id } of PLANET) {
+      const puncak = (naik) => {
+        const [p, o] = baru(id, 0, 6);
+        const y0 = o.y;
+        let y = 0;
+        p.lompat();
+        maju(p, 12, { naik }, () => ((y = Math.max(y, o.y - y0)), p.diTanah));
+        return [y, p];
+      };
+      const [tinggi1, p] = puncak(true);
+      expect(tinggi1, id).toBeGreaterThan(puncak(false)[0] + 5);
+      expect(tinggi1, id).toBeLessThan(40);
+      maju(p, 2);
+      expect(p.bensin).toBe(1);
+    }
+  });
+  it.each(['mars', 'saturnus'])('gua %s bisa dilalui dari mulut ke mulut dan kepala tidak menembus atap', (id) => {
+    const t = LORONG[id].titik;
+    const [p, o] = baru(id, t[0].x, t[0].z);
+    p.lompat();
+    for (const s of t.slice(1)) {
+      const sampai = maju(p, 6, {}, () => {
+        p.yaw = Math.atan2(s.x - o.x, s.z - o.z);
+        p.langkah(1 / 30, { x: 0, y: 1, lari: true, naik: true, geser: [0, 0] });
+        p.lompat();
+        if (o.y < 5.5) expect(o.y + 1.8).toBeLessThan(langitGua(id, o.x, o.z) + 0.01);
+        return Math.hypot(s.x - o.x, s.z - o.z) < 1.5;
+      });
+      expect(sampai).toBe(true);
+    }
+  });
+  it('Tangga Cincin: tiap batu bisa dicapai dari batu di bawahnya, dan jembatan ngarai bisa diseberangi', () => {
+    const L = LAYANG.saturnus;
+    for (let i = 0; i < L.length - 1; i++) {
+      const [a, b] = [L[i], L[i + 1]];
+      const [p, o] = baru('saturnus', a.x, a.z, a.y);
+      p.diTanah = true;
+      p.lompat();
+      const sampai = maju(p, 9, {}, () => {
+        const jauh = Math.hypot(b.x - o.x, b.z - o.z);
+        p.yaw = Math.atan2(b.x - o.x, b.z - o.z);
+        p.langkah(1 / 30, { x: 0, y: o.y > b.y && jauh > 0.6 ? 1 : 0, lari: false, naik: o.y < b.y + 0.8, geser: [0, 0] });
+        return p.diTanah && Math.abs(o.y - b.y) < 0.2;
+      });
+      expect(sampai, `batu ${i + 1}`).toBe(true);
+    }
+    const j = LAYANG.mars.at(-1);
+    const [p, o] = baru('mars', j.x0 - 3, j.z0);
+    maju(p, 20, { x: 1 }, () => {
+      p.yaw = 0;
+      if (o.x > j.x0 + 2 && o.x < j.x1 - 2) expect(o.y).toBeGreaterThan(Math.min(j.y0, j.y1) - 0.3);
+      return o.x > j.x1 + 1;
+    });
+    expect(o.x).toBeGreaterThan(j.x1 + 1);
+  });
+  it('rover melayang di puncak gumuk, dan mendarat lagi', () => {
+    const id = 'mars';
+    let terbang = 0;
+    for (const a of [0, 1, 2, 3, 4, 5]) {
+      const [p, o] = baru(id, -262, 36);
+      p.kendaraan.push({ x: o.x + 1, z: o.z, y: o.y, arah: a, jenis: 'rover' });
+      p.naikTurun();
+      maju(p, 6, { y: 1, lari: true }, () => {
+        p.yaw = a + Math.PI;
+        if (p.naik.terbang) terbang++;
+        expect(o.y).toBeLessThan(tinggi(id, o.x, o.z) + 9);
+      });
+      maju(p, 4);
+      expect(p.naik.terbang).toBeFalsy();
+    }
+    expect(terbang).toBeGreaterThan(20);
+  });
 });

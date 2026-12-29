@@ -1,5 +1,5 @@
 /** Radar bulat di HP dan peta empat planet di tablet guru. */
-import { BATAS, JEMBATAN, LEBAR, PLANET, PLATFORM, ROKET, tinggi } from './tempat.js';
+import { JEMBATAN, LAYANG, PLANET, PLATFORM, ROKET, batas, lebar, tempat, tinggi } from './tempat.js';
 
 const WARNA = { bulan: [126, 130, 138], mars: [188, 92, 50], saturnus: [138, 170, 206] };
 const dasar = {};
@@ -8,6 +8,7 @@ function petaDasar(id, n = 280) {
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d');
+  const LEBAR = lebar(id);
   const s = n / (LEBAR * 2);
   const ke = (v) => (v + LEBAR) * s;
   if (id === 'jupiter') {
@@ -25,10 +26,26 @@ function petaDasar(id, n = 280) {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
         const [x, z] = [i / s - LEBAR, j / s - LEBAR];
-        const terang = 0.82 + Math.max(-0.4, Math.min(0.45, (tinggi(id, x + 2, z + 2) - tinggi(id, x, z)) * -0.2)) - (Math.hypot(x, z) > BATAS ? 0.32 : 0);
+        const terang = 0.82 + Math.max(-0.4, Math.min(0.45, (tinggi(id, x + 2, z + 2) - tinggi(id, x, z)) * -0.2)) - (Math.hypot(x, z) > batas(id) ? 0.32 : 0);
         d.data.set([...WARNA[id].map((v) => v * terang), 255], (j * n + i) * 4);
       }
     g.putImageData(d, 0, 0);
+  }
+  // luncuran: garis putus-putus dari pangkal ke ujung; jembatan dan batu melayang
+  g.lineWidth = Math.max(1.4, 2.6 * s);
+  g.setLineDash([4, 3]);
+  g.strokeStyle = 'rgba(180,255,235,.85)';
+  for (const l of tempat(id).luncur) {
+    g.beginPath();
+    l.titik.forEach(([x, , z]) => g.lineTo(ke(x), ke(z)));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  g.fillStyle = g.strokeStyle = 'rgba(235,240,245,.8)';
+  for (const p of LAYANG[id]) {
+    g.beginPath();
+    if (p.r) g.arc(ke(p.x), ke(p.z), p.r * s, 0, 7), g.fill();
+    else g.moveTo(ke(p.x0), ke(p.z0)), g.lineTo(ke(p.x1), ke(p.z1)), g.stroke();
   }
   g.fillStyle = '#e5484d';
   g.beginPath();
@@ -73,6 +90,7 @@ export function gambarRadar(kanvas, id, { x, z, yaw, arah, radius = 62, titik, s
   const n = kanvas.width;
   const k = n / (radius * 2);
   const b = petaDasar(id);
+  const LEBAR = lebar(id);
   g.fillStyle = '#0b1626';
   g.fillRect(0, 0, n, n);
   g.save();
@@ -114,7 +132,8 @@ export function gambarRadar(kanvas, id, { x, z, yaw, arah, radius = 62, titik, s
 export function gambarPeta(kanvas, id, titik, arah) {
   const g = kanvas.getContext('2d');
   const n = kanvas.width;
-  const r = BATAS + 8;
+  const LEBAR = lebar(id);
+  const r = batas(id) + 8;
   const k = n / (r * 2);
   g.fillStyle = '#0b1626';
   g.fillRect(0, 0, n, n);
@@ -138,7 +157,8 @@ export function gambarSemua(kanvas, siswa, misi) {
   g.fillRect(0, 0, n * 2, n * 2);
   PLANET.forEach((p, i) => {
     const [ox, oy] = [(i % 2) * n, Math.floor(i / 2) * n];
-    const r = BATAS + 4;
+    const LEBAR = lebar(p.id);
+    const r = batas(p.id) + 4;
     const k = (n - 8) / (r * 2);
     const ke = (v) => (v + r) * k;
     g.save();

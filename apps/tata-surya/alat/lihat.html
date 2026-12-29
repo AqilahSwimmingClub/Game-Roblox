@@ -13,7 +13,8 @@
   const r = new Rombongan(s, 48, GAYA);
   window.semesta = s;
   let misi;
-  window.potret = async (id, kam, fokus = [0, 3], orang = []) => {
+  window.potret = async (id, kam, fokus = [0, 3], orang = [], kuat = 0) => {
+    s.kuatUji = kuat;
     if (s.id !== id) {
       const t = performance.now();
       await s.muat(id);
