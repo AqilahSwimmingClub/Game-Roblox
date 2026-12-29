@@ -50,6 +50,16 @@
       "source": "/racing/guru",
       "destination": "/racing/guru.html",
       "permanent": false
+    },
+    {
+      "source": "/city",
+      "destination": "/city/",
+      "permanent": false
+    },
+    {
+      "source": "/city/guru",
+      "destination": "/city/guru.html",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -154,6 +164,24 @@
     },
     {
       "source": "/racing/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/city/firebase-config.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/city/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

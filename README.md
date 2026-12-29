@@ -39,6 +39,7 @@ packages/shared     Tipe & protokol bersama, tata letak dunia deterministik (Kot
 apps/ekspedisi      Ekspedisi Pulau: game 3D kedua (/ekspedisi/), lihat docs/EKSPEDISI-PULAU.md
 apps/tata-surya     Jelajah Tata Surya: game 3D ketiga (/tata-surya/), lihat docs/TATA-SURYA.md
 apps/racing         Djawas Racing: balapan kart 3D (/racing/), lihat docs/DJAWAS-RACING.md
+apps/city           Djawas City Explorer: kota terbuka 3D (/city/), lihat docs/DJAWAS-CITY-EXPLORER.md
 apps/server         Express + Socket.IO + PostgreSQL: API guru, impor/ekspor, runtime sesi, multipemain
   src/game/runtime.ts   status sesi, spawn titik soal, penilaian, papan skor, podium, interest management
   src/game/sockets.ts   namespace /play (siswa) & /teacher (guru)

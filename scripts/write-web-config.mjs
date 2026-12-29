@@ -14,5 +14,5 @@ if (raw && !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(raw)) {
   process.exit(1);
 }
 const isi = `// Dibuat otomatis saat build. Alamat server EDUVERSE (API + Socket.IO).\nwindow.EDUVERSE_CONFIG = ${JSON.stringify({ server: raw })};\n`;
-for (const f of ['eduverse-config.js', 'ekspedisi/eduverse-config.js', 'tata-surya/eduverse-config.js', 'racing/eduverse-config.js']) fs.writeFileSync(new URL(`../apps/game/dist/${f}`, import.meta.url), isi);
+for (const f of ['eduverse-config.js', 'ekspedisi/eduverse-config.js', 'tata-surya/eduverse-config.js', 'racing/eduverse-config.js', 'city/eduverse-config.js']) fs.writeFileSync(new URL(`../apps/game/dist/${f}`, import.meta.url), isi);
 console.log(`[eduverse] server frontend → ${raw || '(origin yang sama)'}`);

@@ -25,6 +25,7 @@ export const config = {
   gameDist: process.env.GAME_DIST ?? new URL('../../game/dist', import.meta.url).pathname,
   tataSuryaDist: process.env.TATA_SURYA_DIST ?? new URL('../../tata-surya/dist', import.meta.url).pathname,
   racingDist: process.env.RACING_DIST ?? new URL('../../racing/dist', import.meta.url).pathname,
+  cityDist: process.env.CITY_DIST ?? new URL('../../city/dist', import.meta.url).pathname,
   ekspedisiDist: process.env.EKSPEDISI_DIST ?? new URL('../../ekspedisi/dist', import.meta.url).pathname,
   dashboardDist: process.env.DASHBOARD_DIST ?? new URL('../../dashboard/dist', import.meta.url).pathname,
   /** Jumlah proxy tepercaya di depan server (Render/Nginx = 1). 0 = tidak percaya X-Forwarded-For. */

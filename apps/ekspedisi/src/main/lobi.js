@@ -9,7 +9,7 @@ import { siapkanSuara } from './suara.js';
 const app = el('app');
 const params = new URLSearchParams(location.search);
 /** Halaman tiap game; id-nya sama dengan yang disimpan server. */
-const ALAMAT_GAME = { eduverse: '/', ekspedisi: '/ekspedisi/', 'tata-surya': '/tata-surya/', racing: '/racing/' };
+const ALAMAT_GAME = { eduverse: '/', ekspedisi: '/ekspedisi/', 'tata-surya': '/tata-surya/', racing: '/racing/', city: '/city/' };
 export const ingat = {
   baca(k, d = null) {
     try {

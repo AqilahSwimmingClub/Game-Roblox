@@ -17,7 +17,7 @@ const cincin = (r, k, busur = PI * 2, a = 20) => new THREE.TorusGeometry(r, k, n
 const kapsul = (r, t) => new THREE.CapsuleGeometry(r, t, n(5), n(12));
 const balok = (x, y, z, r = 0.05) => (R < 0.7 ? new THREE.BoxGeometry(x, y, z) : kotakHalus(x, y, z, min(r, x / 2.2, y / 2.2, z / 2.2)));
 /** Badan mulus dari irisan: [z, setengah lebar, bawah, atas, kekotakan]. */
-function rakit(iris, ruas = 20) {
+export function rakit(iris, ruas = 20) {
   const m = n(ruas);
   const p = [];
   const idx = [];
@@ -193,7 +193,7 @@ function lengan(w, s) {
 // ---------- kart ----------
 const RODA = { roket: [0.33, 0.42], otot: [0.36, 0.46], buggy: [0.44, 0.5], jet: [0.32, 0.38], mungil: [0.33, 0.36], klasik: [0.37, 0.43] };
 export const roda = (bentuk) => RODA[bentuk];
-function gambarRoda(r, l, velg, kasar) {
+export function gambarRoda(r, l, velg, kasar) {
   const c = l / 2;
   return gabung(
     b(cincin(r - c * 0.62, c * 0.72, PI * 2, 26), '#1b1c20', 'karet', { r: [0, PI / 2, 0], s: [1.45, 1, 1] }),
@@ -269,7 +269,12 @@ export function geometri(k, rinci = 1) {
 export function ringkas(k, sel = 0.17) {
   const kunci = `${k}:ringkas`;
   if (simpan.has(kunci)) return simpan.get(kunci);
-  const g = geometri(k, 0.5).utuh;
+  const x = padatkan(geometri(k, 0.5).utuh, sel);
+  simpan.set(kunci, x);
+  return x;
+}
+/** Satukan titik yang berdekatan menjadi satu; warna dan sifat permukaannya tetap. */
+export function padatkan(g, sel = 0.17) {
   const { array: p, count } = g.attributes.position;
   const wakil = new Map();
   const ke = new Uint32Array(count);
@@ -292,10 +297,9 @@ export function ringkas(k, sel = 0.17) {
   for (const nama in g.attributes) x.setAttribute(nama, g.attributes[nama]);
   x.setIndex(isi);
   x.userData.tetap = true;
-  simpan.set(kunci, x);
   return x;
 }
-const KEPALA = { y: 1.62, z: -0.16 };
+export const KEPALA = { y: 1.62, z: -0.16 };
 
 const bahanGelembung = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,

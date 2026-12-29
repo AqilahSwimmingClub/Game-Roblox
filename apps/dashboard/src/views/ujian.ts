@@ -1,6 +1,6 @@
 /** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan (EDUVERSE, Ekspedisi Pulau, Jelajah Tata Surya, atau Djawas Racing). Alamat siswa, daftar ujian, dan dialog Buat ujian. */
 import QRCode from 'qrcode';
-import { CUPS, GAME_NAMA, gameTablet, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
+import { CUPS, ZONA_KOTA, GAME_NAMA, gameTablet, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
 import { h, api, btn, formDialog, field, input, toast } from '../lib.js';
 import { ikon, type NamaIkon } from '../ikon.js';
 import { me } from '../sesi.js';
@@ -50,6 +50,7 @@ const GAME: { id: GameId; ket: string; href: string }[] = [
   { id: 'ekspedisi', ket: 'Berburu artefak, sendiri atau bertim', href: '/ekspedisi/' },
   { id: 'tata-surya', ket: 'Terbang ke empat planet, sendiri atau bertim', href: '/tata-surya/' },
   { id: 'racing', ket: 'Balapan kart 3D, sendiri atau mode Cup bertim', href: '/racing/' },
+  { id: 'city', ket: 'Kota terbuka: mobil, kapal, helikopter, dan pesawat', href: '/city/' },
 ];
 const gambar = (nama: string) => `${import.meta.env.BASE_URL}tampilan/${nama}.webp`;
 
@@ -176,8 +177,10 @@ async function buatUjian(awal?: PaketKey) {
   const sama = (p: PaketKey) => awal && p.subject === awal.subject && p.grade === awal.grade && p.topic === awal.topic && p.owner === awal.owner;
   const opsi = (p: Paket) => h('option', { value: String(paket.indexOf(p)), selected: !!sama(p) }, `${paketName(p)} (${p.n} soal)${p.ownerName ? ` — ${p.ownerName}` : ''}`);
   const pilih = h('select', { class: 'in', 'data-field': 'paket' }, ...paket.map(opsi));
-  const game = h('select', { class: 'in', 'data-field': 'game' }, h('option', { value: 'eduverse' }, 'EDUVERSE (jelajah dunia, main sendiri-sendiri)'), h('option', { value: 'ekspedisi' }, 'Ekspedisi Pulau (individu atau kelompok)'), h('option', { value: 'tata-surya' }, 'Jelajah Tata Surya (individu atau kelompok)'), h('option', { value: 'racing' }, 'Djawas Racing (individu atau mode Cup bertim)'));
+  const game = h('select', { class: 'in', 'data-field': 'game' }, h('option', { value: 'eduverse' }, 'EDUVERSE (jelajah dunia, main sendiri-sendiri)'), h('option', { value: 'ekspedisi' }, 'Ekspedisi Pulau (individu atau kelompok)'), h('option', { value: 'tata-surya' }, 'Jelajah Tata Surya (individu atau kelompok)'), h('option', { value: 'racing' }, 'Djawas Racing (individu atau mode Cup bertim)'), h('option', { value: 'city' }, 'Djawas City Explorer (kota terbuka, selalu individu)'));
   const cup = h('select', { class: 'in', 'data-field': 'cup' }, ...CUPS.map((c) => h('option', { value: c.id }, `${c.nama} (4 arena)`)));
+  const zona = h('select', { class: 'in', 'data-field': 'zona' }, ...ZONA_KOTA.map((z) => h('option', { value: z.id }, z.nama)));
+  const bebas = h('select', { class: 'in', 'data-field': 'bebas' }, h('option', { value: '1' }, 'Boleh jelajah bebas (nilai terkunci)'), h('option', { value: '0' }, 'Langsung selesai'));
   const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu, untuk ulangan'), h('option', { value: 'kelompok' }, 'Kelompok, untuk refleksi bersama'));
   const tim = h('select', { class: 'in', 'data-field': 'tim' }, ...[2, 3, 4].map((n) => h('option', { value: String(n), selected: n === 4 }, `${n} tim`)));
   const penilaian = h('select', { class: 'in', 'data-field': 'penilaian' }, h('option', { value: 'penuh' }, 'Harus benar semua untuk mendapat nilai'), h('option', { value: 'sebagian' }, 'Nilai sebagian sesuai jumlah yang benar'));
@@ -214,19 +217,23 @@ async function buatUjian(awal?: PaketKey) {
     setujui.el,
   );
   const tablet = () => gameTablet(game.value);
-  const isiMode = h('div', { class: 'kisi' }, field('Cara bermain', mode), field('Jumlah tim', tim), field('Cup', cup));
+  const isiMode = h('div', { class: 'kisi' }, field('Cara bermain', mode), field('Jumlah tim', tim), field('Cup', cup), field('Zona mulai', zona), field('Setelah semua misi selesai', bebas));
   const khusus = h('div', null, acakSoal.el, acakOpsi.el, tampilNilai.el, kunci.el, h('p', { class: 'samar' }, 'Siswa yang membuka tab atau aplikasi lain terkunci sampai Anda menekan Buka kunci di Pantau.'));
   const ketMode = h('p', { class: 'samar' });
   const isiPenilaian = field('Penilaian soal PG kompleks dan Benar/Salah', penilaian);
   const atur = () => {
     const balapan = game.value === 'racing';
+    const kota = game.value === 'city';
+    if (kota) mode.value = 'individu';
+    mode.parentElement!.hidden = kota;
+    zona.parentElement!.hidden = bebas.parentElement!.hidden = !kota;
     cup.parentElement!.hidden = !balapan;
-    // nilai balapan selalu jumlah benar ÷ jumlah soal
-    isiPenilaian.hidden = kesempatan.el.hidden = isiAturan.hidden = balapan;
+    // nilai balapan selalu jumlah benar ÷ jumlah soal; nilai kota selalu benar 100%, salah 50%
+    isiPenilaian.hidden = kesempatan.el.hidden = isiAturan.hidden = balapan || kota;
     mode.options[1]!.textContent = balapan ? 'Mode Cup (kelompok), poin anggota dijumlahkan' : 'Kelompok, untuk refleksi bersama';
     isiMode.hidden = !tablet();
     ketMode.hidden = !tablet();
-    ketMode.textContent = balapan ? `${mode.value === 'kelompok' ? 'Setiap siswa balapan di HP-nya sendiri; semua poinnya masuk ke tim. Tidak masuk Arsip Nilai.' : 'Nilai ujian = jumlah benar ÷ jumlah soal × 100. Kecepatan balapan hanya menentukan Poin Game dan podium.'} Soal isian dan menjodohkan dilewati.` : mode.value === 'kelompok' ? 'Jawaban setiap anggota menjadi nilai timnya. Nilai kelompok tampil di Hasil, tetapi tidak masuk Arsip Nilai.' : 'Setiap siswa mengerjakan semua soal sendiri. Soal isian dan menjodohkan dilewati.';
+    ketMode.textContent = kota ? 'Satu soal menjadi satu misi. Benar mendapat 100% bobot soal, salah 50%, belum dijawab 0. Uang Kota hanya untuk toko dan podium. Soal isian dan menjodohkan dilewati.' : balapan ? `${mode.value === 'kelompok' ? 'Setiap siswa balapan di HP-nya sendiri; semua poinnya masuk ke tim. Tidak masuk Arsip Nilai.' : 'Nilai ujian = jumlah benar ÷ jumlah soal × 100. Kecepatan balapan hanya menentukan Poin Game dan podium.'} Soal isian dan menjodohkan dilewati.` : mode.value === 'kelompok' ? 'Jawaban setiap anggota menjadi nilai timnya. Nilai kelompok tampil di Hasil, tetapi tidak masuk Arsip Nilai.' : 'Setiap siswa mengerjakan semua soal sendiri. Soal isian dan menjodohkan dilewati.';
     tim.parentElement!.hidden = mode.value !== 'kelompok';
     khusus.hidden = papan.el.hidden = isiDunia.hidden = isiBarang.hidden = setujui.el.hidden = tablet();
     isiKelas.hidden = kodeKelas.i.checked;
@@ -239,7 +246,7 @@ async function buatUjian(awal?: PaketKey) {
   const p = () => paket[Number(pilih.value)]!;
   const hitung = () => {
     const n = Math.min(Number(jumlah.value) || p().n, p().n, MISI_MAX);
-    info.textContent = `${game.value === 'racing' ? `${n} soal untuk setiap siswa, muncul dari kotak di lintasan.` : `${n} soal = ${n} titik misi untuk setiap ${tablet() && mode.value === 'kelompok' ? 'tim' : 'siswa'}.`}${n < p().n ? ` Diambil acak dari ${p().n} soal.` : ''}`;
+    info.textContent = `${game.value === 'racing' ? `${n} soal untuk setiap siswa, muncul dari kotak di lintasan.` : game.value === 'city' ? `${n} soal terdeteksi = ${n} misi untuk setiap siswa.` : `${n} soal = ${n} titik misi untuk setiap ${tablet() && mode.value === 'kelompok' ? 'tim' : 'siswa'}.`}${n < p().n ? ` Diambil acak dari ${p().n} soal.` : ''}`;
   };
   const ganti = () => {
     judul.value = paketName(p()).slice(0, 100);
@@ -302,7 +309,7 @@ async function buatUjian(awal?: PaketKey) {
           settings: {
             questionMode: 'misi',
             game: game.value,
-            ...(tablet() ? { mode: mode.value, tim: Number(tim.value), ...(game.value === 'racing' ? { cup: cup.value } : {}) } : { acakSoal: acakSoal.i.checked, acakOpsi: acakOpsi.i.checked, tampilNilai: tampilNilai.i.checked, kunciKeluar: kunci.i.checked }),
+            ...(tablet() ? { mode: mode.value, tim: Number(tim.value), ...(game.value === 'racing' ? { cup: cup.value } : {}), ...(game.value === 'city' ? { zona: zona.value, bebas: bebas.value === '1' } : {}) } : { acakSoal: acakSoal.i.checked, acakOpsi: acakOpsi.i.checked, tampilNilai: tampilNilai.i.checked, kunciKeluar: kunci.i.checked }),
             penilaian: penilaian.value,
             durationMinutes: Math.round(Number(waktu.value)) || pk.duration,
             worlds,

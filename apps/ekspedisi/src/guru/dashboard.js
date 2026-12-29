@@ -46,7 +46,7 @@ export class Penyimpan {
         absen: p.absen,
         nama: p.nama,
         tim: p.tim ?? null,
-        ...(baris[uid] ? { balap: { bonus: baris[uid].bonus, ke: baris[uid].peringkat } } : {}),
+        ...(baris[uid] ? { balap: { bonus: w.aturan.kirimSkor ? baris[uid].skor : baris[uid].bonus, ke: baris[uid].peringkat } } : {}),
         jawab: Object.fromEntries(Object.entries(w.jawab[uid] ?? {}).filter(([q]) => this.idAsli[q]).map(([q, j]) => [this.idAsli[q], { p1: j.p1, t1: angka(j.t1), p2: j.p2, t2: angka(j.t2) }])),
       })),
     };

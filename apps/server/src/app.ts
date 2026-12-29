@@ -117,6 +117,8 @@ export async function createApp(): Promise<AppHandle> {
   // Djawas Racing: susunannya sama
   app.get(['/racing/guru', '/racing/guru/'], (_req, res) => res.redirect('/racing/guru.html'));
   serveSpa('/racing', config.racingDist);
+  app.get(['/city/guru', '/city/guru/'], (_req, res) => res.redirect('/city/guru.html'));
+  serveSpa('/city', config.cityDist);
   serveSpa('/guru', config.dashboardDist);
   serveSpa('/', config.gameDist);
 

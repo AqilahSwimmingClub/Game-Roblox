@@ -4,7 +4,7 @@
  * selalu dihitung ulang di server dari kunci Bank Soal.
  */
 import { z } from 'zod';
-import { GAME_NAMA, bagianBenar, checkAnswer, DEFAULT_SETTINGS, type AnswerKey, type AnswerPayload, type QuestionRecord, type SessionSettings } from '@eduverse/shared';
+import { GAME_NAMA, KALI_KOTA, bagianBenar, checkAnswer, DEFAULT_SETTINGS, poinKota, type AnswerKey, type AnswerPayload, type QuestionRecord, type SessionSettings } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 import { gameName, type ClassStudent } from './classStudents.js';
 
@@ -59,6 +59,8 @@ export async function dataRuang(sessionId: string) {
     mode: st.mode,
     tim: st.tim,
     cup: st.cup,
+    zona: st.zona,
+    bebas: st.bebas,
     durasi: st.durationMinutes,
     ulang: st.secondChance,
     kodePribadi: !!st.kodeKelas,
@@ -88,7 +90,7 @@ export const kirimanSchema = z.object({
   status: z.enum(['lobi', 'berjalan', 'jeda', 'selesai']),
   mulai: z.number().nullable().default(null),
   siswa: z
-    .array(z.object({ absen: z.number().int().min(1).max(99), nama: z.string().max(60), tim: z.string().max(10).nullable().default(null), balap: z.object({ bonus: z.number().int().min(0).max(1000), ke: z.number().int().min(1).max(99) }).optional(), jawab: z.record(z.string().uuid(), catatan) }))
+    .array(z.object({ absen: z.number().int().min(1).max(99), nama: z.string().max(60), tim: z.string().max(10).nullable().default(null), balap: z.object({ bonus: z.number().int().min(0).max(1_000_000), ke: z.number().int().min(1).max(99) }).optional(), jawab: z.record(z.string().uuid(), catatan) }))
     .max(99),
 });
 export type Kiriman = z.infer<typeof kirimanSchema>;
@@ -138,6 +140,7 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
     const st = { ...DEFAULT_SETTINGS, ...s.settings };
     const soal = (await c.query<SoalRow>('SELECT * FROM questions WHERE id = ANY($1::uuid[])', [s.question_ids ?? []])).rows;
     const jatah = st.secondChance ? 2 : 1;
+    const kota = st.game === 'city';
     if (!st.kodeKelas && k.siswa.length)
       await c.query(
         `INSERT INTO session_roster (session_id, absen, nickname, approved) SELECT $1, absen, nama, true FROM jsonb_to_recordset($2::jsonb) AS x(absen int, nama text)
@@ -159,7 +162,7 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
         coba.forEach((v, i) => {
           const tutup = v.benar || i + 1 >= jatah;
           const bagian = v.benar ? 1 : tutup && st.penilaian === 'sebagian' ? bagianBenar(q.answer_key, v.a) : 0;
-          const points = Math.round(q.points * bagian * (i ? 0.5 : 1));
+          const points = kota ? poinKota(q.points, v.benar) : Math.round(q.points * bagian * (i ? 0.5 : 1));
           r.score += points;
           if (tutup) r.answered++;
           if (v.benar) (r.correct++, (r.benarAkhir = Math.max(r.benarAkhir, v.t)));
@@ -190,7 +193,7 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
     await c.query(
       `UPDATE sessions SET status = $2, started_at = COALESCE(started_at, to_timestamp($3::double precision)), ended_at = CASE WHEN $2 = 'selesai' THEN COALESCE(ended_at, now()) END,
               total_points = GREATEST($4::int, 1), settings = settings || $5::jsonb WHERE id = $1`,
-      [sessionId, k.status === 'lobi' ? 'menunggu' : k.status, k.mulai ? k.mulai / 1000 : null, soal.reduce((a, q) => a + q.points, 0), JSON.stringify(st.game === 'racing' ? { balap: Object.fromEntries(k.siswa.flatMap((x) => (x.balap ? [[x.absen, [x.balap.bonus, x.balap.ke]]] : []))) } : {})],
+      [sessionId, k.status === 'lobi' ? 'menunggu' : k.status, k.mulai ? k.mulai / 1000 : null, soal.reduce((a, q) => a + q.points, 0) * (kota ? KALI_KOTA : 1), JSON.stringify(st.game === 'racing' || kota ? { balap: Object.fromEntries(k.siswa.flatMap((x) => (x.balap ? [[x.absen, [x.balap.bonus, x.balap.ke]]] : []))) } : {})],
     );
     return true;
   });

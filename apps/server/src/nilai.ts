@@ -1,5 +1,5 @@
 /** Nilai 0–100, capaian, analisis soal, lembar jawaban, dan arsip nilai — perhitungan yang sama dengan aplikasi CBT. */
-import { POIN_BALAP, QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType, type SessionSettings } from '@eduverse/shared';
+import { KALI_KOTA, POIN_BALAP, QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, poinKota, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType, type SessionSettings } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 import type { Teacher } from './auth.js';
 import { getSchool, type Limits } from './school.js';
@@ -14,6 +14,7 @@ interface ScoreRow {
 /**
  * Mode Misi: poin yang didapat ÷ seluruh poin paket (kesempatan kedua bernilai setengah; misi yang belum dikerjakan = 0).
  * Sesi lama tanpa jumlah soal tetap: benar ÷ dijawab. Djawas Racing: benar ÷ jumlah soal, tanpa bobot dan tanpa bonus balapan.
+ * Djawas City Explorer: score dan total_points sama-sama dua kali bobot (lihat poinKota), jadi hasil baginya tetap bobot benar 100% + salah 50%.
  */
 export function nilaiDari(s: { total_points: number | null; settings?: { questionMode?: string; questionCount?: number; game?: string }; question_ids?: string[] | null }, r: ScoreRow): number {
   if (s.settings?.game === 'racing' && s.question_ids?.length) return Math.round(Math.min(1, r.correct / s.question_ids.length) * 1000) / 10;
@@ -86,7 +87,7 @@ export interface NilaiSiswa {
   capaian: string;
   waktu: string;
   mainMs: number;
-  /** Djawas Racing: poin permainan dan peringkatnya; terpisah dari nilai. */
+  /** Djawas Racing: Poin Game; Djawas City Explorer: Uang Kota. Bersama peringkatnya, terpisah dari nilai. */
   balap?: { poin: number; ke: number };
 }
 export interface AnalisisSoal {
@@ -138,6 +139,7 @@ export async function hasilUjian(sessionId: string) {
     'SELECT id, prompt, type, options, right_items, answer_key, points FROM questions WHERE id = ANY($1::uuid[]) ORDER BY created_at, id',
     [ids],
   );
+  const kota = s.settings.game === 'city';
   const total = s.settings.questionMode === 'misi' ? ids.length : 0;
   const by = new Map<string, AnswerRow[]>();
   for (const a of answers) {
@@ -160,7 +162,7 @@ export async function hasilUjian(sessionId: string) {
       kelas: r.class_name ?? s.class_name,
       nisn: r.nisn ?? '',
       ikut,
-      poin: r.score,
+      poin: kota ? r.score / KALI_KOTA : r.score,
       benar: r.correct,
       dijawab: r.answered,
       total: total || r.answered,
@@ -170,10 +172,10 @@ export async function hasilUjian(sessionId: string) {
       mainMs: r.play_ms,
     };
   });
-  if (s.settings.game === 'racing') {
+  if (s.settings.game === 'racing' || kota) {
     // dihitung dari poin soal yang tersimpan, jadi ikut benar setelah kunci diperbarui
     const b = s.settings.balap ?? {};
-    const urut = baris.filter((x) => x.ikut).map((x) => ({ x, poin: x.poin * POIN_BALAP + (b[x.absen]?.[0] ?? 0), ke: b[x.absen]?.[1] ?? 99 }));
+    const urut = baris.filter((x) => x.ikut).map((x) => ({ x, poin: (kota ? 0 : x.poin * POIN_BALAP) + (b[x.absen]?.[0] ?? 0), ke: b[x.absen]?.[1] ?? 99 }));
     urut.sort((p, q) => q.poin - p.poin || p.ke - q.ke).forEach((u, i) => (u.x.balap = { poin: u.poin, ke: i + 1 }));
   }
   baris.sort((a, b) => Number(b.ikut) - Number(a.ikut));
@@ -196,8 +198,8 @@ export async function hasilUjian(sessionId: string) {
       const list = by.get(`${id}|${q.id}`) ?? answers.filter((a) => a.question_id === null && a.roster_id === id && a.snap?.prompt === q.id);
       const ok = list.find((a) => a.correct);
       const last = ok ?? list.at(-1);
-      const poin = list.reduce((a, x) => a + x.points, 0);
-      lembar[id]!.push({ j: last ? tulisJawab(q, last.answer) || '(menjodohkan)' : '-', ket: ok ? (ok.attempt > 1 ? 'kedua' : 'benar') : poin ? 'sebagian' : last ? 'salah' : 'kosong', poin });
+      const poin = list.reduce((a, x) => a + x.points, 0) / (kota ? KALI_KOTA : 1);
+      lembar[id]!.push({ j: last ? tulisJawab(q, last.answer) || '(menjodohkan)' : '-', ket: ok ? (ok.attempt > 1 ? 'kedua' : 'benar') : poin && !kota ? 'sebagian' : last ? 'salah' : 'kosong', poin });
       if (!last) continue;
       n++;
       if (ok) benar++;
@@ -259,7 +261,7 @@ export async function hitungUlang(sessionId: string) {
       const kedua = a.attempt > 1 ? 0.5 : 1;
       // penilaian sebagian hanya untuk percobaan yang menutup soalnya
       const bagian = !solved.has(k) && s.settings.penilaian === 'sebagian' && (a.attempt > 1 || s.settings.secondChance === false) ? bagianBenar(q.answer_key, a.answer) : 0;
-      updates.push({ id: a.id, correct, points: Math.round(q.points * kedua * (correct ? 1 : bagian)), key: q.answer_key });
+      updates.push({ id: a.id, correct, points: s.settings.game === 'city' ? poinKota(q.points, correct) : Math.round(q.points * kedua * (correct ? 1 : bagian)), key: q.answer_key });
     }
     await c.query(
       `UPDATE answers a SET correct = x.correct, points = x.points, question_snapshot = a.question_snapshot || jsonb_build_object('key', x.key)
@@ -267,7 +269,7 @@ export async function hitungUlang(sessionId: string) {
       [JSON.stringify(updates)],
     );
     // soal yang terhapus dari bank tetap dihitung dengan poin yang pernah diberikannya
-    const total = ids.reduce((sum, id) => sum + (bank.get(id)?.points ?? Math.max(0, ...answers.filter((a) => a.question_id === id).map((a) => a.points))), 0);
+    const total = ids.reduce((sum, id) => sum + (bank.has(id) ? bank.get(id)!.points * (s.settings.game === 'city' ? KALI_KOTA : 1) : Math.max(0, ...answers.filter((a) => a.question_id === id).map((a) => a.points))), 0);
     if (total) await c.query('UPDATE sessions SET total_points = $2 WHERE id = $1', [sessionId, total]);
     const rows = (
       await c.query<{ roster_id: string; score: number; correct: number }>(
@@ -284,7 +286,7 @@ export async function hitungUlang(sessionId: string) {
 /** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. Permainan kelompok tidak ikut (nilainya milik tim). */
 export async function arsip(t: Teacher) {
   const { limits } = await getSchool();
-  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya', 'racing') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
+  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya', 'racing', 'city') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
   const by = new Map(s.rows.map((x) => [x.id, x]));
   const r = await query<RosterRow & { session_id: string; sekarang: string | null }>(
     `SELECT r.*, c.nisn, c.class_name AS sekarang FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id

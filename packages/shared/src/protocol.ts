@@ -50,23 +50,41 @@ export interface SessionSettings {
   tim: number;
   /** Djawas Racing: Cup (4 arena) yang dimainkan. */
   cup?: CupId;
-  /** Djawas Racing: { [absen]: [bonus finis, urutan] }, dikirim tablet guru bersama jawabannya. */
+  /** Djawas City Explorer: zona tempat semua siswa mulai, dan bolehkah menjelajah setelah semua misi selesai. */
+  zona?: ZonaKotaId;
+  bebas?: boolean;
+  /** Djawas Racing: { [absen]: [bonus finis, urutan] }; Djawas City Explorer: [Uang Kota, urutan]. Dikirim tablet guru bersama jawabannya. */
   balap?: Record<string, [number, number]>;
 }
 
-export type GameId = 'eduverse' | 'ekspedisi' | 'tata-surya' | 'racing';
+export type GameId = 'eduverse' | 'ekspedisi' | 'tata-surya' | 'racing' | 'city';
 export const CUPS = [
   { id: 'nature', nama: 'Nature Cup' },
   { id: 'urban', nama: 'Urban Cup' },
   { id: 'climate', nama: 'Climate Cup' },
   { id: 'cosmic', nama: 'Cosmic Cup' },
 ] as const;
+export const ZONA_KOTA = [
+  { id: 'kota', nama: 'Pusat Kota & Sekolah' },
+  { id: 'pantai', nama: 'Pesisir & Kepulauan' },
+  { id: 'hutan', nama: 'Hutan Tropis & Lembah Sungai' },
+  { id: 'bandara', nama: 'Bandara & Kontainer' },
+  { id: 'salju', nama: 'Pegunungan Salju & Gua Es' },
+  { id: 'masa', nama: 'Distrik Futuristik & Observatorium' },
+] as const;
+export type ZonaKotaId = (typeof ZONA_KOTA)[number]['id'];
 export type CupId = (typeof CUPS)[number]['id'];
-export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau', 'tata-surya': 'Jelajah Tata Surya', racing: 'Djawas Racing' };
+export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau', 'tata-surya': 'Jelajah Tata Surya', racing: 'Djawas Racing', city: 'Djawas City Explorer' };
 /** Game yang dikendalikan dari tablet guru di /<id>/guru.html (lewat Firebase), bukan oleh server ini. */
-export const gameTablet = (g?: string): g is Exclude<GameId, 'eduverse'> => g === 'ekspedisi' || g === 'tata-surya' || g === 'racing';
+export const gameTablet = (g?: string): g is Exclude<GameId, 'eduverse'> => g === 'ekspedisi' || g === 'tata-surya' || g === 'racing' || g === 'city';
 /** Djawas Racing menghitung Poin Game = 10 × poin soal + bonus finis; Nilai Ujian tetap murni dari jumlah benar. */
 export const POIN_BALAP = 10;
+/**
+ * Djawas City Explorer: benar mendapat 100% bobot soal, salah 50%, belum dijawab 0. Poin di database berupa bilangan bulat,
+ * jadi yang disimpan dua kali bobotnya (benar 2 × bobot, salah 1 × bobot) supaya separuh dari bobot ganjil tetap tepat.
+ */
+export const KALI_KOTA = 2;
+export const poinKota = (bobot: number, benar: boolean) => bobot * (benar ? KALI_KOTA : 1);
 
 /** Batas soal per sesi dalam mode Misi (lebih dari ini tidak akan selesai dalam satu pelajaran). */
 export const MISI_MAX = 100;

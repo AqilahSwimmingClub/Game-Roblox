@@ -172,6 +172,38 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     expect((await api('/questions/delete', { method: 'POST', body: JSON.stringify({ ids }) })).body.deleted).toBe(2);
   });
 
+  it('Djawas City Explorer: benar 100% bobot, salah 50%, Uang Kota terpisah, dan tetap tepat setelah kunci diperbarui', async () => {
+    const buat = (n: number, points: number) => api('/questions', { method: 'POST', body: JSON.stringify({ subject: 'Uji Kota', grade: 5, topic: 'Bobot', type: 'pg', prompt: `Uji kota nomor ${n}`, options: ['1', '2', '3', '4'], key: { type: 'pg', index: 1 }, points }) }).then((r) => r.body.id as string);
+    const ids = [await buat(1, 5), await buat(2, 15), await buat(3, 5)];
+    const u = await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Kota Uji', className: '5A', settings: { durationMinutes: 10, game: 'city', mode: 'kelompok', zona: 'hutan', bebas: false, secondChance: true }, questionIds: ids }) });
+    expect(u.status).toBe(200);
+    const id = u.body.id as string;
+    const isi = (await api(`/sessions/${id}/ekspedisi`)).body;
+    const ruang = isi.ujian ?? isi;
+    expect([ruang.mode, ruang.ulang, ruang.zona, ruang.bebas]).toEqual(['individu', false, 'hutan', false]);
+    const j = (p1: string) => ({ p1, t1: 2000 });
+    const kirim = (siswa: unknown[]) => api(`/sessions/${id}/ekspedisi`, { method: 'POST', body: JSON.stringify({ status: 'selesai', mulai: 1000, siswa }) });
+    expect(
+      (
+        await kirim([
+          { absen: 1, nama: 'Ani', balap: { bonus: 4321, ke: 2 }, jawab: { [ids[0]!]: j('A'), [ids[1]!]: j('B') } },
+          { absen: 2, nama: 'Beni', balap: { bonus: 9000, ke: 1 }, jawab: { [ids[0]!]: j('A'), [ids[1]!]: j('C'), [ids[2]!]: j('D') } },
+        ])
+      ).status,
+    ).toBe(200);
+    const hasil = async () => (await api(`/sessions/${id}/hasil`)).body;
+    const ringkas = (h: any) => h.baris.map((b: any) => [b.nama, b.nilai, b.benar, b.dijawab, b.poin, b.balap?.poin, b.balap?.ke]).sort();
+    let h = await hasil();
+    // Ani: (2,5 + 15) / 25 = 70; Beni: semuanya salah = 50
+    expect(ringkas(h)).toEqual([['Ani', 70, 1, 2, 17.5, 4321, 2], ['Beni', 50, 0, 3, 12.5, 9000, 1]]);
+    expect(h.lembar[h.baris.find((b: any) => b.nama === 'Beni').id].map((x: any) => x.ket)).toEqual(['salah', 'salah', 'salah']);
+    expect((await api(`/sessions/${id}/sinkron`, { method: 'POST' })).status).toBe(200);
+    h = await hasil();
+    expect(ringkas(h)).toEqual([['Ani', 70, 1, 2, 17.5, 4321, 2], ['Beni', 50, 0, 3, 12.5, 9000, 1]]);
+    expect((await api(`/sessions/${id}`, { method: 'DELETE' })).status).toBe(200);
+    await api('/questions/delete', { method: 'POST', body: JSON.stringify({ ids }) });
+  });
+
   it('membuat sesi dengan kode kelas & link', async () => {
     const r = await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Petualangan Kota', className: '5A', settings: { durationMinutes: 10, subjects: ['Matematika'] } }) });
     expect(r.status).toBe(200);

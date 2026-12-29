@@ -52,10 +52,12 @@ const settingsSchema = z
     tampilNilai: z.boolean(),
     kunciKeluar: z.boolean(),
     penilaian: z.enum(['penuh', 'sebagian']),
-    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya', 'racing']),
+    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya', 'racing', 'city']),
     mode: z.enum(['individu', 'kelompok']),
     tim: z.number().int().min(2).max(4),
     cup: z.enum(['nature', 'urban', 'climate', 'cosmic']),
+    zona: z.enum(['kota', 'pantai', 'hutan', 'bandara', 'salju', 'masa']),
+    bebas: z.boolean(),
   })
   .partial();
 
@@ -352,6 +354,8 @@ export function apiRouter(registry: RuntimeRegistry) {
         settings.questionMode = 'misi';
         // nilai Djawas Racing murni jumlah benar ÷ jumlah soal: satu kesempatan, benar atau salah
         if (settings.game === 'racing') Object.assign(settings, { cup: settings.cup ?? 'nature', secondChance: false, penilaian: 'penuh' });
+        // Djawas City Explorer selalu individu dan satu kesempatan; jawaban salah tetap mendapat separuh bobot
+        if (settings.game === 'city') Object.assign(settings, { mode: 'individu', zona: settings.zona ?? 'kota', bebas: settings.bebas ?? true, secondChance: false, penilaian: 'penuh' });
         const asal = questionIds?.length ?? 0;
         questionIds = await ekspedisi.soalCocok(owner, questionIds ?? []);
         dilewati = asal - questionIds.length;

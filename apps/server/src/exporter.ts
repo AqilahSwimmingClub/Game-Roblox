@@ -1,5 +1,5 @@
 /** Ekspor hasil pembelajaran ke Excel dan PDF. */
-import { formatWaktu, plainText, rankEntries } from '@eduverse/shared';
+import { KALI_KOTA, formatWaktu, plainText, rankEntries } from '@eduverse/shared';
 import fs from 'node:fs';
 import ExcelJS from 'exceljs';
 import { query } from './db/pool.js';
@@ -54,6 +54,20 @@ const REKAP_BALAP: Kolom = [
   { t: 'Poin Game', v: (r) => r.balap?.poin ?? '' },
   { t: 'Peringkat Balap', v: (r) => r.balap?.ke ?? '' },
 ];
+/** Djawas City Explorer: Nilai Ujian terkunci dari jawaban; Uang Kota hanya untuk permainan. */
+const REKAP_KOTA: Kolom = [
+  { t: 'No. Absen', v: (r) => r.absen },
+  { t: 'Nama', v: (r) => r.nama },
+  { t: 'Kelas', v: (r) => r.kelas },
+  { t: 'NISN', v: (r) => r.nisn },
+  { t: 'Progres', v: (r) => `${r.dijawab}/${r.soal}` },
+  { t: 'Benar', v: (r) => r.benar },
+  { t: 'Salah', v: (r) => r.dijawab - r.benar },
+  { t: 'Nilai Ujian (0-100)', v: (r) => r.nilai ?? '' },
+  { t: 'Capaian', v: (r) => r.capaian },
+  { t: 'Uang Kota', v: (r) => r.balap?.poin ?? '' },
+  { t: 'Peringkat Kota', v: (r) => r.balap?.ke ?? '' },
+];
 
 async function rekap(sessionId: string) {
   const [{ info, rows, answers }, hasil] = await Promise.all([sessionResults(sessionId), hasilUjian(sessionId)]);
@@ -63,8 +77,9 @@ async function rekap(sessionId: string) {
     return { ...r, nama: b.nama, kelas: b.kelas, nisn: b.nisn, nilai: b.nilai, capaian: b.capaian, soal: hasil.ujian.jumlahSoal, balap: b.balap };
   });
   const balapan = hasil.ujian.game === 'racing';
-  if (balapan) isi.sort((a, b) => a.absen - b.absen);
-  return { info, rows: isi, answers, hasil, kolom: balapan ? REKAP_BALAP : REKAP };
+  const kota = hasil.ujian.game === 'city';
+  if (balapan || kota) isi.sort((a, b) => a.absen - b.absen);
+  return { info, rows: isi, answers, hasil, kolom: kota ? REKAP_KOTA : balapan ? REKAP_BALAP : REKAP };
 }
 
 export async function resultsCsv(sessionId: string): Promise<string> {
@@ -179,7 +194,7 @@ export async function resultsXlsx(sessionId: string): Promise<Buffer> {
 
   const wa = wb.addWorksheet('Detail Jawaban');
   wa.addRow(['Waktu', 'No Absen', 'Nama', 'Mapel', 'Materi', 'Soal', 'Benar', 'Poin', 'Percobaan', 'Zona']);
-  for (const a of answers) wa.addRow([tulisWaktu(a.created_at), a.absen, a.nickname, a.subject ?? '', a.topic ?? '', plainText(a.prompt ?? ''), a.correct ? 'Ya' : 'Tidak', a.points, a.attempt, a.zone ?? '']);
+  for (const a of answers) wa.addRow([tulisWaktu(a.created_at), a.absen, a.nickname, a.subject ?? '', a.topic ?? '', plainText(a.prompt ?? ''), a.correct ? 'Ya' : 'Tidak', a.points / (hasil.ujian.game === 'city' ? KALI_KOTA : 1), a.attempt, a.zone ?? '']);
   rapikan(wa, 1, [20, 10, 22, 18, 22, 60, 9, 9, 11, 16]);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

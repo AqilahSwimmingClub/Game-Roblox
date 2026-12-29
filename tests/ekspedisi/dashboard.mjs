@@ -1,6 +1,6 @@
 /**
  * Ekspedisi Pulau dari Dashboard: Buat ujian → ruang → siswa masuk dengan kode pribadi / kode ruang → nilai masuk ke Hasil & Arsip.
- * GAME=tata-surya / GAME=racing menguji alur yang sama untuk Jelajah Tata Surya / Djawas Racing.
+ * GAME=tata-surya / racing / city menguji alur yang sama untuk Jelajah Tata Surya / Djawas Racing / Djawas City Explorer.
  * Butuh server di BASE_URL (guru uji dari setup-teacher.mjs) dan emulator Firebase (lihat firebase.mjs).
  */
 import { createRequire } from 'node:module';
@@ -12,8 +12,9 @@ try {
 }
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const GAME = process.env.GAME ?? 'ekspedisi';
-const UJI = { ekspedisi: '__ekspedisi', 'tata-surya': '__tatasurya', racing: '__racing' }[GAME];
+const UJI = { ekspedisi: '__ekspedisi', 'tata-surya': '__tatasurya', racing: '__racing', city: '__kota' }[GAME];
 const TIM = GAME === 'tata-surya' ? 'Tim Apollo' : 'Tim Merah';
+const KOTA = GAME === 'city'; // selalu individu; benar 100%, salah 50% bobot soal
 const BALAP = GAME === 'racing'; // satu kesempatan, nilai = benar ÷ jumlah soal, setiap siswa punya jawabannya sendiri
 const KONFIG = `window.EKSPEDISI_FIREBASE=${JSON.stringify({ apiKey: 'demo', projectId: 'demo-ekspedisi', databaseURL: 'http://127.0.0.1:9000?ns=demo-ekspedisi-default-rtdb', emulator: { host: '127.0.0.1', auth: 9099, database: 9000 } })}`;
 let gagal = 0;
@@ -75,14 +76,18 @@ const buatUjian = async (mode) => {
   const opsi = await d.locator('[data-field=paket] option', { hasText: PAKET }).getAttribute('value');
   await d.locator('[data-field=paket]').selectOption(opsi);
   await d.locator('[data-field=game]').selectOption(GAME);
-  await d.locator('[data-field=mode]').selectOption(mode);
+  if (KOTA) {
+    cek('tanpa pilihan individu/kelompok', !(await d.locator('[data-field=mode]').isVisible()) && !(await d.locator('[data-field=tim]').isVisible()) && !(await d.locator('[data-field=kesempatan]').isVisible()));
+    await d.locator('[data-field=zona]').selectOption('salju');
+    await d.locator('[data-field=bebas]').selectOption('0');
+  } else await d.locator('[data-field=mode]').selectOption(mode);
   if (BALAP) {
     await d.locator('[data-field=cup]').selectOption('cosmic');
     cek('pilihan yang tidak berlaku disembunyikan', !(await d.locator('[data-field=kesempatan]').isVisible()) && !(await d.locator('[data-field=penilaian]').isVisible()));
   } else cek('pilihan Cup hanya untuk Djawas Racing', !(await d.locator('[data-field=cup]').isVisible()));
   if (mode === 'kelompok') {
     await d.locator('[data-field=waktu]').fill('2'); // uji coba singkat
-    await d.locator('[data-field=tim]').selectOption('2');
+    if (!KOTA) await d.locator('[data-field=tim]').selectOption('2');
     await d.getByText('Pengaturan permainan lainnya').click();
     await d.getByText('Siswa masuk dengan satu kode kelas').click();
     await d.locator('[data-field=kelas]').fill(KELAS);
@@ -126,8 +131,8 @@ for (const [p, s] of [[a, siswa[0]], [c, siswa[1]]]) {
 }
 const masukMain = async (p) => {
   await p.getByRole('button', { name: 'MASUK', exact: true }).click();
-  await p.locator(BALAP ? '[data-pembalap="12"]' : '[data-karakter="30"]').click({ timeout: 40_000 });
-  await p.getByRole('button', { name: BALAP ? 'BALAPAN' : 'MAIN', exact: true }).click();
+  await p.locator(BALAP || KOTA ? '[data-pembalap="12"]' : '[data-karakter="30"]').click({ timeout: 40_000 });
+  await p.getByRole('button', { name: KOTA ? 'MASUK KOTA' : BALAP ? 'BALAPAN' : 'MAIN', exact: true }).click();
 };
 cek('kode pribadi: nama dikenali, isian nama disembunyikan', !(await a.locator('#nama').isVisible()));
 cek('kartu nama memuat nomor absen dan tombol MASUK siap', /Nomor absen\s*\d+/.test(await a.locator('.sapa').innerText()) && (await a.getByRole('button', { name: 'MASUK', exact: true }).isEnabled()));
@@ -137,6 +142,7 @@ await Promise.all([a, c].map(masukMain));
 await g.waitForFunction(() => document.querySelector('#jumlah').textContent.startsWith('2 siswa'));
 await g.getByRole('button', { name: 'Mulai permainan' }).click();
 await Promise.all([a, c].map(siap));
+if (KOTA) cek('zona dan jelajah bebas mengikuti pilihan guru', (await a.evaluate(() => `${__kota.main.meta.zona} ${__kota.main.meta.bebas}`)) === 'salju false');
 if (BALAP) cek('Cup pilihan guru dimainkan', (await a.evaluate(() => __racing.main.cup.id)) === 'cosmic');
 cek('jawaban Ayu', JSON.stringify(await jawab(a, [['q1', 'B'], ['q2', 'A,C'], ['q3', 'B,S'], ['q4', 'A']])) === '[true,true,true,true]');
 if (BALAP) {
@@ -159,6 +165,14 @@ if (BALAP) {
   cek('Poin Game dan Peringkat Balap terpisah dari nilai', nilai(h1, 'Ayu Pertiwi').balap?.poin === 500 && nilai(h1, 'Ayu Pertiwi').balap?.ke === 1 && nilai(h1, 'Bima Sakti').balap?.ke === 2, h1.baris);
   const csv = await (await fetch(`${BASE}/api/sessions/${id1}/export.csv`, { headers: { authorization: `Bearer ${token}` } })).text();
   cek('ekspor memuat kolom rekap balapan', /No Absen.*Soal Terjawab.*Benar.*Salah.*Nilai Ujian \(0-100\).*Poin Game.*Peringkat Balap/.test(csv) && /Ayu Pertiwi.*500/.test(csv), csv.slice(0, 400));
+} else if (KOTA) {
+  const [ayu, bima] = [nilai(h1, 'Ayu Pertiwi'), nilai(h1, 'Bima Sakti')];
+  cek('Ayu 100; Bima 25 (2 dari 4 soal dijawab, semuanya salah = separuh bobot)', ayu.nilai === 100 && bima.nilai === 25 && bima.benar === 0 && bima.dijawab === 2, h1.baris);
+  cek('Uang Kota terpisah dari nilai', ayu.balap?.poin === 600 && ayu.balap?.ke === 1 && bima.balap?.poin === 120 && bima.balap?.ke === 2, h1.baris);
+  const csv = await (await fetch(`${BASE}/api/sessions/${id1}/export.csv`, { headers: { authorization: `Bearer ${token}` } })).text();
+  cek('ekspor memuat kolom rekap kota', /No. Absen.*Nama.*Progres.*Benar.*Salah.*Nilai Ujian \(0-100\).*Uang Kota/.test(csv) && /Bima Sakti.*2\/4.*0.*2.*25.*120/.test(csv), csv.slice(0, 400));
+  await api(`/sessions/${id1}/sinkron`, { method: 'POST' });
+  cek('perbarui kunci tidak mengubah nilai yang sudah benar', nilai(await api(`/sessions/${id1}/hasil`), 'Bima Sakti').nilai === 25);
 } else cek('Ayu 100; Bima 12,5 (benar di kesempatan kedua, 1 dari 4 soal)', nilai(h1, 'Ayu Pertiwi').nilai === 100 && nilai(h1, 'Bima Sakti').nilai === 12.5, h1.baris);
 cek('Cici tidak ikut', !nilai(h1, 'Cici Lestari').ikut);
 await g.getByRole('link', { name: 'Hasil dan nilai' }).click();
@@ -175,7 +189,7 @@ await foto(g, 'ruang-kelompok');
 const tim = { Ayu: TIM, Bima: TIM };
 for (const [p, n, no] of [[a, 'Ayu', 1], [c, 'Bima', 2]]) {
   await p.goto(`${BASE}/${GAME}/?kode=${kode}&uji&grafis=rendah`);
-  await p.getByRole('radio', { name: tim[n] }).click();
+  if (!KOTA) await p.getByRole('radio', { name: tim[n] }).click();
   await p.fill('#nama', n);
   await p.fill('#absen', String(no));
   await masukMain(p);
@@ -188,9 +202,10 @@ await jawab(c, [['q4', 'A']]);
 await akhiri();
 const h2 = await api(`/sessions/${id2}/hasil`);
 if (BALAP) cek('mode Cup: nilai tiap siswa dari jawabannya sendiri (1 dari 4 soal)', nilai(h2, 'Ayu').nilai === 25 && nilai(h2, 'Bima').nilai === 25, h2.baris);
+else if (KOTA) cek('kode ruang: nilai tiap siswa dari jawabannya sendiri', nilai(h2, 'Ayu').nilai === 25 && nilai(h2, 'Bima').nilai === 25, h2.baris);
 else cek('kelompok: semua anggota mendapat nilai tim (2 dari 4 soal)', nilai(h2, 'Ayu').nilai === 50 && nilai(h2, 'Bima').nilai === 50, h2.baris);
 const arsip = JSON.stringify(await api('/arsip'));
-cek('Arsip Nilai memuat ujian individu, bukan permainan kelompok', arsip.includes(id1) && !arsip.includes(id2), arsip.slice(0, 300));
+cek('Arsip Nilai memuat ujian individu, bukan permainan kelompok', arsip.includes(id1) && arsip.includes(id2) === KOTA, arsip.slice(0, 300));
 
 // setelah nilai diunduh, ujian yang selesai dihapus dari halaman Hasil; bank soal & siswa tetap ada
 for (const id of [id1, id2]) {
