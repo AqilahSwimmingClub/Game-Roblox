@@ -78,7 +78,7 @@ function putaran() {
     if (pamer) {
       const p = pamer.obj.position;
       const a = pamer.a + Math.sin(t * 0.4) * 0.3;
-      kamera.position.set(p.x + Math.sin(a) * 4.3, p.y + 1.35, p.z + Math.cos(a) * 4.3);
+      kamera.position.set(p.x + Math.sin(a) * 3.5, p.y + 1.35, p.z + Math.cos(a) * 3.5);
       kamera.lookAt(p.x, p.y + 1, p.z);
       pamer.gerak(dt, {});
       return dunia.gambar(dt, { x: p.x, y: p.y, z: p.z, a, v: 0, zona: 'kota' }, 150);

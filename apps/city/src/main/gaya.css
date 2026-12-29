@@ -95,7 +95,8 @@ html, body { background: #123a5e; }
 .kota:has(.salah-arah:not([hidden])) .tawar { visibility: hidden; }
 .kota .kabar-isi.zona-baru { margin-top: 26px; }
 @keyframes dekat { 50% { box-shadow: 0 0 0 7px rgb(127 224 138 / .35); } }
-.pilih-karakter .jajar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pilih-warga .jajar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pilih-warga .pilihan-garasi { align-self: center; max-height: 100%; padding-bottom: .5rem; }
 
 /* pembuka dan hasil misi */
 .spanduk { position: fixed; inset: 0; z-index: 4; display: grid; grid-template-rows: 13vh 1fr 13vh; pointer-events: none; }

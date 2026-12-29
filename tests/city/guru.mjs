@@ -36,6 +36,8 @@ await s.fill('#nama', 'Budi');
 await s.fill('#absen', '33');
 await s.getByRole('button', { name: 'MASUK', exact: true }).click();
 await s.locator('[data-pembalap="3"]').click({ timeout: 40_000 });
+harus(await s.evaluate(() => { const g = getComputedStyle(document.querySelector('.garasi')); return g.backgroundImage === 'none' && g.backgroundColor === 'rgba(0, 0, 0, 0)'; }), 'karakter 3D terlihat di layar pilih karakter');
+await foto(s, 'pilih');
 await s.getByRole('button', { name: 'MASUK KOTA', exact: true }).click();
 await s.waitForFunction(() => window.__kota?.main.fase === 'latihan', null, { timeout: 40_000 });
 harus(true, 'pemanasan selama menunggu guru');
