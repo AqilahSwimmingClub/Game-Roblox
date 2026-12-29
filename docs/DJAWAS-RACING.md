@@ -30,7 +30,7 @@ Rekap (No. Absen, Nama, Soal Terjawab, Benar, Salah, Nilai Ujian, Poin Game, Per
 
 - 4 Cup, 16 arena: Nature (pantai, hutan, sawah, gunung berapi), Urban (kota neon, jalan tol, lampion, pelabuhan), Climate (gurun, salju, rawa, ngarai), Cosmic (Bulan, Jupiter, Saturnus, stasiun).
 - 20 pembalap dalam 4 kelas: Speed, Acceleration, Handling, Balanced.
-- Item: Nitro, Perisai, Topeng Sakti, Roket Pengejar, Bom Jeli. Pembalap yang tertinggal lebih sering mendapat Nitro dan Topeng Sakti. Roket dan jeli tidak mengenai teman setim.
+- Item: Nitro, Perisai, Topeng Sakti, Roket Penjejak, Bom Jeli. Pembalap yang tertinggal lebih sering mendapat Nitro dan Topeng Sakti. Roket dan jeli tidak mengenai teman setim.
 - Drift: tahan tombol Drift sambil membelok, lepas saat percikannya biru atau oranye untuk mini-turbo.
 - Grafis Rendah, Sedang, Tinggi, Ultra (Menu di dalam game). Papan ketik: panah/WASD, Spasi = drift, E = item.
 
