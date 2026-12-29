@@ -51,8 +51,9 @@ const buka = await Promise.all(kelas.map(async (g) => {
     window.WebSocket = class extends Asli {
       constructor(...a) {
         super(...a);
-        this.addEventListener('open', () => (s.puncak = Math.max(s.puncak, ++s.buka)));
-        this.addEventListener('close', () => s.buka--);
+        let jadi = false;
+        this.addEventListener('open', () => ((jadi = true), (s.puncak = Math.max(s.puncak, ++s.buka))));
+        this.addEventListener('close', () => jadi && s.buka--);
         this.addEventListener('message', (e) => (s.diterima += e.data.length));
       }
     };
