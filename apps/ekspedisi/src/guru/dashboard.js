@@ -38,6 +38,7 @@ export class Penyimpan {
     const w = this.wasit;
     if (!w.meta || !w.adaPeserta || !w.adaJawab) return null;
     const angka = (v) => (typeof v === 'number' ? v : undefined);
+    const baris = w.aturan ? Object.fromEntries(w.baris.map((b) => [b.uid, b])) : {};
     return {
       status: w.meta.status,
       mulai: angka(w.meta.mulai) ?? null,
@@ -45,6 +46,7 @@ export class Penyimpan {
         absen: p.absen,
         nama: p.nama,
         tim: p.tim ?? null,
+        ...(baris[uid] ? { balap: { bonus: baris[uid].bonus, ke: baris[uid].peringkat } } : {}),
         jawab: Object.fromEntries(Object.entries(w.jawab[uid] ?? {}).filter(([q]) => this.idAsli[q]).map(([q, j]) => [this.idAsli[q], { p1: j.p1, t1: angka(j.t1), p2: j.p2, t2: angka(j.t2) }])),
       })),
     };

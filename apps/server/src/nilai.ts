@@ -1,5 +1,5 @@
 /** Nilai 0–100, capaian, analisis soal, lembar jawaban, dan arsip nilai — perhitungan yang sama dengan aplikasi CBT. */
-import { QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType, type SessionSettings } from '@eduverse/shared';
+import { POIN_BALAP, QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType, type SessionSettings } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 import type { Teacher } from './auth.js';
 import { getSchool, type Limits } from './school.js';
@@ -13,9 +13,10 @@ interface ScoreRow {
 }
 /**
  * Mode Misi: poin yang didapat ÷ seluruh poin paket (kesempatan kedua bernilai setengah; misi yang belum dikerjakan = 0).
- * Sesi lama tanpa jumlah soal tetap: benar ÷ dijawab.
+ * Sesi lama tanpa jumlah soal tetap: benar ÷ dijawab. Djawas Racing: benar ÷ jumlah soal, tanpa bobot dan tanpa bonus balapan.
  */
-export function nilaiDari(s: { total_points: number | null; settings?: { questionMode?: string; questionCount?: number } }, r: ScoreRow): number {
+export function nilaiDari(s: { total_points: number | null; settings?: { questionMode?: string; questionCount?: number; game?: string }; question_ids?: string[] | null }, r: ScoreRow): number {
+  if (s.settings?.game === 'racing' && s.question_ids?.length) return Math.round(Math.min(1, r.correct / s.question_ids.length) * 1000) / 10;
   const target = s.settings?.questionMode === 'jumlah' ? Math.max(s.settings.questionCount ?? 0, r.answered) : r.answered;
   const v = s.total_points ? r.score / s.total_points : target ? r.correct / target : 0;
   return Math.round(Math.min(1, v) * 1000) / 10;
@@ -85,6 +86,8 @@ export interface NilaiSiswa {
   capaian: string;
   waktu: string;
   mainMs: number;
+  /** Djawas Racing: poin permainan dan peringkatnya; terpisah dari nilai. */
+  balap?: { poin: number; ke: number };
 }
 export interface AnalisisSoal {
   no: number;
@@ -167,6 +170,12 @@ export async function hasilUjian(sessionId: string) {
       mainMs: r.play_ms,
     };
   });
+  if (s.settings.game === 'racing') {
+    // dihitung dari poin soal yang tersimpan, jadi ikut benar setelah kunci diperbarui
+    const b = s.settings.balap ?? {};
+    const urut = baris.filter((x) => x.ikut).map((x) => ({ x, poin: x.poin * POIN_BALAP + (b[x.absen]?.[0] ?? 0), ke: b[x.absen]?.[1] ?? 99 }));
+    urut.sort((p, q) => q.poin - p.poin || p.ke - q.ke).forEach((u, i) => (u.x.balap = { poin: u.poin, ke: i + 1 }));
+  }
   baris.sort((a, b) => Number(b.ikut) - Number(a.ikut));
   baris.forEach((b, i) => (b.no = i + 1));
 
@@ -213,7 +222,7 @@ export async function hasilUjian(sessionId: string) {
   return {
     ujian: { id: s.id, judul: s.title, kelas: s.class_name, kode: s.code, status: s.status, mapel: s.subject, jumlahSoal: soal.length, dibuat: s.created_at, mulai: s.started_at, selesai: s.ended_at, misi: s.settings.questionMode === 'misi', tampilNilai: s.settings.tampilNilai !== false, game: s.settings.game ?? 'eduverse', mode: s.settings.mode ?? 'individu' },
     /** Poin soalnya berbeda-beda: nilai dihitung menurut bobot. */
-    bobot: new Set(soal.map((q) => q.points)).size > 1,
+    bobot: s.settings.game !== 'racing' && new Set(soal.map((q) => q.points)).size > 1,
     batas: limits,
     baris,
     analisis,
@@ -275,7 +284,7 @@ export async function hitungUlang(sessionId: string) {
 /** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. Permainan kelompok tidak ikut (nilainya milik tim). */
 export async function arsip(t: Teacher) {
   const { limits } = await getSchool();
-  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
+  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya', 'racing') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
   const by = new Map(s.rows.map((x) => [x.id, x]));
   const r = await query<RosterRow & { session_id: string; sekarang: string | null }>(
     `SELECT r.*, c.nisn, c.class_name AS sekarang FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id

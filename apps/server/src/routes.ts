@@ -52,9 +52,10 @@ const settingsSchema = z
     tampilNilai: z.boolean(),
     kunciKeluar: z.boolean(),
     penilaian: z.enum(['penuh', 'sebagian']),
-    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya']),
+    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya', 'racing']),
     mode: z.enum(['individu', 'kelompok']),
     tim: z.number().int().min(2).max(4),
+    cup: z.enum(['nature', 'urban', 'climate', 'cosmic']),
   })
   .partial();
 
@@ -349,6 +350,8 @@ export function apiRouter(registry: RuntimeRegistry) {
       let dilewati = 0;
       if (gameTablet(settings.game)) {
         settings.questionMode = 'misi';
+        // nilai Djawas Racing murni jumlah benar ÷ jumlah soal: satu kesempatan, benar atau salah
+        if (settings.game === 'racing') Object.assign(settings, { cup: settings.cup ?? 'nature', secondChance: false, penilaian: 'penuh' });
         const asal = questionIds?.length ?? 0;
         questionIds = await ekspedisi.soalCocok(owner, questionIds ?? []);
         dilewati = asal - questionIds.length;

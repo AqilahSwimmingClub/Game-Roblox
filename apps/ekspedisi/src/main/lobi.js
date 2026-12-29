@@ -9,7 +9,7 @@ import { siapkanSuara } from './suara.js';
 const app = el('app');
 const params = new URLSearchParams(location.search);
 /** Halaman tiap game; id-nya sama dengan yang disimpan server. */
-const ALAMAT_GAME = { eduverse: '/', ekspedisi: '/ekspedisi/', 'tata-surya': '/tata-surya/' };
+const ALAMAT_GAME = { eduverse: '/', ekspedisi: '/ekspedisi/', 'tata-surya': '/tata-surya/', racing: '/racing/' };
 export const ingat = {
   baca(k, d = null) {
     try {
@@ -26,7 +26,7 @@ export const ingat = {
     }
   },
 };
-/** { nama, judul: [baris 1, baris 2], ajakan, contoh() → { soal, KelasSimulasi }, masuk(toko, kode, siapa, opsi) } */
+/** { nama, judul: [baris 1, baris 2], ajakan, contoh() → { soal, KelasSimulasi }, coba() → pengaturan sesi demo atau null bila batal (boleh tidak ada), masuk(toko, kode, siapa, opsi) } */
 let G;
 
 /** Tampilkan lobi; bila halaman termuat ulang di tengah permainan, langsung kembali ke ruang terakhir. */
@@ -199,12 +199,14 @@ async function cobaSendiri(galat) {
   siapkanSuara();
   layarPenuh();
   try {
+    const atur = G.coba ? await G.coba() : {};
+    if (!atur) return;
     const { soal, KelasSimulasi } = await G.contoh();
     const t = await bukaToko({ demo: true });
-    const s = await Sesi.buat(t, { judul: `Coba ${G.nama}`, mode: 'individu', durasi: 15, ulang: true, soal });
+    const s = await Sesi.buat(t, { judul: `Coba ${G.nama}`, mode: 'individu', durasi: 15, ulang: true, ...atur, soal });
     await new KelasSimulasi(s).isi(12, await s.meta());
     const lama = ingat.baca('siswa', {});
-    await G.masuk(t, s.kode, { nama: lama.nama || 'Penjelajah', absen: 90 }, { sendiri: true });
+    await G.masuk(t, s.kode, { nama: lama.nama || (G.panggilan ?? 'Penjelajah'), absen: 90, tim: atur.tim?.[0] ?? null }, { sendiri: true });
     await s.mulai(await s.meta());
   } catch (e) {
     console.error(e);

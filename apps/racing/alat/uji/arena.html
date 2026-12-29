@@ -1,0 +1,12 @@
+<!doctype html><body style="margin:0;background:#223"><div style="width:100vw;height:100vh"><canvas id=c style="width:100%;height:100%"></canvas></div>
+<script type=module>
+import {Sirkuit} from '/racing/src/dunia/sirkuit.js';import {Kart3D} from '/racing/src/dunia/pembalap3d.js';
+const P=new URLSearchParams(location.search);const S=new Sirkuit(c,P.get('q')??'tinggi');window.S=S;
+const K=await S.muat(P.get('id'));const L=K.L;const d0=Number(P.get('f')??0)*L.panjang;
+const ks=[[0,0,15],[9,3.5,1],[14,-3,4],[24,4,19],[33,-4,10]].map(([dd,l,k])=>{const x=new Kart3D(k);x.obj.userData.kart=true;S.scene.add(x.obj);const t={...S.letakkan(x,{d:d0+dd,l})};return {x,t,dd,l}});
+if(P.get('f')!=null&&!P.get('t'))for(let i=0;i<30;i++){for(const {x,t} of ks)x.gerak(1/30,{v:30}),S.efek.kart(1,t,{v:30,turbo:x.k==15?1:0,drift:x.k==4?1:0,isi:1.5,sembur:x.sembur,basah:K.a.jalan.basah},1/30);S.efek.langkah(1/30,600)}
+S.ikuti({d:d0,l:0,v:30},1,{mode:P.get('t')?'terbang':'kejar'});
+if(P.get('atas')){const M=K.M;S.scene.fog.density*=.25;S.kamera.far=4000;S.kamera.position.set((M.x0+M.x1)/2,230,M.z1+90);S.kamera.lookAt((M.x0+M.x1)/2,0,(M.z0+M.z1)/2+10);S.kamera.updateProjectionMatrix()}
+const kotak=[];for(const b of L.benda.kotak)for(let i=0;i<b.jumlah;i++)kotak.push({...L.titik(b.d,(i-(b.jumlah-1)/2)*3.3),emas:b.emas&&i==2,besar:1});S.efek.gambarKotak(kotak);
+S.gambar(1/60,ks[0].t,{});S.gambar(1/60,ks[0].t,{});window.siap=S.renderer.info.render.triangles+' '+S.renderer.info.render.calls;
+</script>

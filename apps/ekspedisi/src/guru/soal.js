@@ -15,26 +15,27 @@ export function unduh(nama, isi, jenis = 'text/plain') {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-export async function unduhExcel(nama, soal) {
+export const unduhExcel = (nama, soal) => unduhTabel(nama, keTabel(soal), 'Soal');
+export async function unduhTabel(nama, tabel, lembar) {
   const X = await import('../../../dashboard/src/vendor/xlsx.js');
   const b = X.utils.book_new();
-  X.utils.book_append_sheet(b, X.utils.aoa_to_sheet(keTabel(soal)), 'Soal');
+  X.utils.book_append_sheet(b, X.utils.aoa_to_sheet(tabel), lembar);
   X.writeFile(b, nama);
 }
 export const namaBerkas = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'paket-soal';
 
 // ================= daftar paket =================
-export async function halamanSoal(akar, { mainkan }) {
+export async function halamanSoal(akar, { mainkan, contoh = { nama: 'Contoh: Alam & Hitungan', soal: SOAL_CONTOH }, ket = 'Satu soal menjadi satu titik misi di pulau.' }) {
   const paket = await daftarPaket();
-  const segar = () => halamanSoal(akar, { mainkan });
+  const segar = () => halamanSoal(akar, { mainkan, contoh, ket });
   akar.replaceChildren(
-    h('div', { class: 'judul' }, h('div', null, h('h1', null, 'Paket soal'), h('p', null, 'Satu soal menjadi satu titik misi di pulau.')), h('div', { class: 'aksi' }, btn('Tambah paket soal', 'utama', () => unggah(akar, segar)))),
+    h('div', { class: 'judul' }, h('div', null, h('h1', null, 'Paket soal'), h('p', null, ket)), h('div', { class: 'aksi' }, btn('Tambah paket soal', 'utama', () => unggah(akar, segar)))),
     h(
       'section',
       { class: 'card' },
       paket.length
         ? h('div', null, ...paket.map((p) => h('div', { class: 'baris', 'data-paket': p.id }, h('div', null, h('b', null, p.nama), h('div', { class: 'muted' }, `${p.soal.length} soal · ${p.soal.reduce((a, s) => a + s.poin, 0)} poin`)), h('div', { class: 'aksi' }, btn('Mainkan', 'kuning', () => mainkan(p.id)), btn('Lihat & ubah', '', () => tinjau(akar, p, segar))))))
-        : h('div', { class: 'col' }, h('p', null, 'Belum ada paket soal. Unggah berkas yang biasa kamu pakai di aplikasi CBT, atau mulai dengan soal contoh.'), h('div', { class: 'aksi' }, btn('Pakai 10 soal contoh', '', async () => (await simpanPaket({ id: crypto.randomUUID(), nama: 'Contoh: Alam & Hitungan', soal: SOAL_CONTOH }), segar())))),
+        : h('div', { class: 'col' }, h('p', null, 'Belum ada paket soal. Unggah berkas yang biasa kamu pakai di aplikasi CBT, atau mulai dengan soal contoh.'), h('div', { class: 'aksi' }, btn(`Pakai ${contoh.soal.length} soal contoh`, '', async () => (await simpanPaket({ id: crypto.randomUUID(), ...contoh }), segar())))),
     ),
   );
 }

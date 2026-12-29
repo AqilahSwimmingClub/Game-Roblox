@@ -58,6 +58,7 @@ export async function dataRuang(sessionId: string) {
     status: s.status,
     mode: st.mode,
     tim: st.tim,
+    cup: st.cup,
     durasi: st.durationMinutes,
     ulang: st.secondChance,
     kodePribadi: !!st.kodeKelas,
@@ -87,7 +88,7 @@ export const kirimanSchema = z.object({
   status: z.enum(['lobi', 'berjalan', 'jeda', 'selesai']),
   mulai: z.number().nullable().default(null),
   siswa: z
-    .array(z.object({ absen: z.number().int().min(1).max(99), nama: z.string().max(60), tim: z.string().max(10).nullable().default(null), jawab: z.record(z.string().uuid(), catatan) }))
+    .array(z.object({ absen: z.number().int().min(1).max(99), nama: z.string().max(60), tim: z.string().max(10).nullable().default(null), balap: z.object({ bonus: z.number().int().min(0).max(1000), ke: z.number().int().min(1).max(99) }).optional(), jawab: z.record(z.string().uuid(), catatan) }))
     .max(99),
 });
 export type Kiriman = z.infer<typeof kirimanSchema>;
@@ -150,8 +151,8 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
     for (const x of k.siswa) {
       const id = roster.get(x.absen);
       if (!id) continue;
-      // kelompok: setiap anggota mendapat hasil timnya
-      const sumber = st.mode === 'kelompok' && x.tim ? k.siswa.filter((y) => y.tim === x.tim) : [x];
+      // kelompok: setiap anggota mendapat hasil timnya, kecuali balapan (setiap siswa menjawab soalnya sendiri)
+      const sumber = st.mode === 'kelompok' && x.tim && st.game !== 'racing' ? k.siswa.filter((y) => y.tim === x.tim) : [x];
       const r = { id, score: 0, correct: 0, answered: 0, benarAkhir: 0, akhir: 0 };
       for (const q of soal) {
         const coba = percobaan(q, sumber.flatMap((y) => (y.jawab[q.id] ? [y.jawab[q.id]!] : [])), jatah);
@@ -188,8 +189,8 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
     );
     await c.query(
       `UPDATE sessions SET status = $2, started_at = COALESCE(started_at, to_timestamp($3::double precision)), ended_at = CASE WHEN $2 = 'selesai' THEN COALESCE(ended_at, now()) END,
-              total_points = GREATEST($4::int, 1) WHERE id = $1`,
-      [sessionId, k.status === 'lobi' ? 'menunggu' : k.status, k.mulai ? k.mulai / 1000 : null, soal.reduce((a, q) => a + q.points, 0)],
+              total_points = GREATEST($4::int, 1), settings = settings || $5::jsonb WHERE id = $1`,
+      [sessionId, k.status === 'lobi' ? 'menunggu' : k.status, k.mulai ? k.mulai / 1000 : null, soal.reduce((a, q) => a + q.points, 0), JSON.stringify(st.game === 'racing' ? { balap: Object.fromEntries(k.siswa.flatMap((x) => (x.balap ? [[x.absen, [x.balap.bonus, x.balap.ke]]] : []))) } : {})],
     );
     return true;
   });

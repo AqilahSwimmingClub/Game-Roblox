@@ -144,3 +144,5 @@ export function suasana(laut, kicau = true) {
     for (let i = 0; i < 3; i++) nada(f, i * 0.13, 0.09, { tipe: 'sine', keras: 0.035, ke: f * 1.25 });
   }
 }
+/** Dipakai game lain yang menambah suaranya sendiri. */
+export const audio = () => ({ ctx, induk });

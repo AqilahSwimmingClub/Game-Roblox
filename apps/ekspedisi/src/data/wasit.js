@@ -29,8 +29,10 @@ export const simpananTitipan = (kunci, kode) => ({
 });
 
 export class Wasit {
-  constructor(sesi, soal, berubah = () => {}, simpan = null) {
+  /** aturan (boleh kosong) = cara menilai game lain: { sendiri: setiap siswa punya jawabannya sendiri juga di mode kelompok, pasang(wasit), skor(wasit) → (uid, peserta) => baris skor }. */
+  constructor(sesi, soal, berubah = () => {}, simpan = null, aturan = null) {
     this.sesi = sesi;
+    this.aturan = aturan;
     this.berubah = berubah;
     this.simpan = simpan;
     this.titipan = simpan?.baca() ?? [];
@@ -42,6 +44,7 @@ export class Wasit {
     sesi.pantau('peserta', (v) => ((this.masuk = v ?? {}), (this.adaPeserta = true), this.#hitung(), void this.#kembalikan()));
     sesi.pantau('jawab', (v) => ((this.asli = v ?? {}), (this.adaJawab = true), this.#hitung()));
     sesi.pantau('meta', (v) => ((this.meta = v), this.#hitung()));
+    aturan?.pasang?.(this);
     this.jam = setInterval(() => {
       const m = this.meta;
       // beri 1,5 detik agar jawaban yang dikirim pada detik terakhir ikut terhitung
@@ -69,8 +72,9 @@ export class Wasit {
     // tunggu semuanya termuat, supaya halaman yang baru dibuka tidak menghapus hasil yang sudah ada
     if (!this.meta || !this.adaPeserta || !this.adaJawab) return;
     this.#gabung();
-    const milik = this.meta.mode === 'kelompok' ? this.#tim() : null;
-    this.baris = urutkan(Object.entries(this.peserta).map(([uid, p]) => ({ uid, nama: p.nama, absen: p.absen, tim: p.tim ?? null, ...(p.dilepas ? { dilepas: true } : {}), ...hitungSkor(milik ? jawabDari(milik[p.tim], uid) : this.jawab[uid], this.poin, this.meta.ulang) })));
+    const milik = this.meta.mode === 'kelompok' && !this.aturan?.sendiri ? this.#tim() : null;
+    const skor = this.aturan?.skor(this) ?? ((uid, p) => hitungSkor(milik ? jawabDari(milik[p.tim], uid) : this.jawab[uid], this.poin, this.meta.ulang));
+    this.baris = urutkan(Object.entries(this.peserta).map(([uid, p]) => ({ uid, nama: p.nama, absen: p.absen, tim: p.tim ?? null, ...(p.dilepas ? { dilepas: true } : {}), ...skor(uid, p) })));
     this.berubah(this.baris);
     if (milik) this.#kirimTim(milik);
     if (this.meta.status !== 'selesai') this.jadwal ??= setTimeout(() => this.kirim(), JEDA_PAPAN);
@@ -176,7 +180,7 @@ export class Wasit {
   kirim() {
     clearTimeout(this.jadwal);
     this.jadwal = null;
-    const isi = this.baris.map(({ uid, nama, absen, tim, skor, dasar, selesai, benar, terakhir }) => ({ uid, nama, absen, tim, skor, dasar, selesai, benar, terakhir }));
+    const isi = this.baris.map(({ uid, nama, absen, tim, skor, dasar, selesai, benar, terakhir, nilai }) => ({ uid, nama, absen, tim, skor, dasar, selesai, benar, terakhir, ...(this.aturan ? { nilai } : {}) }));
     const teks = JSON.stringify(isi);
     if (teks === this.lama) return Promise.resolve();
     this.lama = teks;

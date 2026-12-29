@@ -10,8 +10,8 @@ const TEKS = {
   lanjut: 'LANJUT MENJELAJAH',
 };
 
-/** kirim(pilihan) → { selesai, benar, ke, kunci, tambah, bonus }. Mengembalikan { tutup } dan janji `selesai`. */
-export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = TEKS }) {
+/** cepat: untuk balapan, tanpa "Nanti saja" dan langsung tertutup setelah dinilai. kirim(pilihan) → { selesai, benar, ke, kunci, tambah, bonus }. Mengembalikan { tutup } dan janji `selesai`. */
+export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = TEKS, cepat = false, judul = `Misi ${soal.no}`, poin = ke === 2 ? Math.round(soal.poin / 2) : soal.poin }) {
   let selesai;
   const janji = new Promise((r) => (selesai = r));
   const pilih = soal.tipe === 'bs' ? soal.opsi.map(() => null) : new Set();
@@ -21,11 +21,12 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = T
   const nanti = h('button', { type: 'button', class: 'tbl polos' }, 'Nanti saja');
   const kotak = h(
     'div',
-    { class: 'kuis kaca-terang', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Misi ${soal.no}` },
-    h('header', null, h('b', null, `Misi ${soal.no}`), h('span', { class: 'poin' }, `${ke === 2 ? Math.round(soal.poin / 2) : soal.poin} poin`), h('span', { class: 'jenis' }, { pg: 'Pilih satu jawaban', pgk: 'Pilih semua yang benar', bs: 'Tentukan tiap pernyataan' }[soal.tipe])),
+    { class: 'kuis kaca-terang', role: 'dialog', 'aria-modal': 'true', 'aria-label': judul },
+    h('header', null, h('b', null, judul), h('span', { class: 'poin' }, `${poin} poin`), h('span', { class: 'jenis' }, { pg: 'Pilih satu jawaban', pgk: 'Pilih semua yang benar', bs: 'Tentukan tiap pernyataan' }[soal.tipe])),
     isi,
     h('footer', null, pesan, nanti, jawab),
   );
+  nanti.hidden = cepat;
   const tirai = h('div', { class: 'tirai' }, kotak);
   const tutup = (hasil = null) => {
     if (!tirai.isConnected) return;
@@ -95,6 +96,7 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = T
     else suara.salah();
     const acak = (l) => l[Math.floor(Math.random() * l.length)];
     kotak.classList.add(r.benar ? 'benar' : 'salah');
+    if (cepat) return tutup(r);
     kotak.replaceChildren(
       h(
         'div',

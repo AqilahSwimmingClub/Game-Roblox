@@ -1,6 +1,7 @@
 /**
  * Halaman guru (tablet) yang dipakai semua game berbasis Firebase: sesi baru → lobi & kontrol langsung → podium.
- * G = { nama, alamat, juara, KelasSimulasi, letakMisi, teks, peta: { judul, label, gambar(kanvas, siswa, misi) }, tempat(posisi)?, podium(kanvas) → { susun, berhenti } }.
+ * G = { nama, alamat, juara, KelasSimulasi, letakMisi, teks, peta: { judul, label, gambar(kanvas, siswa, misi, meta) }, tempat(posisi, meta)?, podium(kanvas, meta) → { susun, berhenti } }.
+ * Boleh ada: bacaPos (isi `pos`), rupa(peserta, pilihan), aturan (cara menilai, lihat Wasit), cup [{ id, nama }], rekap(baris, meta) → { kepala, isi, ket }.
  */
 import '../../../dashboard/src/style.css';
 import './gaya.css';
@@ -17,7 +18,7 @@ import { layarMenyala } from '../layar.js';
 import { el, h, konfeti } from '../ui.js';
 import { siapkanSuara, suara } from '../main/suara.js';
 import { daftarPaket } from './simpanan.js';
-import { halamanSoal, namaBerkas, unduh, unduhExcel } from './soal.js';
+import { halamanSoal, namaBerkas, unduh, unduhExcel, unduhTabel } from './soal.js';
 import { DASHBOARD, Penyimpan, ambilUjian, hapusUjian, hasil } from './dashboard.js';
 
 const params = new URLSearchParams(location.search);
@@ -27,6 +28,7 @@ const demo = !idUjian && (params.has('demo') || !firebaseTerisi());
 const mandiri = !idUjian && !demo && params.has('mandiri');
 const KUNCI = `${AWALAN}.guru.${demo ? 'demo' : 'kode'}`;
 let G;
+const bacaPos = (t) => (G.bacaPos ?? bacaPosisi)(t) ?? {};
 let akar = h('main');
 let toko;
 let sesi;
@@ -73,7 +75,7 @@ async function halaman() {
     if (id === 'cara') return caraMain();
     if (idUjian) return await halamanUjian();
     if (!demo && !mandiri) return await halamanPindah();
-    if (id === 'soal') return await halamanSoal(akar, { mainkan: (p) => ((terpilih = p), (location.hash = 'main')) });
+    if (id === 'soal') return await halamanSoal(akar, { mainkan: (p) => ((terpilih = p), (location.hash = 'main')), ...G.soal });
     await halamanMain();
   } catch (e) {
     console.error(e);
@@ -109,7 +111,7 @@ async function halamanUjian() {
   if (!m && ujian.status === 'selesai') return kabari(ujian.judul, 'Permainan ini sudah selesai dan nilainya sudah tersimpan.', keHasil);
   if (m && m.guru !== toko.uid) return kabari('Dibuka di perangkat lain', 'Ruang permainan ini dibuat dari tablet atau browser lain. Lanjutkan di perangkat itu, karena perangkat yang membuatnya menjadi pengatur permainan. Kalau perangkatnya tidak ada, buat ujian baru dari paket yang sama.', h('a', { class: 'btn utama', href: `${DASHBOARD}#/` }, 'Kembali ke Ujian'), keHasil);
   await bersihkanRuang(ujian.kode);
-  if (!m) await Sesi.buat(toko, { kode: ujian.kode, judul: ujian.judul, mode: ujian.mode, tim: Object.keys(TIM).slice(0, ujian.tim), durasi: ujian.durasi, ulang: ujian.ulang, soal: ujian.soal });
+  if (!m) await Sesi.buat(toko, { kode: ujian.kode, judul: ujian.judul, mode: ujian.mode, tim: Object.keys(TIM).slice(0, ujian.tim), durasi: ujian.durasi, ulang: ujian.ulang && !G.tanpaUlang, soal: ujian.soal, cup: ujian.cup ?? G.cup?.[0].id });
   catatRuang(ujian.kode, false);
   if (!wadah.isConnected) return;
   sesi = s;
@@ -145,12 +147,13 @@ async function halamanMain() {
       h('section', { class: 'card col' }, h('h1', null, 'Siapkan soalnya dulu'), h('p', null, G.teks.misi), h('div', { class: 'aksi' }, h('a', { class: 'btn utama', href: '#soal' }, 'Buka Paket soal'))),
     );
   const pilihPaket = h('select', { class: 'in', 'data-field': 'paket' }, ...paket.map((p) => h('option', { value: p.id, selected: p.id === terpilih }, `${p.nama} (${p.soal.length} soal)`)));
-  const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu'), h('option', { value: 'kelompok' }, 'Kelompok (misi dikerjakan bersama satu tim)'));
+  const mode = h('select', { class: 'in', 'data-field': 'mode' }, h('option', { value: 'individu' }, 'Individu'), h('option', { value: 'kelompok' }, G.teks.kelompok ?? 'Kelompok (misi dikerjakan bersama satu tim)'));
   const tim = h('select', { class: 'in', 'data-field': 'tim' }, ...[2, 3, 4].map((n) => h('option', { value: String(n), selected: n === 4 }, `${n} tim: ${Object.values(TIM).slice(0, n).map((t) => t.nama.replace('Tim ', '')).join(', ')}`)));
   const fTim = field('Tim', tim);
   const segar = () => (fTim.hidden = mode.value !== 'kelompok');
   mode.addEventListener('change', segar);
   segar();
+  const cup = G.cup && h('select', { class: 'in', 'data-field': 'cup' }, ...G.cup.map((c) => h('option', { value: c.id }, c.nama)));
   const durasi = h('input', { class: 'in', type: 'number', min: '3', max: '120', inputmode: 'numeric', value: '20', 'data-field': 'durasi' });
   const ulang = h('select', { class: 'in', 'data-field': 'ulang' }, h('option', { value: '1' }, 'Boleh coba sekali lagi, separuh poin'), h('option', { value: '0' }, 'Langsung selesai'));
   wadah.replaceChildren(
@@ -158,7 +161,7 @@ async function halamanMain() {
       'section',
       { class: 'card col' },
       h('h1', null, 'Sesi baru'),
-      h('div', { class: 'kisi' }, field('Paket soal', pilihPaket), field('Mode', mode), fTim, field('Waktu (menit)', durasi), field('Bila jawaban salah', ulang)),
+      h('div', { class: 'kisi' }, field('Paket soal', pilihPaket), field('Mode', mode), fTim, cup ? field('Cup', cup) : null, field('Waktu (menit)', durasi), G.tanpaUlang ? null : field('Bila jawaban salah', ulang)),
       h(
         'div',
         { class: 'aksi' },
@@ -168,7 +171,7 @@ async function halamanMain() {
           const d = Math.round(Number(durasi.value));
           if (!(d >= 3 && d <= 120)) return toast('Waktu diisi 3 sampai 120 menit', true);
           try {
-            sesi = await Sesi.buat(toko, { judul: p.nama, mode: mode.value, tim: Object.keys(TIM).slice(0, Number(tim.value)), durasi: d, ulang: ulang.value === '1', soal: p.soal });
+            sesi = await Sesi.buat(toko, { judul: p.nama, mode: mode.value, tim: Object.keys(TIM).slice(0, Number(tim.value)), durasi: d, ulang: ulang.value === '1' && !G.tanpaUlang, soal: p.soal, cup: cup?.value });
           } catch (e) {
             console.error(e);
             throw new Error(pesan(e));
@@ -266,22 +269,31 @@ async function ruang() {
     catatRuang(s.kode, true);
     location.href = `${DASHBOARD}#/`;
   }
+  const tabelRekap = () => {
+    const r = G.rekap(wasit?.baris ?? [], meta);
+    return [r.kepala, ...r.isi];
+  };
   function unduhNilai() {
+    if (G.rekap) return unduhCsv(tabelRekap());
     const tim = meta.mode === 'kelompok' ? Object.fromEntries(urutkanTim(wasit.baris, meta.tim).map((t) => [t.tim, t])) : null;
     const total = Object.values(soal).reduce((n, q) => n + q.poin, 0);
     const nilai = (x) => (tim ? Math.round(((tim[x.tim]?.dasar ?? 0) / Math.max(1, total)) * 100) : x.nilai);
     const b = [['peringkat', 'absen', 'nama', 'tim', tim ? 'sumbangan_poin' : 'skor', ...(tim ? ['skor_tim'] : []), tim ? 'nilai_tim_0_100' : 'nilai_0_100', 'benar', 'selesai', 'jumlah_soal'], ...wasit.baris.map((x) => [x.peringkat, x.absen, /^[=+\-@]/.test(x.nama) ? `'${x.nama}` : x.nama, x.tim ? TIM[x.tim].nama : '', x.skor, ...(tim ? [tim[x.tim]?.skor ?? 0] : []), nilai(x), x.benar, x.selesai, meta.jumlah])];
+    unduhCsv(b);
+  }
+  function unduhCsv(b) {
     unduh(`nilai-${AWALAN}-${s.kode}.csv`, `\ufeff${b.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\r\n')}`, 'text/csv');
   }
+  const rekap = G.rekap && h('div', { class: 'gulir' });
 
   /** Tempat siswa sekarang (misalnya nama planet); untuk tim: tempat para anggotanya. */
   const lencana = (b) => {
     const ada = {};
     for (const u of b.anggota === undefined ? [b.uid] : (wasit?.baris ?? []).filter((x) => x.tim === b.tim).map((x) => x.uid)) {
-      const t = hadir[u] && pos[u] && G.tempat(bacaPosisi(pos[u]));
+      const t = hadir[u] && pos[u] && G.tempat(bacaPos(pos[u]), meta);
       if (t) (ada[t.nama] ??= { ...t, n: 0 }).n++;
     }
-    return h('span', { class: 'lencana' }, ...Object.values(ada).map((t) => h('i', { style: `--w:${t.warna}` }, b.anggota === undefined ? t.nama : `${t.nama} ${t.n}`)));
+    return h('span', { class: 'lencana' }, ...Object.values(ada).map((t) => h('i', { style: `--w:${t.warna}` }, b.anggota === undefined ? t.nama : `${t.nama}: ${t.n} siswa`)));
   };
   let tempatLama = '';
   const gambar = () => {
@@ -303,6 +315,10 @@ async function ruang() {
       ),
     );
     if (!isi.length) daftar.replaceChildren(h('li', { class: 'kosong' }, 'Belum ada siswa. Minta mereka memindai QR di atas.'));
+    if (rekap) {
+      const [kepala, ...isi] = tabelRekap();
+      rekap.replaceChildren(isi.length ? h('table', { class: 'rekap', id: 'rekap' }, h('thead', null, h('tr', null, ...kepala.map((t) => h('th', { scope: 'col' }, t)))), h('tbody', null, ...isi.map((r) => h('tr', null, ...r.map((v) => h('td', null, String(v))))))) : h('p', { class: 'muted' }, 'Terisi setelah siswa masuk.'));
+    }
     // soal yang paling banyak salah
     const jawab = wasit?.jawab ?? {};
     const st = Object.entries(soal)
@@ -317,15 +333,16 @@ async function ruang() {
   };
   const detik = () => {
     jam.textContent = menit(sisaWaktu(meta, s.sekarang()));
-    G.peta.gambar(peta, Object.entries(pos).filter(([u]) => hadir[u] && wasit?.peserta[u]).map(([u, p]) => ({ ...bacaPosisi(p), warna: warnaPeserta(wasit.peserta[u], u) })), misi);
+    G.peta.gambar(peta, Object.entries(pos).filter(([u]) => hadir[u] && wasit?.peserta[u]).map(([u, p]) => ({ ...bacaPos(p), warna: warnaPeserta(wasit.peserta[u], u) })), misi, meta);
   };
   wadah.replaceChildren(
     h('div', { class: 'judul' }, h('div', null, h('h1', null, meta.judul), h('p', null, status, ' ', simpanan, ` ${meta.jumlah} soal · ${meta.mode === 'kelompok' ? 'Kelompok' : 'Individu'}`)), h('div', { class: 'row' }, jam, aksi)),
     undang,
     h('div', { class: 'grid dua-kolom' }, h('section', { class: 'card col' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Peringkat langsung'), saklar), jumlah, daftar), h('div', { class: 'col' }, h('section', { class: 'card col' }, h('h2', null, G.peta.judul), peta), h('section', { class: 'card col' }, h('h2', null, 'Soal yang paling banyak salah'), analisis))),
+    ...(rekap ? [h('section', { class: 'card col' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Rekap nilai'), btn('Unduh CSV', 'kecil', unduhNilai), btn('Unduh Excel', 'kecil', () => unduhTabel(`nilai-${AWALAN}-${s.kode}.xlsx`, tabelRekap(), 'Rekap nilai'))), rekap, h('p', { class: 'muted' }, G.rekap([], meta).ket))] : []),
   );
 
-  wasit ??= new Wasit(s, soal, gambar, simpananTitipan(`${AWALAN}.guru.titipan`, s.kode));
+  wasit ??= new Wasit(s, soal, gambar, simpananTitipan(`${AWALAN}.guru.titipan`, s.kode), G.aturan);
   layarMenyala();
   wasit.berubah = gambar;
   const kabarSimpan = (k, galat) => {
@@ -358,9 +375,9 @@ async function ruang() {
     s.pantau('hadir', (v) => ((hadir = v ?? {}), gambar())),
     s.pantau('pos', (v) => {
       pos = v ?? {};
-      for (const [u, p] of Object.entries(pos)) rupa[u] = bacaPosisi(p).karakter ?? rupa[u];
+      for (const [u, p] of Object.entries(pos)) rupa[u] = bacaPos(p).karakter ?? rupa[u];
       if (!G.tempat) return;
-      const kini = JSON.stringify(Object.entries(pos).map(([u, p]) => [u, G.tempat(bacaPosisi(p))?.nama]).sort());
+      const kini = JSON.stringify(Object.entries(pos).map(([u, p]) => [u, G.tempat(bacaPos(p), meta)?.nama]).sort());
       if (kini !== tempatLama) (tempatLama = kini), gambar();
     }),
   ];
@@ -402,8 +419,8 @@ async function ruang() {
     suara.juara();
     konfeti(layar, 12);
     try {
-      const p = await G.podium(kanvas);
-      susun = () => p.susun(wasit.baris.map((b) => ({ ...b, warna: warnaPeserta(b, b.uid), karakter: karakterPeserta(b, rupa[b.uid]) })), lihat === 'kelompok' && meta.tim);
+      const p = await G.podium(kanvas, meta);
+      susun = () => p.susun(wasit.baris.map((b) => ({ ...b, warna: warnaPeserta(b, b.uid), karakter: (G.rupa ?? karakterPeserta)(b, rupa[b.uid]) })), lihat === 'kelompok' && meta.tim);
       susun();
       berhenti = p.berhenti;
       if (!layar.isConnected) berhenti();
@@ -436,10 +453,10 @@ function caraMain() {
       h('ol', { class: 'langkah' }, ...(demo || mandiri ? LANGKAH_TABLET : LANGKAH).map((t) => h('li', null, typeof t === 'function' ? t(G) : t))),
       ...(G.teks.cara ? [h('h2', null, 'Alur permainan'), h('p', null, G.teks.cara)] : []),
       h('h2', null, 'Penilaian'),
-      h('p', null, `Benar di percobaan pertama mendapat poin penuh, percobaan kedua separuh. Tiga jawaban benar beruntun memberi bonus separuh poin soal itu dan ${G.teks.streak}. Skor sama diurutkan dari yang lebih dulu menyelesaikan misi terakhirnya.`),
+      G.teks.penilaian ? h('p', null, G.teks.penilaian) : h('p', null, `Benar di percobaan pertama mendapat poin penuh, percobaan kedua separuh. Tiga jawaban benar beruntun memberi bonus separuh poin soal itu dan ${G.teks.streak}. Skor sama diurutkan dari yang lebih dulu menyelesaikan misi terakhirnya.`),
       h('h2', null, 'Individu atau kelompok'),
       h('p', null, 'Individu: setiap siswa mengerjakan semua soal. Pakai ini untuk ulangan.'),
-      h('p', null, 'Kelompok: soal yang sudah dijawab seorang anggota selesai untuk seluruh timnya, dan poinnya langsung masuk ke tim. Siswa bebas berpencar. Bila seorang anggota salah, teman setimnya diberi tahu dan boleh membantu dengan kesempatan terakhir, separuh poin. Di akhir, seluruh anggota tim juara naik podium bersama.'),
+      h('p', null, G.teks.caraKelompok ?? 'Kelompok: soal yang sudah dijawab seorang anggota selesai untuk seluruh timnya, dan poinnya langsung masuk ke tim. Siswa bebas berpencar. Bila seorang anggota salah, teman setimnya diberi tahu dan boleh membantu dengan kesempatan terakhir, separuh poin. Di akhir, seluruh anggota tim juara naik podium bersama.'),
     ),
     ...(demo ? [infoDemo()] : []),
   );

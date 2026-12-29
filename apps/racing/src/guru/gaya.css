@@ -1,0 +1,5 @@
+.peringkat .lencana { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .35rem; }
+.peringkat .lencana i { display: inline-flex; align-items: center; gap: .35rem; padding: .08rem .6rem; border-radius: 99px; background: #14204f; color: #fff; font-style: normal; font-weight: 600; font-size: .82rem; }
+.peringkat .lencana i::before { content: ''; width: .62rem; height: .62rem; border-radius: 50%; background: var(--w); }
+.peringkat .lencana:empty { display: none; }
+.podium-layar { background: #101a3a; }

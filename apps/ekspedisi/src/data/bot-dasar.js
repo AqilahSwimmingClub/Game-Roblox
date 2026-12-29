@@ -2,14 +2,14 @@
 import { TIM, statusMisi } from '../aturan.js';
 import { KARAKTER, bacaPosisi, tulisPosisi } from './karakter.js';
 
-const NAMA = 'Aisyah,Bagas,Citra,Dimas,Eka,Farhan,Gita,Hafiz,Intan,Joko,Kirana,Lutfi,Maya,Nanda,Oki,Putri,Qori,Rafi,Salma,Tegar,Umar,Vina,Wahyu,Xena,Yusuf,Zahra,Arif,Bunga,Candra,Dewi,Fajar,Hana,Ilham,Laras'.split(',');
+export const NAMA_BOT = 'Aisyah,Bagas,Citra,Dimas,Eka,Farhan,Gita,Hafiz,Intan,Joko,Kirana,Lutfi,Maya,Nanda,Oki,Putri,Qori,Rafi,Salma,Tegar,Umar,Vina,Wahyu,Xena,Yusuf,Zahra,Arif,Bunga,Candra,Dewi,Fajar,Hana,Ilham,Laras'.split(',');
 /** Karakter tiap siswa simulasi, sesuai namanya. */
 const PUTRA = new Set('Bagas,Dimas,Farhan,Hafiz,Joko,Lutfi,Oki,Rafi,Tegar,Umar,Wahyu,Yusuf,Arif,Candra,Fajar,Ilham'.split(','));
 const nomor = (putra) => KARAKTER.flatMap((k, i) => ((k.jenis === 'putra') === putra ? [i] : []));
 const [NOMOR_PUTRA, NOMOR_PUTRI] = [nomor(true), nomor(false).sort((a, b) => ((a * 7) % 17) - ((b * 7) % 17))];
-const RUPA = NAMA.map((n, i) => {
+const RUPA = NAMA_BOT.map((n, i) => {
   const putra = PUTRA.has(n);
-  const urut = NAMA.slice(0, i).filter((m) => PUTRA.has(m) === putra).length;
+  const urut = NAMA_BOT.slice(0, i).filter((m) => PUTRA.has(m) === putra).length;
   const daftar = putra ? NOMOR_PUTRA : NOMOR_PUTRI;
   return daftar[urut % daftar.length];
 });
@@ -43,12 +43,12 @@ export class KelasSimulasiDasar {
     const dipakai = new Set(Object.values(ada).map((p) => p.absen));
     const tim = meta.mode === 'kelompok' ? meta.tim : null;
     const tulis = {};
-    for (let i = 0, absen = 1; i < Math.min(n, NAMA.length); i++) {
+    for (let i = 0, absen = 1; i < Math.min(n, NAMA_BOT.length); i++) {
       const uid = `bot-${i + 1}`;
       if (ada[uid]) continue;
       while (dipakai.has(absen)) absen++;
       dipakai.add(absen);
-      tulis[`${this.sesi.akar}/peserta/${uid}`] = { nama: NAMA[i], absen, ...(tim ? { tim: tim[i % tim.length] } : {}) };
+      tulis[`${this.sesi.akar}/peserta/${uid}`] = { nama: NAMA_BOT[i], absen, ...(tim ? { tim: tim[i % tim.length] } : {}) };
       tulis[`${this.sesi.akar}/absen/${absen}`] = uid;
       tulis[`${this.sesi.akar}/hadir/${uid}`] = true;
     }

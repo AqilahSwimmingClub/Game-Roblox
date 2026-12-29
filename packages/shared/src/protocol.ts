@@ -45,15 +45,28 @@ export interface SessionSettings {
   penilaian: 'penuh' | 'sebagian';
   /** Game yang dimainkan. Selain EDUVERSE, game berjalan di /<id>/ dan jawabannya dikirim ke sini oleh tablet guru. */
   game: GameId;
-  /** Game tablet (Ekspedisi, Tata Surya): individu atau kelompok (jumlah tim 2–4). */
+  /** Game tablet (Ekspedisi, Tata Surya, Racing): individu atau kelompok (jumlah tim 2–4). */
   mode: 'individu' | 'kelompok';
   tim: number;
+  /** Djawas Racing: Cup (4 arena) yang dimainkan. */
+  cup?: CupId;
+  /** Djawas Racing: { [absen]: [bonus finis, urutan] }, dikirim tablet guru bersama jawabannya. */
+  balap?: Record<string, [number, number]>;
 }
 
-export type GameId = 'eduverse' | 'ekspedisi' | 'tata-surya';
-export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau', 'tata-surya': 'Jelajah Tata Surya' };
+export type GameId = 'eduverse' | 'ekspedisi' | 'tata-surya' | 'racing';
+export const CUPS = [
+  { id: 'nature', nama: 'Nature Cup' },
+  { id: 'urban', nama: 'Urban Cup' },
+  { id: 'climate', nama: 'Climate Cup' },
+  { id: 'cosmic', nama: 'Cosmic Cup' },
+] as const;
+export type CupId = (typeof CUPS)[number]['id'];
+export const GAME_NAMA: Record<GameId, string> = { eduverse: 'EDUVERSE', ekspedisi: 'Ekspedisi Pulau', 'tata-surya': 'Jelajah Tata Surya', racing: 'Djawas Racing' };
 /** Game yang dikendalikan dari tablet guru di /<id>/guru.html (lewat Firebase), bukan oleh server ini. */
-export const gameTablet = (g?: string): g is 'ekspedisi' | 'tata-surya' => g === 'ekspedisi' || g === 'tata-surya';
+export const gameTablet = (g?: string): g is Exclude<GameId, 'eduverse'> => g === 'ekspedisi' || g === 'tata-surya' || g === 'racing';
+/** Djawas Racing menghitung Poin Game = 10 × poin soal + bonus finis; Nilai Ujian tetap murni dari jumlah benar. */
+export const POIN_BALAP = 10;
 
 /** Batas soal per sesi dalam mode Misi (lebih dari ini tidak akan selesai dalam satu pelajaran). */
 export const MISI_MAX = 100;

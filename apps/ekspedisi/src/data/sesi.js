@@ -58,7 +58,7 @@ export class Sesi {
 
   // ---------- guru ----------
   /** soal = hasil bacaSoal(): { id, tipe, teks, bacaan, opsi, kunci, pembahasan, poin, zona, … } */
-  static async buat(toko, { kode: tetap, judul, mode, tim, durasi, ulang, soal }) {
+  static async buat(toko, { kode: tetap, judul, mode, tim, durasi, ulang, soal, cup }) {
     if (toko.jenis === 'demo') await bersihkanDemo(toko);
     let kode = tetap ?? kodeAcak(); // ujian dari Dashboard memakai kodenya sendiri
     for (let i = 0; !tetap && i < 5 && (await toko.baca(`sesi/${kode}/meta`)); i++) kode = kodeAcak();
@@ -70,7 +70,7 @@ export class Sesi {
       kunci[`q${i + 1}`] = { k, b: pembahasan ?? '' };
     });
     // meta dulu: aturan database memeriksa pemilik sesi dari sini
-    await toko.tulis(`sesi/${kode}/meta`, { guru: toko.uid, judul: bersihNama(judul) || 'Ekspedisi Pulau', mode, tim: mode === 'kelompok' ? tim : null, durasi, ulang, status: 'lobi', jumlah: soal.length, dibuat: TANDA_WAKTU });
+    await toko.tulis(`sesi/${kode}/meta`, { guru: toko.uid, judul: bersihNama(judul) || 'Ekspedisi Pulau', mode, tim: mode === 'kelompok' ? tim : null, durasi, ulang, ...(cup ? { cup } : {}), status: 'lobi', jumlah: soal.length, dibuat: TANDA_WAKTU });
     await toko.perbarui({ [`sesi/${kode}/soal`]: isi, [`sesi/${kode}/kunci`]: kunci });
     return new Sesi(toko, kode);
   }

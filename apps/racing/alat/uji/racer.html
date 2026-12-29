@@ -1,0 +1,11 @@
+<!doctype html><body style="margin:0;background:#223"><canvas id=c width=1500 height=1160></canvas>
+<script type=module>
+import * as THREE from 'three';import {Kart3D} from '/racing/src/dunia/pembalap3d.js';import {ARENA} from '/racing/src/dunia/arena.js';import {pantulan} from '/racing/src/dunia/langit.js';
+const P=new URLSearchParams(location.search);
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.toneMapping=THREE.ACESFilmicToneMapping;r.setSize(1500,1160,false);
+const s=new THREE.Scene();s.background=new THREE.Color('#5f7fa8');s.environment=pantulan(r,ARENA.pantai).target.texture;s.add(new THREE.HemisphereLight('#cfeaff','#a89870',1));const d=new THREE.DirectionalLight('#fff3d6',3);d.position.set(4,8,6);s.add(d);
+const a=Number(P.get('a')??0.6);const kam=new THREE.OrthographicCamera(-8.2,8.2,6.3,-6.3,-60,90);kam.position.set(Math.sin(a)*20,9,Math.cos(a)*20);kam.lookAt(0,0,0);kam.updateMatrixWorld();
+const right=new THREE.Vector3(1,0,0).applyQuaternion(kam.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(kam.quaternion);
+for(let i=0;i<20;i++){const k=new Kart3D(i,{});k.obj.position.copy(right).multiplyScalar((i%5-2)*3.2).addScaledVector(up,(1.5-Math.floor(i/5))*3.1-0.8);const e=P.get('e');if(e)k.ekspresi(e,9);for(let t=0;t<40;t++)k.gerak(1/60,{v:10,setir:Number(P.get('s')??0),perisai:i==3&&!!P.get('g'),topeng:i==7&&!!P.get('g')});if(P.get('j'))k.jauhkan(true);s.add(k.obj)}
+r.render(s,kam);window.siap=r.info.render.triangles+' '+r.info.render.calls;
+</script>

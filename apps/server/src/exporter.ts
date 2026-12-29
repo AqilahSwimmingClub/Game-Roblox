@@ -22,8 +22,9 @@ export interface ResultRow {
 }
 
 /** Kolom rekap: satu definisi untuk Excel dan CSV (Google Sheets). */
-type RekapRow = ResultRow & { kelas: string; nisn: string; nilai: number | null; capaian: string };
-const REKAP: { t: string; v: (r: RekapRow) => string | number }[] = [
+type RekapRow = ResultRow & { kelas: string; nisn: string; nilai: number | null; capaian: string; soal: number; balap?: { poin: number; ke: number } };
+type Kolom = { t: string; v: (r: RekapRow) => string | number }[];
+const REKAP: Kolom = [
   { t: 'Peringkat', v: (r) => r.rank },
   { t: 'No Absen', v: (r) => r.absen },
   { t: 'Nama', v: (r) => r.nama },
@@ -38,20 +39,37 @@ const REKAP: { t: string; v: (r: RekapRow) => string | number }[] = [
   { t: 'Waktu Selesai', v: (r) => formatWaktu(r.waktuMs) },
   { t: 'Total Waktu Bermain', v: (r) => formatWaktu(r.mainMs) },
 ];
+/** Djawas Racing: Nilai Ujian dan Poin Game dipisahkan, supaya kecepatan balapan tidak tertukar dengan nilai. */
+const REKAP_BALAP: Kolom = [
+  { t: 'No Absen', v: (r) => r.absen },
+  { t: 'Nama', v: (r) => r.nama },
+  { t: 'Kelas', v: (r) => r.kelas },
+  { t: 'NISN', v: (r) => r.nisn },
+  { t: 'Jumlah Soal', v: (r) => r.soal },
+  { t: 'Soal Terjawab', v: (r) => r.dijawab },
+  { t: 'Benar', v: (r) => r.benar },
+  { t: 'Salah', v: (r) => r.dijawab - r.benar },
+  { t: 'Nilai Ujian (0-100)', v: (r) => r.nilai ?? '' },
+  { t: 'Capaian', v: (r) => r.capaian },
+  { t: 'Poin Game', v: (r) => r.balap?.poin ?? '' },
+  { t: 'Peringkat Balap', v: (r) => r.balap?.ke ?? '' },
+];
 
 async function rekap(sessionId: string) {
   const [{ info, rows, answers }, hasil] = await Promise.all([sessionResults(sessionId), hasilUjian(sessionId)]);
   const by = new Map(hasil.baris.map((b) => [b.absen, b]));
   const isi: RekapRow[] = rows.filter((r) => by.has(r.absen)).map((r) => {
     const b = by.get(r.absen)!;
-    return { ...r, nama: b.nama, kelas: b.kelas, nisn: b.nisn, nilai: b.nilai, capaian: b.capaian };
+    return { ...r, nama: b.nama, kelas: b.kelas, nisn: b.nisn, nilai: b.nilai, capaian: b.capaian, soal: hasil.ujian.jumlahSoal, balap: b.balap };
   });
-  return { info, rows: isi, answers, hasil };
+  const balapan = hasil.ujian.game === 'racing';
+  if (balapan) isi.sort((a, b) => a.absen - b.absen);
+  return { info, rows: isi, answers, hasil, kolom: balapan ? REKAP_BALAP : REKAP };
 }
 
 export async function resultsCsv(sessionId: string): Promise<string> {
-  const { rows } = await rekap(sessionId);
-  return toCsv([REKAP.map((c) => c.t), ...rows.map((r) => REKAP.map((c) => c.v(r)))]);
+  const { rows, kolom } = await rekap(sessionId);
+  return toCsv([kolom.map((c) => c.t), ...rows.map((r) => kolom.map((c) => c.v(r)))]);
 }
 
 export interface SessionInfo {
@@ -132,16 +150,16 @@ const tanggal = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString
 const tulisWaktu = (d: Date | string) => new Date(d).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
 
 export async function resultsXlsx(sessionId: string): Promise<Buffer> {
-  const [{ info, rows, answers, hasil }, school] = await Promise.all([rekap(sessionId), getSchool()]);
+  const [{ info, rows, answers, hasil, kolom }, school] = await Promise.all([rekap(sessionId), getSchool()]);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Djawas EduPlay';
   const ws = wb.addWorksheet('Rekap Nilai');
   ws.addRow([`Hasil ${info?.title ?? ''}`]).font = { bold: true, size: 14 };
   ws.addRow([[school.name, hasil.ujian.mapel, `Kelas ${info?.class_name ?? ''}`, info?.ended_at ? tanggal(info.ended_at) : 'belum selesai'].filter(Boolean).join(' · ')]);
   ws.addRow([]);
-  ws.addRow(REKAP.map((c) => c.t));
-  for (const r of rows) ws.addRow(REKAP.map((c) => c.v(r)));
-  rapikan(ws, 4, REKAP.map((c) => (c.t === 'Nama' ? 28 : c.t === 'NISN' || c.t === 'Capaian' ? 15 : 12)));
+  ws.addRow(kolom.map((c) => c.t));
+  for (const r of rows) ws.addRow(kolom.map((c) => c.v(r)));
+  rapikan(ws, 4, kolom.map((c) => (c.t === 'Nama' ? 28 : c.t === 'NISN' || c.t === 'Capaian' ? 15 : 12)));
 
   const wq = wb.addWorksheet('Analisis Soal');
   wq.addRow(['No', 'Pertanyaan', 'Bentuk', 'Kunci', 'Poin', 'Dijawab benar', 'Dijawab', 'Persen', 'Pilihan siswa']);

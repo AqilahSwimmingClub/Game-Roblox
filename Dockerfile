@@ -9,6 +9,7 @@ COPY apps/game/package.json apps/game/
 COPY apps/dashboard/package.json apps/dashboard/
 COPY apps/ekspedisi/package.json apps/ekspedisi/
 COPY apps/tata-surya/package.json apps/tata-surya/
+COPY apps/racing/package.json apps/racing/
 RUN npm ci --no-audit --no-fund
 COPY packages packages
 COPY apps apps
@@ -28,6 +29,7 @@ COPY --from=build /app/apps/game/dist apps/game/dist
 COPY --from=build /app/apps/dashboard/dist apps/dashboard/dist
 COPY --from=build /app/apps/ekspedisi/dist apps/ekspedisi/dist
 COPY --from=build /app/apps/tata-surya/dist apps/tata-surya/dist
+COPY --from=build /app/apps/racing/dist apps/racing/dist
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1

@@ -16,6 +16,7 @@ interface Nilai {
   nilai: number | null;
   capaian: string;
   waktu: string;
+  balap?: { poin: number; ke: number };
 }
 interface Analisis {
   no: number;
@@ -110,6 +111,7 @@ export async function hasilView(id: string): Promise<HTMLElement> {
   async function muat() {
     const d = await api<Hasil>(`/sessions/${id}/hasil`);
     const u = d.ujian;
+    const balapan = u.game === 'racing';
     const nilai = d.baris.filter((b) => b.ikut).sort((a, b) => b.nilai! - a.nilai! || a.nama.localeCompare(b.nama));
     const belum = d.baris.length - nilai.length;
     const rata = nilai.length ? Math.round((nilai.reduce((a, b) => a + b.nilai!, 0) / nilai.length) * 10) / 10 : 0;
@@ -151,16 +153,17 @@ export async function hasilView(id: string): Promise<HTMLElement> {
         ),
       ),
       ...(u.status === 'selesai' ? [] : [h('p', { class: 'catatan' }, 'Permainan belum diakhiri, jadi nilai di bawah masih bisa berubah.')]),
-      ...(u.mode === 'kelompok' && gameTablet(u.game) ? [h('p', { class: 'catatan' }, 'Permainan kelompok: semua anggota mendapat nilai timnya, jadi tidak dimasukkan ke Arsip Nilai.')] : []),
+      ...(u.mode === 'kelompok' && gameTablet(u.game) ? [h('p', { class: 'catatan' }, u.game === 'racing' ? 'Mode Cup: nilai di bawah adalah hasil tiap siswa sendiri. Permainan kelompok tidak dimasukkan ke Arsip Nilai.' : 'Permainan kelompok: semua anggota mendapat nilai timnya, jadi tidak dimasukkan ke Arsip Nilai.')] : []),
+      ...(balapan ? [h('p', { class: 'catatan' }, 'Nilai = jumlah benar ÷ jumlah soal × 100. Poin Game (dengan bonus finis) hanya untuk Peringkat Balap dan tidak mengubah nilai.')] : []),
       h(
         'section',
         { class: 'card col' },
         h('div', { class: 'judul' }, h('h2', null, 'Nilai siswa'), h('p', null, `${nilai.length} siswa ikut, ${belum} belum ikut${nilai.length ? `. Rata-rata ${angka(rata)}, tertinggi ${angka(nilai[0]!.nilai!)}, terendah ${angka(nilai.at(-1)!.nilai!)}` : ''}`)),
         nilai.length
           ? tabel(
-              ['No', 'Nama', 'Kelas', 'Benar', 'Nilai', 'Capaian', 'Waktu', ''],
-              nilai.map((b, i) => ({ attrs: { 'data-nilai': b.nama }, cells: [String(i + 1), h('strong', null, b.nama), b.kelas, `${b.benar}/${b.total}`, h('strong', null, angka(b.nilai!)), b.capaian, b.waktu, btn('Lihat jawaban', 'kecil', () => lembarJawab(d, b))] })),
-              ['No', 'Benar', 'Nilai'],
+              ['No', 'Nama', 'Kelas', 'Benar', 'Nilai', 'Capaian', ...(balapan ? ['Terjawab', 'Poin Game', 'Peringkat Balap'] : ['Waktu']), ''],
+              nilai.map((b, i) => ({ attrs: { 'data-nilai': b.nama }, cells: [String(i + 1), h('strong', null, b.nama), b.kelas, `${b.benar}/${b.total}`, h('strong', null, angka(b.nilai!)), b.capaian, ...(balapan ? [`${b.dijawab}/${b.total}`, String(b.balap?.poin ?? 0), String(b.balap?.ke ?? '-')] : [b.waktu]), btn('Lihat jawaban', 'kecil', () => lembarJawab(d, b))] })),
+              ['No', 'Benar', 'Nilai', 'Terjawab', 'Poin Game', 'Peringkat Balap'],
             )
           : h('p', null, 'Belum ada siswa yang bermain.'),
       ),
