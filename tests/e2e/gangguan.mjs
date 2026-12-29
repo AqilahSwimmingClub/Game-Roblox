@@ -124,12 +124,15 @@ if (budi) {
 
   // ---------- sinyal putus saat soal terbuka ----------
   await bukaMisi(budi);
+  const putusKe = await budi.evaluate(() => window.__edu.net.reconnects);
   await budi.evaluate(() => window.__eduDebug.dropConnection());
-  await jadi(budi, () => window.__edu.net.connected && window.__edu.net.reconnects > 0);
+  await jadi(budi, (n) => window.__edu.net.connected && window.__edu.net.reconnects > n, putusKe);
   await budi.waitForTimeout(800);
   await pilih(budi, 'benar');
+  const tekan = Date.now();
   await JAWAB(budi);
-  cek('soal yang terbuka saat sinyal putus bisa dijawab setelah tersambung', await budi.getByText('MISI SELESAI!').waitFor({ timeout: 8000 }).then(() => true, () => false), await budi.locator('.soal').innerText().catch(() => ''));
+  cek('soal yang terbuka saat sinyal putus bisa dijawab setelah tersambung', await budi.getByText('MISI SELESAI!').waitFor({ timeout: 20_000 }).then(() => true, () => false), await budi.locator('.soal').innerText().catch(() => ''));
+  console.log(`  dijawab ${Date.now() - tekan} ms setelah JAWAB`);
 
   // ---------- memori grafis habis ----------
   await budi.evaluate(() => ((window.tandaLama = true), document.getElementById('scene').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()));

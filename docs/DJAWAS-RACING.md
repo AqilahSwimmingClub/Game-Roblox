@@ -86,6 +86,7 @@ node tests/racing/rintangan.mjs                  # rintangan, salah arah, drone,
 node tests/racing/nilai.mjs                      # putaran saat menjawab, jeda di Babak Ekstra, jawaban gagal terkirim
 node tests/racing/waktu.mjs                      # waktu habis
 node tests/racing/gangguan.mjs                   # ganti HP, sinyal putus (emulator Firebase)
+node tests/racing/lawan.mjs                      # lawan di depan tidak berkedip/hilang saat 33 kart berdesakan (GRAFIS=sedang)
 GAME=racing node tests/ekspedisi/dashboard.mjs   # Dashboard → main → Hasil (server + emulator Firebase)
 ```
 

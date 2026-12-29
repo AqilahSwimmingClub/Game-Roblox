@@ -170,12 +170,11 @@ export class Balapan {
         const i = Math.round(r.l / JARAK_KOTAK + (b.jumlah - 1) / 2);
         if (i >= 0 && i < b.jumlah && r.h < 2.4) this.#pecahkan(b, i);
       }
-    // jarak pandang: kart jauh memakai bentuk ringan, yang sangat jauh tidak digambar
+    // Semua kart di depan selalu digambar. Jatah HP hanya menentukan bentuknya: yang terdekat rinci, sisanya ringkas.
     const p = L.panjang;
     const j = ((((r.d - this.k.d) % p) + p * 1.5) % p) - p / 2;
     r.jarak = j;
-    const tampak = j > -40 && j < 240 && jumlah.n < jumlah.maks;
-    if (!tampak) {
+    if (j < -40 || j > (r.x?.obj.visible ? 250 : 240)) {
       if (r.x) r.x.obj.visible = false;
       return;
     }
@@ -190,8 +189,11 @@ export class Balapan {
       S.scene.add(r.x.obj);
     }
     r.x.obj.visible = true;
-    r.x.jauhkan(abs(j) > S.k.kartJauh);
-    r.label.visible = j > 2 && j < 70;
+    // ambang keluar lebih longgar daripada ambang masuk, supaya bentuk dan papan nama tidak bolak-balik berganti
+    r.rinci = jumlah.n <= jumlah.maks + (r.rinci ? 3 : 0) && abs(j) < (r.rinci ? 80 : 70);
+    r.lengkap = r.rinci && abs(j) <= S.k.kartJauh + (r.lengkap ? 3 : 0);
+    r.x.jauhkan(r.lengkap ? 0 : r.rinci ? 1 : 2);
+    r.label.visible = r.rinci && j > 2;
     const t = S.letakkan(r.x, r);
     const turbo = o.s === KEADAAN.turbo ? 1 : 0;
     r.x.gerak(dt, { v: r.v, setir: r.psi * 1.6, kena: o.s === KEADAAN.kena ? 1 : 0, perisai: o.s === KEADAAN.perisai, topeng: o.s === KEADAAN.topeng, turbo });
@@ -428,7 +430,8 @@ export class Balapan {
     S.efek.gambarPanah(this.salah.tampil && !this.tolong ? [1, 2, 3, 4, 5].map((i) => { const c = Math.cos(k.psi) < 0 ? -1 : 1; return { ...L.titik(k.d + c * (4 + i * 5.5), k.l * 0.6, 0.25) }; }) : []);
     S.T = this.T;
     const jumlah = { n: 0, maks: { rendah: 9, sedang: 16 }[S.tingkat] ?? 40, baru: false };
-    for (const r of [...this.lawan.values()].sort((x, y) => abs(x.jarak ?? 999) - abs(y.jarak ?? 999))) this.#lawanMaju(r, dt, jumlah);
+    const urutan = (r) => (r.jarak == null ? 999 : r.jarak < -6 ? 300 - r.jarak : abs(r.jarak)); // yang di belakang kamera paling akhir
+    for (const r of [...this.lawan.values()].sort((x, y) => urutan(x) - urutan(y))) this.#lawanMaju(r, dt, jumlah);
     // roket di udara
     this.roket = this.roket.filter((r) => {
       r.t += dt;

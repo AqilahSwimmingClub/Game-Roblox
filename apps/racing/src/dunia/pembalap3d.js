@@ -265,6 +265,36 @@ export function geometri(k, rinci = 1) {
   simpan.set(kunci, g);
   return g;
 }
+/** Bentuk jauh: titik-titik yang berdekatan (satu kubus kecil) disatukan, warnanya tetap. Dibuat sekali tiap pembalap. */
+export function ringkas(k, sel = 0.17) {
+  const kunci = `${k}:ringkas`;
+  if (simpan.has(kunci)) return simpan.get(kunci);
+  const g = geometri(k, 0.5).utuh;
+  const { array: p, count } = g.attributes.position;
+  const wakil = new Map();
+  const ke = new Uint32Array(count);
+  for (let i = 0; i < count; i++) {
+    const s = `${Math.round(p[i * 3] / sel)},${Math.round(p[i * 3 + 1] / sel)},${Math.round(p[i * 3 + 2] / sel)}`;
+    if (!wakil.has(s)) wakil.set(s, i);
+    ke[i] = wakil.get(s);
+  }
+  const n = g.index ? g.index.count : count;
+  const isi = [];
+  const pernah = new Set();
+  for (let i = 0; i < n; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((j) => ke[g.index ? g.index.array[i + j] : i + j]);
+    const s = [a, b, c].sort().join();
+    if (a === b || b === c || a === c || pernah.has(s)) continue;
+    pernah.add(s);
+    isi.push(a, b, c);
+  }
+  const x = new THREE.BufferGeometry();
+  for (const nama in g.attributes) x.setAttribute(nama, g.attributes[nama]);
+  x.setIndex(isi);
+  x.userData.tetap = true;
+  simpan.set(kunci, x);
+  return x;
+}
 const KEPALA = { y: 1.62, z: -0.16 };
 
 const bahanGelembung = new THREE.ShaderMaterial({
@@ -329,6 +359,7 @@ export class Kart3D {
     const jauh = geometri(k, 0.5);
     this.utuh = m(jauh.utuh);
     this.miring.add(this.utuh);
+    this.kecil = null;
     this.ringan = ringan;
     if (!ringan) {
       const g = (this.g = geometri(k, rinci));
@@ -369,10 +400,13 @@ export class Kart3D {
     this.sorak = 0;
     this.putar = 0;
   }
+  /** 0 = lengkap, 1 = satu gabungan, 2 = bentuk ringkas untuk kart yang jauh atau di luar jatah HP. */
   jauhkan(j) {
-    if (this.ringan) return;
-    this.dekat.visible = !j;
-    this.utuh.visible = j;
+    if (this.ringan) j ||= 1;
+    if (j === 2 && !this.kecil) this.miring.add((this.kecil = new THREE.Mesh(ringkas(this.k), bahanKart)));
+    if (this.dekat) this.dekat.visible = !j;
+    this.utuh.visible = j === 1;
+    if (this.kecil) this.kecil.visible = j === 2;
   }
   ekspresi(raut, lama = 1.6) {
     this.raut = raut;

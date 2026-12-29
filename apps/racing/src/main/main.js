@@ -315,10 +315,15 @@ class Permainan {
   #teman() {
     if (this.podium) return;
     this.teks ??= {};
+    this.putus ??= {};
     for (const [uid, p] of Object.entries(this.peserta)) {
       if (uid === this.sesi.uid) continue;
       const teks = this.posisi[uid];
-      if (!teks || !this.hadir?.[uid]) {
+      // sinyal teman putus sebentar: kart-nya ditunggu 8 detik, tidak langsung hilang lalu muncul lagi
+      if (this.hadir?.[uid]) delete this.putus[uid];
+      else if (this.balap.lawan.has(uid)) this.putus[uid] ??= performance.now();
+      if (!teks || (!this.hadir?.[uid] && !(performance.now() - this.putus[uid] < 8000))) {
+        delete this.putus[uid];
         this.balap.hapusLawan(uid);
         delete this.teks[uid];
         continue;
@@ -678,6 +683,7 @@ class Permainan {
       this.kuis?.tutup();
       if (!this.habis) (this.habis = true), this.kabarkan('WAKTU HABIS! Menunggu hasil…', 'besar', null, 6000);
     }
+    if (Object.keys(this.putus ?? {}).length) this.#teman();
     const semua = b.urutan();
     e.posisi.textContent = this.fase === 'latihan' ? '-' : b.posisi;
     e.dari.textContent = `/${semua.length}`;
