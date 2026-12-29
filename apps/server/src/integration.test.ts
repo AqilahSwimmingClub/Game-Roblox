@@ -158,6 +158,20 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     for (const n of [0, 121]) expect((await buat(n)).body.error).toBe('Waktu ujian harus 1 sampai 120 menit.');
   });
 
+  it('soal yang dipakai ujian yang belum selesai tidak bisa dihapus', async () => {
+    const buat = (prompt: string) => api('/questions', { method: 'POST', body: JSON.stringify({ subject: 'Uji Kunci', grade: 5, topic: 'Dipakai', type: 'pg', prompt, options: ['1', '2', '3', '4'], key: { type: 'pg', index: 1 }, points: 10 }) }).then((r) => r.body.id as string);
+    const ids = [await buat('Berapa 1 + 1?'), await buat('Berapa 4 : 2?')];
+    const paket = (await api('/questions/paket')).body.items.find((x: { subject: string }) => x.subject === 'Uji Kunci');
+    const u = await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Balap Uji', className: '5A', settings: { durationMinutes: 10, game: 'racing', mode: 'individu', cup: 'nature', questionMode: 'misi' }, questionIds: ids }) });
+    expect(u.status).toBe(200);
+    const satu = await api('/questions/delete', { method: 'POST', body: JSON.stringify({ ids: [ids[0]] }) });
+    expect(satu.status).toBe(409);
+    expect(satu.body.error).toContain('Balap Uji');
+    expect((await api('/questions/paket/hapus', { method: 'POST', body: JSON.stringify(paket) })).status).toBe(409);
+    expect((await api(`/sessions/${u.body.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await api('/questions/delete', { method: 'POST', body: JSON.stringify({ ids }) })).body.deleted).toBe(2);
+  });
+
   it('membuat sesi dengan kode kelas & link', async () => {
     const r = await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Petualangan Kota', className: '5A', settings: { durationMinutes: 10, subjects: ['Matematika'] } }) });
     expect(r.status).toBe(200);

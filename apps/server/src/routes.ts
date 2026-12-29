@@ -712,10 +712,18 @@ export function apiRouter(registry: RuntimeRegistry) {
     if (!b.success) return res.status(400).json({ error: 'Paket tidak ditemukan.' });
     res.json({ paket: await repo.copyPaket(ownerOf(req, res), b.data, teacherOf(res).sub) });
   }));
+  const hapusSoal = async (res: Response, hapus: () => Promise<number>) => {
+    try {
+      res.json({ deleted: await hapus() });
+    } catch (e) {
+      if (!(e instanceof repo.SoalDipakai)) throw e;
+      res.status(409).json({ error: e.message });
+    }
+  };
   r.post('/questions/paket/hapus', wrap(async (req, res) => {
     const b = keySchemaPaket.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: 'Paket tidak ditemukan.' });
-    res.json({ deleted: await repo.deletePaket(ownerOf(req, res), b.data) });
+    await hapusSoal(res, () => repo.deletePaket(ownerOf(req, res), b.data));
   }));
   r.post('/questions/bobot', wrap(async (req, res) => {
     const b = z.object({ poin: z.record(z.string().uuid(), z.number().int().min(1).max(1000)) }).safeParse(req.body);
@@ -756,7 +764,7 @@ export function apiRouter(registry: RuntimeRegistry) {
     wrap(async (req, res) => {
       const b = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).safeParse(req.body);
       if (!b.success) return res.status(400).json({ error: 'Pilih soal yang akan dihapus.' });
-      res.json({ deleted: await repo.deleteQuestions(ownerOf(req, res), b.data.ids) });
+      await hapusSoal(res, () => repo.deleteQuestions(ownerOf(req, res), b.data.ids));
     }),
   );
 

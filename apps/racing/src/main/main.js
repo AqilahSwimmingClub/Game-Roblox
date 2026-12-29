@@ -485,10 +485,14 @@ class Permainan {
     this.usai?.remove();
     this.kabarkan('BABAK EKSTRA!', 'besar', h('p', null, `Jawab ${this.#sisaSoal().length} soal terakhir.`), 2000);
     await new Promise((r) => setTimeout(r, 2000));
-    while (!this.podium && this.#sisaSoal().length && this.#aktif) {
+    while (!this.podium && this.#sisaSoal().length) {
+      // dijeda guru, juga di sela dua soal: tunggu sampai dilanjutkan
+      if (this.meta.status === 'jeda') {
+        await new Promise((ok) => setTimeout(ok, 300));
+        continue;
+      }
+      if (!this.#aktif) break;
       const r = await this.#bukaSoal(this.#sisaSoal()[0], false);
-      // ditutup karena jeda atau waktu habis: tunggu sampai boleh lagi
-      if (!r) while (!this.podium && this.meta.status === 'jeda') await new Promise((ok) => setTimeout(ok, 300));
       await new Promise((ok) => setTimeout(ok, r && !r.benar ? 2200 : 900));
     }
     this.fase = 'usai';
@@ -498,6 +502,7 @@ class Permainan {
   #layarUsai() {
     if (this.podium) return;
     this.usai?.remove();
+    this.usaiLama = this.#keadaanUsai;
     const n = this.nilai;
     const sisa = this.#sisaSoal().length;
     this.daftarUsai = h('ol');
@@ -514,8 +519,13 @@ class Permainan {
     this.e.atas.append(this.usai);
     this.#isiUsai();
   }
+  get #keadaanUsai() {
+    return `${this.#sisaSoal().length} ${this.#aktif} ${this.nilai?.skor}`;
+  }
   #isiUsai() {
     if (!this.usai?.isConnected) return;
+    // jawaban terakhir gagal terkirim, nilai menyusul, atau jeda berakhir: tombol dan nilainya diperbarui
+    if (this.fase === 'usai' && this.usaiLama !== this.#keadaanUsai) return this.#layarUsai();
     const isi = this.siapa.tim ? urutkanTim(this.papan, this.meta.tim) : this.papan;
     this.daftarUsai.replaceChildren(...isi.slice(0, 5).map((b) => h('li', { class: b.uid === this.sesi.uid || b.uid === this.siapa.tim ? 'aku' : '' }, h('span', null, b.nama), h('b', null, b.skor))));
   }
@@ -528,7 +538,7 @@ class Permainan {
     const b = this.balap;
     if (this.fase === 'balap' && this.#aktif && !this.kuis) {
       const sisa = this.#sisaSoal();
-      if (sisa.length && this.antrean.length - sisa.length < jatahSoal(this.antrean.length, b.a, b.maju)) return void this.#bukaSoal(sisa[0], true, emas);
+      if (sisa.length && this.antrean.length - sisa.length < jatahSoal(this.antrean.length, b.a, b.maju, 1 - sisaWaktu(this.meta, this.sesi.sekarang()) / (this.meta.durasi * 60_000))) return void this.#bukaSoal(sisa[0], true, emas);
     }
     if (this.fase === 'balap' || this.fase === 'latihan') this.#beriItem(emas);
   }

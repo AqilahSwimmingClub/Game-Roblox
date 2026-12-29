@@ -13,5 +13,8 @@ export function lebihDepan(x, y) {
 /** Tempat di garis start menurut urutan (0 = paling depan): dua-dua berselang-seling. */
 export const grid = (i) => ({ d: -5 - Math.floor(i / 4) * 4.6 - (i % 2) * 1.6, l: [-2.2, 2.2, -6.2, 6.2][i % 4] });
 
-/** Soal dibagi rata sepanjang 4 arena supaya tidak habis di arena pertama. maju = 0..1 di arena ini. */
-export const jatahSoal = (jumlah, arena, maju) => Math.min(jumlah, Math.ceil((jumlah * (arena + Math.min(1, maju + 0.12))) / 4));
+/**
+ * Soal dibagi rata sepanjang 4 arena supaya tidak habis di arena pertama. maju = 0..1 di arena ini.
+ * waktu = 0..1 waktu ujian yang sudah terpakai: siswa yang balapannya lambat tidak kehabisan waktu sebelum mendapat semua soal.
+ */
+export const jatahSoal = (jumlah, arena, maju, waktu = 0) => Math.min(jumlah, Math.ceil(jumlah * Math.max((arena + Math.min(1, maju + 0.12)) / 4, Math.min(1, waktu * 1.2))));

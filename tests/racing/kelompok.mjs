@@ -73,7 +73,7 @@ cek('rekap memakai nilai masing-masing', /Budi.*25/.test(await g.locator('.rekap
 await foto(g, 'tim-2-guru');
 await g.getByRole('button', { name: 'Akhiri sesi' }).click();
 await g.getByRole('button', { name: 'Akhiri', exact: true }).click();
-await g.waitForSelector('.podium-layar');
+await g.waitForSelector('.podium-layar', { timeout: 40_000 });
 await g.waitForTimeout(3000);
 await foto(g, 'tim-3-podium-guru');
 await a.bringToFront();

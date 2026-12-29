@@ -18,6 +18,8 @@ export class Putaran {
   langkah(d0, d1) {
     if (d1 <= d0) return null;
     const { p } = this;
+    // jaring pengaman: kart sudah melewati garis start tanpa tercatat. Dikembalikan satu putaran, supaya tetap bisa finis
+    if (d0 >= (this.lap + 1) * p) return 'taksah';
     const lewat = (x) => d0 < x && d1 >= x;
     const t = ((this.titik + 1) * p) / TITIK;
     if (lewat(t)) this.titik++;

@@ -183,8 +183,16 @@ export async function copyPaket(teacherId: string, k: PaketKey, toTeacher: strin
   return to;
 }
 
+/** Soal yang dipakai ujian yang belum selesai tidak boleh hilang: jawaban siswa untuk soal itu ikut terhapus, sedangkan pembagi nilainya tetap. */
+export class SoalDipakai extends Error {}
+async function pastikanBebas(c: Pick<PoolClient, 'query'>, ids: string[]) {
+  const r = await c.query<{ title: string }>("SELECT title FROM sessions WHERE status <> 'selesai' AND question_ids && $1::uuid[] ORDER BY created_at DESC LIMIT 1", [ids]);
+  if (r.rows[0]) throw new SoalDipakai(`Soal ini sedang dipakai ujian "${r.rows[0].title}". Akhiri atau hapus ujiannya dulu supaya nilai siswa tidak berubah.`);
+}
+
 export async function deletePaket(teacherId: string, k: PaketKey): Promise<number> {
   return tx(async (c) => {
+    await pastikanBebas(c, (await c.query<{ id: string }>(`SELECT id FROM questions WHERE ${PAKET}`, paketArgs(teacherId, k))).rows.map((q) => q.id));
     const r = await c.query(`DELETE FROM questions WHERE ${PAKET}`, paketArgs(teacherId, k));
     await c.query(`DELETE FROM question_pakets WHERE ${PAKET}`, paketArgs(teacherId, k));
     return r.rowCount ?? 0;
@@ -297,8 +305,11 @@ export async function updateQuestion(teacherId: string, id: string, q: QuestionI
 }
 
 export async function deleteQuestions(teacherId: string, ids: string[]): Promise<number> {
-  const r = await query('DELETE FROM questions WHERE teacher_id = $1 AND id = ANY($2::uuid[])', [teacherId, ids]);
-  return r.rowCount ?? 0;
+  return tx(async (c) => {
+    await pastikanBebas(c, ids);
+    const r = await c.query('DELETE FROM questions WHERE teacher_id = $1 AND id = ANY($2::uuid[])', [teacherId, ids]);
+    return r.rowCount ?? 0;
+  });
 }
 
 /** Sidik jari yang sudah ada (untuk menandai kemungkinan duplikat pada pratinjau impor). */

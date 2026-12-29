@@ -8,7 +8,7 @@ Game balap kart 3D keempat di Djawas EduPlay (`/racing/`, halaman guru `/racing/
 2. Siswa: kode kartu (nama dan absen terisi otomatis) → pilih pembalap → pemanasan di lintasan sampai guru memulai.
 3. Satu Cup = 4 arena × 3 putaran. Siswa balapan menurut kecepatannya sendiri; begitu finis, arena berikutnya dimuat.
 4. Menabrak kotak `?` membuka satu soal, kart melambat dan kebal selama menjawab. Benar: poin dan satu item. Salah: kart langsung melaju, tanpa item.
-5. Soal dibagi rata ke 4 arena, diacak berbeda untuk tiap siswa, dan tidak pernah muncul dua kali. Kotak di luar jatah hanya berisi item.
+5. Soal dibagi rata ke 4 arena, diacak berbeda untuk tiap siswa, dan tidak pernah muncul dua kali. Siswa yang balapannya lambat mendapat soal lebih rapat mengikuti waktu ujian yang terpakai. Kotak di luar jatah hanya berisi item.
 6. Guru mengakhiri sesi (atau waktu habis) → podium → nilai tersimpan di Dashboard.
 
 | | Individu (ulangan) | Mode Cup (kelompok) |
@@ -54,6 +54,7 @@ Letak rintangan dihitung dari jam bersama, jadi sama di semua HP tanpa menambah 
 - Berbalik arah lebih dari 2 detik: tulisan SALAH ARAH!, bunyi peringatan, dan panah hijau di jalan.
 - Tetap berbalik sekitar 3,6 detik, atau jatuh ke jurang/air: drone mengembalikan kart ke tengah jalan menghadap depan dalam ±1 detik.
 - Satu putaran sah hanya kalau melewati gerbang 25%, 50%, dan 75% berurutan. Bolak-balik di garis start tidak dihitung.
+- Putaran tetap dihitung selama soal terbuka. Di ujung putaran terakhir, kart menunggu di depan garis finis sampai soalnya dijawab.
 - Pembatas jalan dan tumpukan ban memantulkan kart, jadi tidak bisa keluar lintasan.
 
 ## Kode
@@ -82,6 +83,7 @@ npm test -w @eduverse/racing
 node tests/racing/demo.mjs                       # ujian individu sampai podium (vite preview port 4182)
 node tests/racing/kelompok.mjs                   # Mode Cup, roket, perisai, jeli
 node tests/racing/rintangan.mjs                  # rintangan, salah arah, drone, putaran, jalan pintas
+node tests/racing/nilai.mjs                      # putaran saat menjawab, jeda di Babak Ekstra, jawaban gagal terkirim
 node tests/racing/waktu.mjs                      # waktu habis
 node tests/racing/gangguan.mjs                   # ganti HP, sinyal putus (emulator Firebase)
 GAME=racing node tests/ekspedisi/dashboard.mjs   # Dashboard → main → Hasil (server + emulator Firebase)

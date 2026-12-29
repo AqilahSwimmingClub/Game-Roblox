@@ -5,7 +5,7 @@ import { PUTARAN } from '../data/aturan.js';
 import { KEADAAN, tulisKart } from '../data/pos.js';
 import { statistik } from '../data/pembalap.js';
 import { beriTurbo, kartBaru, langkah, pental, tingkatDrift } from '../balap/fisika.js';
-import { ArahSalah, Putaran } from '../balap/putaran.js';
+import { ArahSalah, GERBANG, Putaran } from '../balap/putaran.js';
 import { permukaan, sentuh } from '../balap/rintangan.js';
 import { Kart3D } from '../dunia/pembalap3d.js';
 import { berdebu } from '../dunia/sirkuit.js';
@@ -353,6 +353,11 @@ export class Balapan {
         const dulu = k.d;
         const kejadian = langkah(k, masukan, min(sisa, 1 / 30), L, this.stat, o);
         if (mode === 'main') this.#suaraKejadian(kejadian);
+        if (mode === 'kuis') {
+          // putaran tetap dihitung selama soal terbuka; di ujung putaran terakhir kart menunggu di depan garis finis sampai siswa menjawab
+          if (this.sah.lap === PUTARAN - 1 && this.sah.gerbang === GERBANG && k.d > this.total - 4) Object.assign(k, { d: max(dulu, this.total - 4), v: 0 });
+          if (this.#hitungPutaran(dulu, kejadian)) break;
+        }
         if (mode !== 'main') continue;
         for (const b of L.lewat('kotak', dulu, k.d)) {
           const i = Math.round(k.l / JARAK_KOTAK + (b.jumlah - 1) / 2);
@@ -362,13 +367,7 @@ export class Balapan {
         }
         for (const j of this.jeli)
           if (j.a === this.a && j.dari !== this.uid && (!this.tim || j.tim !== this.tim) && k.h < 0.6 && abs(j.l - k.l) < 1.7 && lewatTitik(L.panjang, j.d, dulu, k.d)) (j.sisa = 0), this.#kena('jeli');
-        const s = this.sah.langkah(dulu, k.d);
-        if (s === 'putaran') this.sah.lap < PUTARAN ? this.saat.putaran(this.putaran) : this.saat.finis();
-        if (s === 'taksah') (k.d -= p), this.saat.kabar('taksah');
-        if (kejadian.includes('jatuh') || s === 'taksah') {
-          if (s !== 'taksah') this.#jemput('jatuh');
-          break;
-        }
+        if (this.#hitungPutaran(dulu, kejadian)) break;
         if (this.mode !== 'main') break;
         const x = sentuh(L.rintangan, k, T, p);
         if (x) this.#rintangan(x);
@@ -376,6 +375,15 @@ export class Balapan {
       if (this.mode === 'main' && !this.tolong) this.#senggol(dt), this.#arah(dt);
     }
     this.jeli = this.jeli.filter((j) => (j.sisa -= dt) > 0);
+  }
+  /** Catat gerbang dan garis start yang dilewati dari `dulu` ke tempat sekarang. true = kart dipindahkan (putaran tidak sah, atau dijemput). */
+  #hitungPutaran(dulu, kejadian) {
+    const { k, sah } = this;
+    const s = sah.langkah(dulu, k.d);
+    if (s === 'putaran') sah.lap < PUTARAN ? this.saat.putaran(this.putaran) : this.saat.finis();
+    if (s === 'taksah') return (k.d -= sah.p), this.saat.kabar('taksah'), true;
+    if (kejadian.includes('jatuh')) return this.#jemput('jatuh'), true;
+    return false;
   }
   #suaraKejadian(daftar) {
     for (const x of daftar) {

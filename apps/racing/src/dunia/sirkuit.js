@@ -142,13 +142,25 @@ export class Sirkuit {
       if (!this.tetap.has(o) && !o.userData.gerak && o.matrixAutoUpdate && !o.isLight) o.updateMatrix();
     });
     this.kam = null;
-    try {
-      await this.renderer.compileAsync?.(scene, this.kamera);
-    } catch {
-      /* dikompilasi saat pertama digambar */
-    }
+    await this.#kompilasi(batal);
+    if (batal()) return;
     maju(1);
     return K;
+  }
+
+  /**
+   * Siapkan semua bahan sebelum tirai dibuka. Tidak memakai renderer.compileAsync: bila sebuah bahan dibuang selagi ditunggu
+   * (papan nama teman yang keluar), janjinya tidak pernah selesai dan siswa macet di layar pemuatan.
+   */
+  async #kompilasi(batal) {
+    try {
+      const { renderer: r } = this;
+      const bahan = [...r.compile(this.scene, this.kamera)];
+      const siap = (m) => r.properties.get(m).currentProgram?.isReady() ?? true;
+      for (const t = performance.now(); !batal() && performance.now() - t < 10_000 && !bahan.every(siap); ) await new Promise((ok) => setTimeout(ok, 20));
+    } catch (e) {
+      console.warn('kompilasi', e); // dikompilasi saat pertama digambar
+    }
   }
 
   /** Tanjakan lompat, papan pendorong, dan tiang jembatan. */

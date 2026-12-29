@@ -58,7 +58,8 @@ export const ATURAN_BALAP = {
   pasang(wasit) {
     const { sesi } = wasit;
     const kirim = new Set();
-    sesi.pantau('pos', (semua) => {
+    let semua = null;
+    const periksa = () => {
       const m = wasit.meta;
       if (!m?.mulai || m.status === 'selesai' || !wasit.masuk) return;
       const beda = {};
@@ -73,7 +74,11 @@ export const ATURAN_BALAP = {
         });
       }
       if (Object.keys(beda).length) sesi.toko.perbarui(beda).catch(() => Object.keys(beda).forEach((k) => kirim.delete(k.split('/balap/')[1])));
-    });
+    };
+    // halaman guru yang baru dimuat ulang bisa menerima posisi lebih dulu daripada daftar siswanya
+    sesi.pantau('pos', (v) => ((semua = v), periksa()));
+    sesi.pantau('peserta', periksa);
+    sesi.pantau('meta', periksa);
   },
   skor(wasit) {
     const bonus = bonusBalap(wasit.meta.balap);
