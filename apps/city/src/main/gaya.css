@@ -49,6 +49,8 @@ html, body { background: #123a5e; }
 /* kendali */
 .tongkat { position: absolute; left: calc(var(--kiri) + 8px); bottom: calc(var(--bawah) + 4px); width: clamp(118px, 38vh, 150px); aspect-ratio: 1; border-radius: 50%; pointer-events: auto; touch-action: none; display: grid; place-items: center; background: rgb(12 34 66 / .5); border: 3px solid rgb(255 255 255 / .6); }
 .tongkat::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(90deg, transparent 9%, #fff 9% 11%, transparent 11% 89%, #fff 89% 91%, transparent 91%) center / 100% 16% no-repeat; opacity: .7; }
+.tongkat::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(transparent 9%, #fff 9% 11%, transparent 11% 89%, #fff 89% 91%, transparent 91%) center / 16% 100% no-repeat; opacity: 0; }
+.kota:has(.aksi-kota.kaki) .tongkat::after { opacity: .7; }
 .tongkat span { width: 44%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff, #c9d8ea 70%); box-shadow: 0 4px 10px rgb(4 16 36 / .5); }
 .aksi-kota { position: absolute; right: var(--kanan); bottom: var(--bawah); display: grid; grid-template-columns: repeat(4, auto); gap: 9px; align-items: end; justify-items: center; grid-template-areas: "keluar reset ganti item" "turun drift nitro gas" ". . rem gas"; }
 .aksi-kota .bulat { width: 58px; height: 58px; }

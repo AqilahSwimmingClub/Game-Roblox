@@ -80,6 +80,35 @@ await p.click('.daftar-halte button:has-text("Pos Salju")');
 await p.waitForFunction(() => window.__kota.main.kota.zona === 'salju');
 harus(true, 'bus kilat sampai di zona salju');
 
+// turun dari kendaraan dengan jari: jalan, jetpack, lalu naik lagi
+await p.evaluate(() => (window.__kota.main.kota.k.v = 0));
+const letak = () => p.evaluate(() => { const { k } = window.__kota.main.kota; return { x: k.x, y: k.y, z: k.z, kaki: k.kaki, kd: k.kd, bahan: k.bahan }; });
+const kdTadi = (await letak()).kd;
+await p.click('.aksi-kota .kecil[aria-label^=Turun]');
+await p.waitForFunction(() => window.__kota.main.kota.k.kaki);
+const pusat = async (s) => { const b = await p.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b.height]; };
+const j0 = await letak();
+const [jx, jy, jt] = await pusat('.tongkat');
+await p.mouse.move(jx, jy);
+await p.mouse.down();
+await p.mouse.move(jx, jy - jt * 0.4, { steps: 4 });
+await p.waitForFunction(([x, z]) => Math.hypot(window.__kota.main.kota.k.x - x, window.__kota.main.kota.k.z - z) > 3, [j0.x, j0.z], { timeout: 20_000 });
+await foto('jalan-kaki');
+await p.mouse.up();
+harus(true, 'turun dari kendaraan dan berjalan dengan tongkat');
+const [gx, gy] = await pusat('.aksi-kota .gas');
+const y0 = (await letak()).y;
+await p.mouse.move(gx, gy);
+await p.mouse.down();
+await p.waitForFunction((y) => window.__kota.main.kota.k.y > y + 6, y0, { timeout: 20_000 });
+await foto('jetpack');
+await p.mouse.up();
+harus((await letak()).bahan < 1, 'tombol Jetpack ditahan: terbang dan bahan bakarnya berkurang');
+await p.waitForFunction(() => !window.__kota.main.kota.k.terbang, null, { timeout: 30_000 });
+await p.click('.aksi-kota .kecil[aria-label^=Naik]');
+await p.waitForFunction((kd) => window.__kota.main.kota.k.kd === kd, kdTadi, { timeout: 10_000 });
+harus(true, 'mendarat meluncur, lalu naik kendaraan yang sama');
+
 // muat ulang di tengah permainan
 await p.evaluate(() => window.__kota.main.simpan());
 const sebelum = await keadaan();
