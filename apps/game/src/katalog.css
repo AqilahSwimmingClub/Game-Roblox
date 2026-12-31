@@ -53,8 +53,11 @@ main > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .terakhir span { font-size: .8rem; line-height: 1.25; }
 .terakhir b { display: block; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.banner { grid-area: banner; position: relative; min-height: 0; overflow: hidden; border-radius: 1.5rem; background: #14204e; display: flex; align-items: center; }
-.banner > img { position: absolute; inset: 0 0 0 auto; width: 82%; height: 100%; object-position: 50% 62%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 46%); mask-image: linear-gradient(90deg, transparent, #000 46%); }
+.banner { grid-area: banner; position: relative; min-height: 0; overflow: hidden; border-radius: 1.5rem; background: #14204e; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.geser { min-height: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.geser::-webkit-scrollbar { display: none; }
+.lembar { position: relative; flex: 0 0 100%; overflow: hidden; display: flex; align-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.lembar > img { position: absolute; inset: 0 0 0 auto; width: 82%; height: 100%; object-position: 50% 62%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 46%); mask-image: linear-gradient(90deg, transparent, #000 46%); }
 .teks { position: relative; width: min(30rem, 56%); padding: 1.125rem 0 1.125rem clamp(18px, 2.4vw, 2.125rem); display: grid; justify-items: start; gap: 8px; text-shadow: 0 1px 8px rgb(12 20 56 / .8); }
 .lencana { padding: 5px 14px; border-radius: 16px; background: var(--warna); color: #14204e; font-size: .84rem; font-weight: 800; text-shadow: none; }
 .teks strong { font: 400 clamp(2rem, 4.3vw, 3.7rem)/1.06 Anton, Impact, sans-serif; text-transform: uppercase; text-wrap: balance; }
@@ -104,8 +107,8 @@ main { grid-area: daftar; min-width: 0; min-height: 0; display: flex; flex-direc
   .merek { justify-self: center; background: none; }
   .kisi, .offline .kisi { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 210px; }
   .kisi > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .banner { align-items: end; }
-  .banner > img { width: 100%; height: 66%; bottom: auto; object-position: var(--pusat, 50%) 50%; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+  .lembar { align-items: end; }
+  .lembar > img { width: 100%; height: 66%; bottom: auto; object-position: var(--pusat, 50%) 50%; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
   .teks { width: 100%; padding: 0 18px 46px; gap: 5px; }
   .teks p { display: none; }
   .teks strong { font-size: 2.1rem; }

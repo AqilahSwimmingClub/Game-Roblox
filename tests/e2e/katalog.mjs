@@ -47,16 +47,48 @@ await Promise.all(Object.entries(ukuran).map(async ([n, [w, h]]) => {
   await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
   await p.waitForTimeout(400);
   cek(`${n}: delapan game tampil, tidak ada geser ke samping`, (await p.locator('.game').count()) === 8 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
+  cek(`${n}: isi banner tidak terpotong`, await p.evaluate(() => { const b = document.querySelector('.banner').getBoundingClientRect(); return [...document.querySelectorAll('.lembar .teks')].every((t) => { const r = t.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }); }));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/katalog-${n}.png`, fullPage: true });
   await p.close();
 }));
 const p = await buka(1194, 834);
 // banner, saringan, favorit, dan riwayat
-cek('banner menampilkan game terbaru', /City Explorer/.test(await p.locator('.banner strong').textContent()) && (await p.locator('.banner .main').getAttribute('href')) === '/city/');
+cek('banner menampilkan game terbaru', /City Explorer/.test(await p.locator('.banner [data-kini] strong').textContent()) && (await p.locator('.banner [data-kini] .main').getAttribute('href')) === '/city/');
 const rek = p.locator('.rekomendasi button').first();
 const namaRek = (await rek.textContent()).trim();
 await rek.click();
-cek('rekomendasi tampil di banner', (await p.locator('.banner strong').textContent()) === namaRek);
+cek('rekomendasi tampil di banner', (await p.locator('.banner [data-kini] strong').textContent()) === namaRek);
+{
+  // banner digeser dengan jari sungguhan: satu geseran = satu game, titik dan tombol Mainkan ikut berganti
+  const c = await b.newContext({ viewport: { width: 1000, height: 640 }, hasTouch: true, isMobile: true });
+  const t = await c.newPage();
+  t.on('pageerror', (e) => galat.push(e.message));
+  await t.goto(`${WEB}/`);
+  const cdp = await c.newCDPSession(t);
+  const kotak = await t.locator('.banner').boundingBox();
+  const usap = async (dx, dy = 0) => {
+    const [x, y] = [kotak.x + kotak.width * (dx > 0 ? 0.3 : 0.8), kotak.y + kotak.height * 0.5];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] }), await t.waitForTimeout(16);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await t.waitForTimeout(900);
+  };
+  const kini = () => t.evaluate(() => [document.querySelector('.banner [data-kini] .main').getAttribute('href'), document.querySelector('.titik [aria-pressed=true]').dataset.tampil, Math.round(document.querySelector('.geser').scrollLeft / document.querySelector('.geser').clientWidth), location.pathname].join());
+  await usap(-kotak.width * 0.4);
+  cek('geser banner ke kiri: game berikutnya', (await kini()) === '/racing/,racing,1,/', await kini());
+  await usap(-kotak.width * 0.4);
+  await usap(kotak.width * 0.4);
+  cek('geser banner ke kanan: game sebelumnya', (await kini()) === '/racing/,racing,1,/', await kini());
+  await usap(0, -150);
+  cek('geser ke atas di banner tetap menggulung halaman', (await t.evaluate(() => scrollY)) > 60 && (await kini()) === '/racing/,racing,1,/', await kini());
+  await t.setViewportSize({ width: 600, height: 960 });
+  await t.waitForTimeout(500);
+  cek('layar diputar: banner tetap di game yang sama', (await kini()) === '/racing/,racing,1,/', await kini());
+  await t.locator('.titik button').last().click();
+  await t.waitForTimeout(1500);
+  cek('titik terakhir membuka game terakhir', (await kini()) === '/refleksi/?main=labirin,labirin,7,/', await kini());
+  await c.close();
+}
 await p.getByRole('button', { name: 'Kendaraan' }).click();
 cek('saringan Kendaraan: dua game', (await p.locator('.game').count()) === 2);
 await p.getByRole('button', { name: 'Offline', exact: true }).click();

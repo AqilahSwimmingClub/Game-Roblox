@@ -45,17 +45,52 @@ const SARINGAN = [['semua', 'Semua'], ['offline', 'Offline'], ['petualangan', 'P
 const lolos = (g: Game) => saring === 'semua' || (saring === 'offline' && !!g.offline) || (saring === 'favorit' ? favorit.includes(g.id) : g.jenis === saring);
 const tombolHati = (g: Game) => `<button type="button" class="hati" data-suka="${g.id}" aria-pressed="${favorit.includes(g.id)}" aria-label="Favoritkan ${g.nama}">${ikon('hati')}</button>`;
 
-function gambarBanner() {
-  const g = tampil;
-  $('.banner').style.setProperty('--warna', g.warna);
-  $('.banner').innerHTML = `<img src="/katalog/${g.banner ?? g.gambar}" alt="" width="960" height="540" style="--pusat:${g.banner ? 78 : g.pusat}%" />
+/** Banner: satu lembar per game yang digeser dengan jari; titik dan kartu rekomendasi menggeser ke lembar yang sama. */
+$('.banner').innerHTML = `<div class="geser">${GAME.map((g, i) => `<article class="lembar" data-lembar="${g.id}" aria-label="${g.nama}" style="--warna:${g.warna}">
+    <img src="/katalog/${g.banner ?? g.gambar}" alt="" width="960" height="540" draggable="false" style="--pusat:${g.banner ? 78 : g.pusat}%" />
     <div class="teks">
-      ${g.offline ? '<span class="lencana">Game Offline</span>' : g === GAME[0] ? '<span class="lencana">Terbaru</span>' : ''}
+      ${g.offline ? '<span class="lencana">Game Offline</span>' : i === 0 ? '<span class="lencana">Terbaru</span>' : ''}
       <strong>${g.nama}</strong><b>${g.ket}</b><p>${g.isi}</p>
       <div class="aksi"><a class="main" href="${g.url}" data-main="${g.id}">${ikon('putar')}Mainkan</a>${tombolHati(g)}</div>
     </div>
-    <div class="titik" role="group" aria-label="Ganti game pilihan">${GAME.map((x) => `<button type="button" data-tampil="${x.id}" aria-label="Lihat ${x.nama}" aria-pressed="${x === g}"></button>`).join('')}</div>`;
+  </article>`).join('')}</div>
+  <div class="titik" role="group" aria-label="Ganti game pilihan">${GAME.map((x) => `<button type="button" data-tampil="${x.id}" aria-label="Lihat ${x.nama}"></button>`).join('')}</div>`;
+const geser = $('.geser');
+const gerakPelan = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth') as ScrollBehavior;
+const tandaiTitik = (g: Game) => document.querySelectorAll<HTMLElement>('.titik button').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.tampil === g.id)));
+function gambarBanner() {
+  tandaiTitik(tampil);
+  document.querySelectorAll<HTMLElement>('.lembar').forEach((l) => {
+    const kini = l.dataset.lembar === tampil.id;
+    l.toggleAttribute('data-kini', kini);
+    l.inert = !kini; // tombol di lembar yang tidak terlihat tidak ikut terpilih lewat papan ketik
+  });
+  document.querySelectorAll<HTMLElement>('.banner .hati').forEach((t) => t.setAttribute('aria-pressed', String(favorit.includes(t.dataset.suka!))));
 }
+let otomatis = false; // sedang digeser oleh tombol, bukan oleh jari
+let jedaGeser = 0;
+function keLembar(cara: ScrollBehavior) {
+  const kiri = GAME.indexOf(tampil) * geser.clientWidth;
+  if (Math.abs(geser.scrollLeft - kiri) < 1) return;
+  otomatis = true;
+  geser.scrollTo({ left: kiri, behavior: cara });
+}
+const lembarTerlihat = () => GAME[Math.min(GAME.length - 1, Math.max(0, Math.round(geser.scrollLeft / Math.max(1, geser.clientWidth))))]!;
+geser.addEventListener('scroll', () => {
+  if (!otomatis) tandaiTitik(lembarTerlihat());
+  clearTimeout(jedaGeser);
+  jedaGeser = window.setTimeout(() => {
+    otomatis = false;
+    const g = lembarTerlihat();
+    if (g === tampil) return tandaiTitik(g);
+    tampil = g;
+    gambarBanner();
+    gambarSamping();
+  }, 140);
+}, { passive: true });
+geser.addEventListener('pointerdown', () => (otomatis = false));
+new ResizeObserver(() => keLembar('instant')).observe(geser); // layar diputar: tetap di game yang sama
+
 function gambarDaftar() {
   $('.tab').innerHTML = SARINGAN.map(([id, nama]) => `<button type="button" data-saring="${id}" aria-pressed="${saring === id}">${nama}</button>`).join('');
   const kelompok = [
@@ -89,8 +124,9 @@ document.addEventListener('click', (e) => {
   if (ke === 'kode') return input.focus();
   if (ke) saring = ke === 'favorit' ? 'favorit' : 'semua';
   if (ke === 'rumah') tampil = GAME[0]!;
-  const kunci = suka ? `${t.closest('.banner') ? '.banner' : '.daftar'} [data-suka="${suka}"]` : lihat ? `.banner [data-tampil="${lihat}"]` : s ? `[data-saring="${s}"]` : '';
+  const kunci = suka ? `${t.closest('.banner') ? '.banner [data-kini]' : '.daftar'} [data-suka="${suka}"]` : lihat ? `.banner [data-tampil="${lihat}"]` : s ? `[data-saring="${s}"]` : '';
   gambarSemua();
+  if (lihat || ke === 'rumah') keLembar(gerakPelan());
   // tombol yang ditekan digambar ulang; fokusnya dikembalikan untuk pengguna papan ketik
   if (kunci) document.querySelector<HTMLElement>(kunci)?.focus({ preventScroll: true });
   const atas = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
