@@ -1,6 +1,6 @@
 /** Sambungan ke Dashboard Djawas EduPlay: soal dan daftar siswa diambil dari server, jawabannya dikirim kembali ke sana. */
 import { api, getToken } from '../../../dashboard/src/lib.ts';
-import { dariBank } from './soal.js';
+import { dariBank } from '../soal/bank.js';
 
 export const DASHBOARD = '/guru/';
 export const hasil = (id) => `${DASHBOARD}#/sesi/${id}/hasil`;

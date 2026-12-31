@@ -16,7 +16,7 @@ export async function soalCocok(teacherId: string, ids: string[]): Promise<strin
   return r.rows.map((x) => x.id);
 }
 
-interface SoalRow {
+export interface SoalRow {
   id: string;
   subject: string;
   topic: string;
@@ -31,7 +31,7 @@ interface SoalRow {
   image: string | null;
   option_images: (string | null)[];
 }
-interface SesiRow {
+export interface SesiRow {
   id: string;
   code: string;
   title: string;
@@ -39,8 +39,13 @@ interface SesiRow {
   status: string;
   settings: Partial<SessionSettings>;
   question_ids: string[] | null;
+  created_at: Date;
 }
-const soalSesi = (ids: string[] | null) => query<SoalRow>('SELECT * FROM questions WHERE id = ANY($1::uuid[]) ORDER BY created_at, id', [ids ?? []]).then((r) => r.rows);
+/** Soal lengkap dengan kuncinya, dalam bentuk yang dibaca semua game. */
+export const soalGame = (q: SoalRow) => ({ id: q.id, type: q.type, prompt: q.prompt, stimulus: q.stimulus, options: q.options, right: q.right_items, key: q.answer_key, explanation: q.explanation, points: q.points, image: q.image, optionImages: q.option_images });
+/** Cuplikan soal yang disimpan bersama jawabannya, supaya hasil tetap terbaca walau soalnya kelak berubah. */
+export const cuplikan = (q: SoalRow) => ({ subject: q.subject, topic: q.topic, prompt: q.prompt, type: q.type, options: q.options, right: q.right_items, key: q.answer_key, explanation: q.explanation });
+export const soalSesi = (ids: string[] | null) => query<SoalRow>('SELECT * FROM questions WHERE id = ANY($1::uuid[]) ORDER BY created_at, id', [ids ?? []]).then((r) => r.rows);
 
 /** Yang dibutuhkan tablet guru untuk membuka ruang. */
 export async function dataRuang(sessionId: string) {
@@ -65,7 +70,7 @@ export async function dataRuang(sessionId: string) {
     ulang: st.secondChance,
     kodePribadi: !!st.kodeKelas,
     peserta,
-    soal: soal.map((q) => ({ id: q.id, type: q.type, prompt: q.prompt, stimulus: q.stimulus, options: q.options, right: q.right_items, key: q.answer_key, explanation: q.explanation, points: q.points, image: q.image, optionImages: q.option_images })),
+    soal: soal.map(soalGame),
   };
 }
 
@@ -167,7 +172,7 @@ export async function simpanHasil(sessionId: string, k: Kiriman): Promise<boolea
           if (tutup) r.answered++;
           if (v.benar) (r.correct++, (r.benarAkhir = Math.max(r.benarAkhir, v.t)));
           r.akhir = Math.max(r.akhir, v.t);
-          baris.push({ roster_id: id, question_id: q.id, answer: v.a, correct: v.benar, points, attempt: i + 1, t: v.t / 1000, snap: { subject: q.subject, topic: q.topic, prompt: q.prompt, type: q.type, options: q.options, right: q.right_items, key: q.answer_key, explanation: q.explanation } });
+          baris.push({ roster_id: id, question_id: q.id, answer: v.a, correct: v.benar, points, attempt: i + 1, t: v.t / 1000, snap: cuplikan(q) });
         });
       }
       const main = k.mulai && r.akhir ? Math.max(0, Math.round(r.akhir - k.mulai)) : 0;

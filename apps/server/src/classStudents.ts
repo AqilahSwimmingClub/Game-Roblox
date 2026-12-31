@@ -163,6 +163,7 @@ export async function sessionFor(s: ClassStudent): Promise<string | null> {
       WHERE (EXISTS (SELECT 1 FROM session_roster r WHERE r.session_id = s.id AND r.student_id = $1)
              OR (s.settings->'kelas' ? $2 AND EXISTS (SELECT 1 FROM session_roster r JOIN class_students c ON c.id = r.student_id
                                                        WHERE r.session_id = s.id AND c.class_key = $2 AND c.teacher_id = $3)))
+        AND COALESCE(s.settings->>'game', '') <> 'refleksi'
         AND (s.status <> 'selesai' OR (s.ended_at > now() - interval '2 hours'
              AND EXISTS (SELECT 1 FROM session_roster r WHERE r.session_id = s.id AND r.student_id = $1 AND r.claimed_at IS NOT NULL)))
       ORDER BY (s.status = 'selesai'), (s.status <> 'menunggu' AND s.started_at > now() - interval '3 hours') DESC, s.created_at DESC
@@ -170,4 +171,18 @@ export async function sessionFor(s: ClassStudent): Promise<string | null> {
     [s.id, s.classKey, s.teacherId],
   );
   return r.rows[0]?.id ?? null;
+}
+
+/** Tugas Refleksi yang masih dibuka untuk siswa ini, yang terbaru dulu. */
+export async function tugasRefleksi(s: ClassStudent): Promise<string[]> {
+  const r = await query<{ id: string }>(
+    `SELECT s.id FROM sessions s
+      WHERE s.settings->>'game' = 'refleksi' AND s.status <> 'selesai'
+        AND (EXISTS (SELECT 1 FROM session_roster r WHERE r.session_id = s.id AND r.student_id = $1 AND NOT r.kicked)
+             OR (s.settings->'kelas' ? $2 AND EXISTS (SELECT 1 FROM session_roster r JOIN class_students c ON c.id = r.student_id
+                                                       WHERE r.session_id = s.id AND c.class_key = $2 AND c.teacher_id = $3)))
+      ORDER BY s.created_at DESC LIMIT 20`,
+    [s.id, s.classKey, s.teacherId],
+  );
+  return r.rows.map((x) => x.id);
 }

@@ -3,6 +3,7 @@ import { SUBJECTS, aiPrompt } from '@eduverse/shared';
 import { api, btn, field, getToken, modal, toast } from '../../../dashboard/src/lib.ts';
 import { NAMA_ZONA, ZONA } from '../aturan.js';
 import { SOAL_CONTOH } from '../soal/contoh.js';
+import { dariBank } from '../soal/bank.js';
 import { GalatImpor, bacaBerkas, bacaTeks, keCsv, keJson, keTabel, pasangGambar, periksaJumlah, perkecil } from '../soal/impor.js';
 import { HURUF, bacaKunci, h, rich, richInline } from '../ui.js';
 import { daftarPaket, hapusPaket, simpanPaket } from './simpanan.js';
@@ -177,15 +178,6 @@ function unggah(akar, kembali) {
   for (const [id, t] of [['berkas', 'Pilih berkas'], ['tempel', 'Tempel teks'], ['ai', 'Buat dengan AI'], ['bank', 'Ambil dari Bank Soal']]) tabs.append(h('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => buka(id) }, t));
   buka('berkas');
   akar.replaceChildren(h('div', { class: 'judul' }, h('h1', null, 'Tambah paket soal'), h('div', { class: 'aksi' }, btn('Kembali', '', kembali))), h('section', { class: 'card col' }, field('Nama paket', nama), tabs, wadah, galat, h('div', { class: 'row' }, cek)));
-}
-
-/** Soal Bank Soal Dashboard → soal game. */
-export function dariBank(q, i) {
-  const k = q.key;
-  const kunci = k.type === 'pg' ? HURUF[k.index] : k.type === 'pgk' ? [...k.indices].sort().map((x) => HURUF[x]).join(',') : k.type === 'kategori' ? k.values.map((v) => (v ? 'S' : 'B')).join(',') : k.type === 'bs' ? (k.value ? 'A' : 'B') : null;
-  if (!kunci) return null;
-  const opsi = k.type === 'bs' ? ['Benar', 'Salah'] : q.options;
-  return { baris: i + 1, galat: [], catatan: [], soal: { id: String(i + 1), tipe: { pg: 'pg', bs: 'pg', pgk: 'pgk', kategori: 'bs' }[k.type], teks: q.prompt, bacaan: q.stimulus ?? '', opsi, kunci, ...(k.type === 'kategori' ? { label: q.right } : {}), pembahasan: q.explanation ?? '', poin: q.points, zona: null, ...(q.image ? { gambar: q.image } : {}), ...(q.optionImages?.some(Boolean) ? { opsiGambar: q.optionImages.map((x) => x ?? '') } : {}) } };
 }
 
 // ================= tinjau & ubah =================

@@ -119,6 +119,7 @@ export async function createApp(): Promise<AppHandle> {
   serveSpa('/racing', config.racingDist);
   app.get(['/city/guru', '/city/guru/'], (_req, res) => res.redirect('/city/guru.html'));
   serveSpa('/city', config.cityDist);
+  serveSpa('/refleksi', config.refleksiDist); // game offline; tanpa halaman guru
   serveSpa('/guru', config.dashboardDist);
   serveSpa('/', config.gameDist);
 

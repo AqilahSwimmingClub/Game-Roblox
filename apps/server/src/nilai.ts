@@ -1,5 +1,5 @@
 /** Nilai 0–100, capaian, analisis soal, lembar jawaban, dan arsip nilai — perhitungan yang sama dengan aplikasi CBT. */
-import { KALI_KOTA, POIN_BALAP, QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, poinKota, rankEntries, type AnswerKey, type AnswerPayload, type QuestionType, type SessionSettings } from '@eduverse/shared';
+import { KALI_KOTA, POIN_BALAP, QUESTION_TYPE_LABEL, bagianBenar, checkAnswer, formatWaktu, plainText, poinKota, rankEntries, type AnswerKey, type AnswerPayload, type KirimanRefleksi, type QuestionType, type SessionSettings } from '@eduverse/shared';
 import { query, tx } from './db/pool.js';
 import type { Teacher } from './auth.js';
 import { getSchool, type Limits } from './school.js';
@@ -89,6 +89,8 @@ export interface NilaiSiswa {
   mainMs: number;
   /** Djawas Racing: Poin Game; Djawas City Explorer: Uang Kota. Bersama peringkatnya, terpisah dari nilai. */
   balap?: { poin: number; ke: number };
+  /** Tugas Refleksi: catatan belajar siswa dan waktu kirimnya. */
+  refleksi?: KirimanRefleksi;
 }
 export interface AnalisisSoal {
   no: number;
@@ -170,6 +172,7 @@ export async function hasilUjian(sessionId: string) {
       capaian: nilai === null ? '' : capaian(nilai, limits),
       waktu: formatWaktu(r.finish_ms),
       mainMs: r.play_ms,
+      ...(s.settings.refleksi?.[r.id] ? { refleksi: s.settings.refleksi[r.id] } : {}),
     };
   });
   if (s.settings.game === 'racing' || kota) {
@@ -222,7 +225,7 @@ export async function hasilUjian(sessionId: string) {
     };
   });
   return {
-    ujian: { id: s.id, judul: s.title, kelas: s.class_name, kode: s.code, status: s.status, mapel: s.subject, jumlahSoal: soal.length, dibuat: s.created_at, mulai: s.started_at, selesai: s.ended_at, misi: s.settings.questionMode === 'misi', tampilNilai: s.settings.tampilNilai !== false, game: s.settings.game ?? 'eduverse', mode: s.settings.mode ?? 'individu' },
+    ujian: { id: s.id, judul: s.title, kelas: s.class_name, kode: s.code, status: s.status, mapel: s.subject, jumlahSoal: soal.length, dibuat: s.created_at, mulai: s.started_at, selesai: s.ended_at, misi: s.settings.questionMode === 'misi', tampilNilai: s.settings.tampilNilai !== false, tenggat: s.settings.tenggat ?? null, game: s.settings.game ?? 'eduverse', mode: s.settings.mode ?? 'individu' },
     /** Poin soalnya berbeda-beda: nilai dihitung menurut bobot. */
     bobot: s.settings.game !== 'racing' && new Set(soal.map((q) => q.points)).size > 1,
     batas: limits,
@@ -283,10 +286,10 @@ export async function hitungUlang(sessionId: string) {
   });
 }
 
-/** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. Permainan kelompok tidak ikut (nilainya milik tim). */
+/** Arsip Nilai: satu baris per siswa, satu kolom per ujian yang sudah selesai. Permainan kelompok tidak ikut (nilainya milik tim), begitu juga Tugas Refleksi (dikerjakan di rumah). */
 export async function arsip(t: Teacher) {
   const { limits } = await getSchool();
-  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya', 'racing', 'city') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
+  const s = await query<SesiRow>("SELECT * FROM sessions WHERE ($1::boolean OR teacher_id = $2) AND status = 'selesai' AND COALESCE(settings->>'game', '') <> 'refleksi' AND NOT (COALESCE(settings->>'game', '') IN ('ekspedisi', 'tata-surya', 'racing', 'city') AND settings->>'mode' = 'kelompok') ORDER BY created_at", [t.admin, t.sub]);
   const by = new Map(s.rows.map((x) => [x.id, x]));
   const r = await query<RosterRow & { session_id: string; sekarang: string | null }>(
     `SELECT r.*, c.nisn, c.class_name AS sekarang FROM session_roster r LEFT JOIN class_students c ON c.id = r.student_id

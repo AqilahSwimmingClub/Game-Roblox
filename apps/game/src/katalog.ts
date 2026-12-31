@@ -1,15 +1,18 @@
 /** Halaman depan Djawas EduPlay: banner, rekomendasi, daftar game, dan satu kotak kode yang membuka game pilihan guru. */
-import { gameTablet } from '@eduverse/shared';
+import { gameOffline, gameTablet } from '@eduverse/shared';
 import { SERVER_URL } from './net/server.js';
 
 /** Game baru: tambah satu baris di sini dan gambar 960×540 di public/katalog/. pusat = letak tokoh dari kiri gambar, dalam persen. */
-interface Game { id: string; url: string; nama: string; jenis: 'petualangan' | 'kendaraan'; ket: string; isi: string; gambar: string; banner?: string; pusat: number; warna: string }
+interface Game { id: string; url: string; nama: string; offline?: true; jenis: 'petualangan' | 'kendaraan'; ket: string; isi: string; gambar: string; banner?: string; pusat: number; warna: string }
 const GAME: Game[] = [
   { id: 'city', url: '/city/', nama: 'Djawas City Explorer', jenis: 'kendaraan', ket: 'Kota terbuka penuh misi', isi: 'Jelajahi kota dengan jalan kaki, sepeda, motor, mobil, helikopter, dan jetpack. Selesaikan misinya, jawab soalnya, dan kumpulkan Uang Kota.', gambar: 'city.webp?v=2', banner: 'city-banner.webp', pusat: 26, warna: '#ffb02e' },
   { id: 'racing', url: '/racing/', nama: 'Djawas Racing', jenis: 'kendaraan', ket: 'Balapan kart di 16 arena', isi: 'Balapan kart di 16 arena. Jawab soal dengan benar untuk mendapat item, lalu rebut podium juara.', gambar: 'racing.webp', pusat: 58, warna: '#ff7a3d' },
   { id: 'tata-surya', url: '/tata-surya/', nama: 'Jelajah Tata Surya', jenis: 'petualangan', ket: 'Terbang ke planet lain', isi: 'Naik roket ke Bulan, Mars, Jupiter, dan Saturnus. Jelajahi permukaannya dan jawab soal di setiap perjalanan.', gambar: 'tata-surya.webp', pusat: 50, warna: '#a992ff' },
   { id: 'ekspedisi', url: '/ekspedisi/', nama: 'Ekspedisi Pulau', jenis: 'petualangan', ket: 'Berburu artefak di pulau', isi: 'Berburu artefak di pulau yang penuh hewan, cuaca, dan rahasia bawah laut. Bisa sendiri atau bersama tim.', gambar: 'ekspedisi.webp', pusat: 50, warna: '#2fbf71' },
   { id: 'eduverse', url: '/eduverse', nama: 'EDUVERSE', jenis: 'petualangan', ket: 'Empat dunia jadi satu', isi: 'Jelajahi empat dunia yang menyatu: kota, hutan, laut, dan luar angkasa. Temukan misi di setiap sudutnya.', gambar: 'eduverse.webp', pusat: 50, warna: '#3ba7ff' },
+  { id: 'lari', url: '/refleksi/?main=lari', nama: 'Lari Rintangan', offline: true, jenis: 'petualangan', ket: 'Lari, lompat, dan merunduk', isi: 'Berlari melewati desa, pantai, kota, dan gunung salju. Jawab soal di gerbang untuk mendapat nyawa dan kekuatan.', gambar: 'lari.webp', pusat: 50, warna: '#7ee0a2' },
+  { id: 'benteng', url: '/refleksi/?main=benteng', nama: 'Jaga Benteng', offline: true, jenis: 'petualangan', ket: 'Pasang menara, halau monster', isi: 'Susun menara di pinggir jalan dan halau monster lumpur. Jawaban yang benar memberi koin untuk menara baru.', gambar: 'benteng.webp', pusat: 42, warna: '#7ee0a2' },
+  { id: 'labirin', url: '/refleksi/?main=labirin', nama: 'Harta Karun Labirin', offline: true, jenis: 'petualangan', ket: 'Cari peti emas di dalam candi', isi: 'Susuri lorong candi, buka gerbang dengan jawabanmu, dan temukan peti emas di ujung labirin.', gambar: 'labirin.webp', pusat: 60, warna: '#7ee0a2' },
 ];
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const ikon = (n: string) => `<svg aria-hidden="true"><use href="#${n}" /></svg>`;
@@ -38,8 +41,8 @@ let favorit = ingat(FAVORIT);
 let saring = 'semua';
 let tampil = GAME[0]!;
 
-const SARINGAN = [['semua', 'Semua'], ['petualangan', 'Petualangan'], ['kendaraan', 'Kendaraan'], ['favorit', 'Favorit']] as const;
-const lolos = (g: Game) => saring === 'semua' || (saring === 'favorit' ? favorit.includes(g.id) : g.jenis === saring);
+const SARINGAN = [['semua', 'Semua'], ['offline', 'Offline'], ['petualangan', 'Petualangan'], ['kendaraan', 'Kendaraan'], ['favorit', 'Favorit']] as const;
+const lolos = (g: Game) => saring === 'semua' || (saring === 'offline' && !!g.offline) || (saring === 'favorit' ? favorit.includes(g.id) : g.jenis === saring);
 const tombolHati = (g: Game) => `<button type="button" class="hati" data-suka="${g.id}" aria-pressed="${favorit.includes(g.id)}" aria-label="Favoritkan ${g.nama}">${ikon('hati')}</button>`;
 
 function gambarBanner() {
@@ -47,7 +50,7 @@ function gambarBanner() {
   $('.banner').style.setProperty('--warna', g.warna);
   $('.banner').innerHTML = `<img src="/katalog/${g.banner ?? g.gambar}" alt="" width="960" height="540" style="--pusat:${g.banner ? 78 : g.pusat}%" />
     <div class="teks">
-      ${g === GAME[0] ? '<span class="lencana">Terbaru</span>' : ''}
+      ${g.offline ? '<span class="lencana">Game Offline</span>' : g === GAME[0] ? '<span class="lencana">Terbaru</span>' : ''}
       <strong>${g.nama}</strong><b>${g.ket}</b><p>${g.isi}</p>
       <div class="aksi"><a class="main" href="${g.url}" data-main="${g.id}">${ikon('putar')}Mainkan</a>${tombolHati(g)}</div>
     </div>
@@ -55,7 +58,12 @@ function gambarBanner() {
 }
 function gambarDaftar() {
   $('.tab').innerHTML = SARINGAN.map(([id, nama]) => `<button type="button" data-saring="${id}" aria-pressed="${saring === id}">${nama}</button>`).join('');
-  $('.daftar').innerHTML = GAME.filter(lolos).map((g) => `<div class="game"><a href="${g.url}" data-main="${g.id}">${gbr(g, 'eager')}<span class="nama"><strong>${g.nama}</strong><span>${g.ket}</span></span></a>${tombolHati(g)}</div>`).join('') || '<p class="kosong">Belum ada favorit. Tekan tanda hati di gambar game yang kamu suka.</p>';
+  const kelompok = [
+    { nama: 'Game Offline', ket: 'Untuk tugas rumah dan refleksi. Setelah tersimpan di HP, tidak perlu internet.', isi: GAME.filter((g) => g.offline && lolos(g)) },
+    { nama: 'Game Online', ket: 'Untuk ujian dan bermain bersama di kelas. Perlu internet.', isi: GAME.filter((g) => !g.offline && lolos(g)) },
+  ].filter((k) => k.isi.length);
+  const kartu = (g: Game) => `<div class="game"><a href="${g.url}" data-main="${g.id}">${gbr(g, 'eager')}<span class="nama"><strong>${g.nama}</strong><span>${g.ket}</span></span></a>${tombolHati(g)}</div>`;
+  $('.daftar').innerHTML = kelompok.map((k) => `<section class="kelompok${k.isi[0]!.offline ? ' offline' : ''}"><h3>${k.nama}<small>${k.ket}</small></h3><div class="kisi">${k.isi.map(kartu).join('')}</div></section>`).join('') || '<p class="kosong">Belum ada favorit. Tekan tanda hati di gambar game yang kamu suka.</p>';
 }
 function gambarSamping() {
   const akhir = ingat(TERAKHIR);
@@ -124,7 +132,7 @@ form.addEventListener('submit', async (e) => {
     return;
   }
   dimainkan(game);
-  location.href = gameTablet(game) ? `/${game}/?kode=${kode}` : `/?kode=${kode}`;
+  location.href = gameTablet(game) || gameOffline(game) ? `/${game}/?kode=${kode}` : `/?kode=${kode}`;
 });
 // kembali dari game lewat tombol Kembali peramban
 addEventListener('pageshow', () => {

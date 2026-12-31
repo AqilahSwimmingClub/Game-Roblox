@@ -10,8 +10,8 @@ const TEKS = {
   lanjut: 'LANJUT MENJELAJAH',
 };
 
-/** cepat: untuk balapan, tanpa "Nanti saja" dan langsung tertutup setelah dinilai. kirim(pilihan) → { selesai, benar, ke, kunci, tambah, bonus }. Mengembalikan { tutup } dan janji `selesai`. */
-export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = TEKS, cepat = false, judul = `Misi ${soal.no}`, poin = ke === 2 ? Math.round(soal.poin / 2) : soal.poin }) {
+/** wajib: tanpa "Nanti saja". tambah kosong = soal latihan yang tidak memberi poin. cepat: untuk balapan, tanpa "Nanti saja" dan langsung tertutup setelah dinilai. kirim(pilihan) → { selesai, benar, ke, kunci, tambah, bonus }. Mengembalikan { tutup } dan janji `selesai`. */
+export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = TEKS, cepat = false, wajib = false, judul = `Misi ${soal.no}`, poin = ke === 2 ? Math.round(soal.poin / 2) : soal.poin }) {
   let selesai;
   const janji = new Promise((r) => (selesai = r));
   const pilih = soal.tipe === 'bs' ? soal.opsi.map(() => null) : new Set();
@@ -22,11 +22,11 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = T
   const kotak = h(
     'div',
     { class: 'kuis kaca-terang', role: 'dialog', 'aria-modal': 'true', 'aria-label': judul },
-    h('header', null, h('b', null, judul), h('span', { class: 'poin' }, `${poin} poin`), h('span', { class: 'jenis' }, { pg: 'Pilih satu jawaban', pgk: 'Pilih semua yang benar', bs: 'Tentukan tiap pernyataan' }[soal.tipe])),
+    h('header', null, h('b', null, judul), h('span', { class: 'poin', hidden: poin === null }, `${poin} poin`), h('span', { class: 'jenis' }, { pg: 'Pilih satu jawaban', pgk: 'Pilih semua yang benar', bs: 'Tentukan tiap pernyataan' }[soal.tipe])),
     isi,
     h('footer', null, pesan, nanti, jawab),
   );
-  nanti.hidden = cepat;
+  nanti.hidden = cepat || wajib;
   const tirai = h('div', { class: 'tirai' }, kotak);
   const tutup = (hasil = null) => {
     if (!tirai.isConnected) return;
@@ -102,7 +102,7 @@ export function bukaKuis(induk, soal, { ke = 1, dicoba, catatan, kirim, teks = T
         'div',
         { class: 'hasil' },
         h('div', { class: 'cap-hasil' }, r.benar ? '★' : '♥'),
-        h('h2', null, r.benar ? `${teks.dapat} +${r.tambah} POIN${r.untuk ?? ''}` : 'Belum tepat'),
+        h('h2', null, r.benar ? r.tambah === undefined ? teks.dapat : `${teks.dapat} +${r.tambah} POIN${r.untuk ?? ''}` : 'Belum tepat'),
         h('p', null, r.benar ? acak(teks.pujian) : acak(teks.semangat)),
         r.bonus ? h('p', { class: 'bonus' }, `3 kali benar beruntun! Bonus +${r.bonus} poin dan ${teks.streak}.`) : null,
         r.kunci && (!r.benar || r.kunci.b) ? h('div', { class: 'jelas' }, r.benar ? null : h('div', { class: 'kunci' }, h('b', null, 'Jawaban yang benar: '), rich(bacaKunci(soal, r.kunci.k))), r.kunci.b ? rich(r.kunci.b) : null) : null,

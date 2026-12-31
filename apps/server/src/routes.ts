@@ -6,7 +6,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { GAME_NAMA, gameTablet, DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, type SessionSettings } from '@eduverse/shared';
+import { GAME_NAMA, gameOffline, gameTablet, DEFAULT_SETTINGS, MISI_MAX, SUBJECTS, WORLDS, QUESTION_IMAGE_MAX, OPTION_IMAGE_MAX, OPTION_MAX, OPTIONS_MAX, PROMPT_MAX, STIMULUS_MAX, type SessionSettings } from '@eduverse/shared';
 import { query } from './db/pool.js';
 import { config } from './config.js';
 import { hashPassword, verifyPassword, signTeacher, setAuthCookie, requireTeacher, teacherOf, canManage, lupakanAkun, COOKIE, revokeToken, tokenFrom } from './auth.js';
@@ -21,6 +21,7 @@ import type { RuntimeRegistry } from './game/runtime.js';
 import { newCode } from './codes.js';
 import * as siswa from './classStudents.js';
 import * as ekspedisi from './ekspedisi.js';
+import * as refleksi from './refleksi.js';
 import { arsip, hasilUjian, hitungUlang } from './nilai.js';
 import { AccountError, deleteTeacher, getSchool, listTeachers, saveSchool, saveTeacher } from './school.js';
 
@@ -52,12 +53,13 @@ const settingsSchema = z
     tampilNilai: z.boolean(),
     kunciKeluar: z.boolean(),
     penilaian: z.enum(['penuh', 'sebagian']),
-    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya', 'racing', 'city']),
+    game: z.enum(['eduverse', 'ekspedisi', 'tata-surya', 'racing', 'city', 'refleksi']),
     mode: z.enum(['individu', 'kelompok']),
     tim: z.number().int().min(2).max(4),
     cup: z.enum(['nature', 'urban', 'climate', 'cosmic']),
     zona: z.enum(['kota', 'pantai', 'hutan', 'bandara', 'salju', 'masa']),
     bebas: z.boolean(),
+    tenggat: z.string().datetime().nullable(),
   })
   .partial();
 
@@ -148,12 +150,39 @@ export function apiRouter(registry: RuntimeRegistry) {
     const code = String(req.params.code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     const pemilik = code ? await siswa.studentByCode(code) : null;
     const id = pemilik ? await siswa.sessionFor(pemilik) : null;
+    // tidak ada ujian yang dibuka: kodenya dipakai untuk tugas rumahnya
+    if (pemilik && !id && (await siswa.tugasRefleksi(pemilik)).length) return res.json({ game: 'refleksi' });
     const s = (await query<{ id: string; code: string; title: string; settings: Partial<SessionSettings> }>('SELECT id, code, title, settings FROM sessions WHERE ' + (pemilik ? 'id = $1' : 'code = $1'), [pemilik ? id : code])).rows[0];
     if (!s) return res.status(404).json({ error: pemilik ? `Halo ${pemilik.nama}! Gurumu belum membuka permainan. Tunggu sebentar, lalu coba lagi.` : 'Kode tidak ditemukan. Periksa lagi kodenya.' });
     const game = s.settings.game ?? 'eduverse';
+    if (gameOffline(game)) return res.json({ game, judul: s.title });
     if (!gameTablet(game)) return res.json({ game });
     if (!pemilik && s.settings.kodeKelas) return res.status(403).json({ error: 'Kelas ini memakai kode pribadi. Ketik kode yang ada di kartumu.' });
     res.json({ game, kode: s.code, judul: s.title, ...(pemilik ? await ekspedisi.pesertaRuang(s.id, pemilik) : {}) });
+  }));
+
+  // Tugas Refleksi: ambil soal dengan kode di kartu, lalu kirim jawabannya setelah bermain tanpa internet
+  const kodeSiswa = (v: unknown) => siswa.studentByCode(String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8));
+  r.post('/public/refleksi/ambil', publicLimiter, wrap(async (req, res) => {
+    const s = await kodeSiswa(req.body?.kode);
+    if (s) return res.json(await refleksi.ambilTugas(s));
+    const kode = String(req.body?.kode ?? '').toUpperCase().slice(0, 8);
+    const tugas = (await query<{ title: string }>("SELECT title FROM sessions WHERE code = $1 AND settings->>'game' = 'refleksi'", [kode])).rows[0];
+    res.status(404).json(tugas ? { judul: tugas.title, error: `Itu kode tugas "${tugas.title}". Sekarang ketik kode yang ada di kartumu.` } : { error: 'Kode tidak ditemukan. Ketik kode yang ada di kartumu.' });
+  }));
+  r.post('/public/refleksi/kirim', publicLimiter, wrap(async (req, res) => {
+    const b = refleksi.kirimanTugasSchema.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Kiriman tidak terbaca. Muat ulang halaman ini, lalu coba lagi.' });
+    const s = await kodeSiswa(b.data.kode);
+    if (!s) return res.status(404).json({ error: 'Kode kartumu sudah diganti gurumu. Minta kode yang baru, lalu masuk lagi. Jawabanmu masih tersimpan.' });
+    try {
+      const h = await refleksi.terimaTugas(s, b.data);
+      registry.drop(b.data.tugas);
+      res.json(h);
+    } catch (e) {
+      if (!(e instanceof refleksi.TugasTutup)) throw e;
+      res.status(409).json({ error: e.message });
+    }
   }));
 
   // ───────── Autentikasi guru ─────────
@@ -308,7 +337,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       const s = await query(
         `SELECT s.id, s.code, s.title, s.class_name, s.status, s.created_at, s.started_at, s.ended_at, s.subject,
                 (s.settings->>'durationMinutes')::int AS duration, s.settings->>'kodeKelas' AS kode_kelas,
-                COALESCE(s.settings->>'game', 'eduverse') AS game, s.settings->>'mode' AS mode,
+                COALESCE(s.settings->>'game', 'eduverse') AS game, s.settings->>'mode' AS mode, s.settings->>'tenggat' AS tenggat,
                 CASE WHEN s.settings->>'questionMode' = 'misi' THEN cardinality(s.question_ids) END AS soal,
                 CASE WHEN s.teacher_id <> $2 THEN t.name END AS pemilik,
                 (SELECT count(*) FROM session_roster r WHERE r.session_id = s.id AND NOT r.kicked)::int AS peserta,
@@ -350,12 +379,15 @@ export function apiRouter(registry: RuntimeRegistry) {
       if (!settings.worlds.length) settings.worlds = ['kota'];
       let questionIds = b.data.questionIds?.length ? b.data.questionIds : null;
       let dilewati = 0;
-      if (gameTablet(settings.game)) {
+      if (gameOffline(settings.game) && !b.data.kelas) return res.status(400).json({ error: 'Pilih kelas peserta. Siswa mengambil tugas dengan kode di kartunya.' });
+      if (gameTablet(settings.game) || gameOffline(settings.game)) {
         settings.questionMode = 'misi';
         // nilai Djawas Racing murni jumlah benar ÷ jumlah soal: satu kesempatan, benar atau salah
         if (settings.game === 'racing') Object.assign(settings, { cup: settings.cup ?? 'nature', secondChance: false, penilaian: 'penuh' });
         // Djawas City Explorer selalu individu dan satu kesempatan; jawaban salah tetap mendapat separuh bobot
         if (settings.game === 'city') Object.assign(settings, { mode: 'individu', zona: settings.zona ?? 'kota', bebas: settings.bebas ?? true, secondChance: false, penilaian: 'penuh' });
+        // yang dinilai jawaban pertama; soal yang salah boleh diulang untuk belajar
+        if (gameOffline(settings.game)) Object.assign(settings, { mode: 'individu', secondChance: false, tenggat: settings.tenggat ?? null, refleksi: {} });
         const asal = questionIds?.length ?? 0;
         questionIds = await ekspedisi.soalCocok(owner, questionIds ?? []);
         dilewati = asal - questionIds.length;
@@ -410,6 +442,7 @@ export function apiRouter(registry: RuntimeRegistry) {
            SELECT $1, absen, nama, true, true, student_id, full_name, class_name FROM jsonb_to_recordset($2::jsonb) AS x(absen int, nama text, student_id uuid, full_name text, class_name text)`,
           [id, JSON.stringify(roster)],
         );
+      if (gameOffline(settings.game)) await query("UPDATE sessions SET status = 'berjalan', started_at = now() WHERE id = $1", [id]); // langsung bisa diambil siswa
       res.json({ id, code, link: `${config.publicUrl}/?kode=${code}`, questionCount: settings.questionMode === 'misi' ? questionIds!.length : count, dilewati });
     }),
   );
@@ -487,6 +520,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       if (!rt) return;
       const b = z.object({ title: z.string().min(2).max(100).optional(), className: z.string().min(1).max(40).optional(), settings: settingsSchema.optional() }).safeParse(req.body);
       if (!b.success) return res.status(400).json({ error: 'Pengaturan tidak valid.' });
+      if (gameOffline(rt.settings.game)) return res.status(409).json({ error: 'Tugas refleksi diatur dari halaman hasilnya.' });
       if (rt.status !== 'menunggu' && b.data.settings && Object.keys(b.data.settings).some((k) => !['showLeaderboard', 'secondChance', 'allowRepeat', 'allowGifts', 'allowTrades', 'tampilNilai', 'kunciKeluar'].includes(k)))
         return res.status(409).json({ error: 'Sebagian pengaturan hanya bisa diubah sebelum permainan dimulai.' });
       const settings = { ...rt.settings, ...(b.data.settings ?? {}) };
@@ -527,6 +561,7 @@ export function apiRouter(registry: RuntimeRegistry) {
       wrap(async (req, res) => {
         const rt = await ownedRuntime(req, res);
         if (!rt) return;
+        if (gameOffline(rt.settings.game)) return res.status(409).json({ error: 'Tugas refleksi dibuka dan ditutup dari halaman hasilnya.' });
         if (gameTablet(rt.settings.game)) return res.status(409).json({ error: `Permainan ${GAME_NAMA[rt.settings.game]} dikendalikan dari halaman Pantau di tablet guru.` });
         const err =
           action === 'start'
@@ -579,6 +614,17 @@ export function apiRouter(registry: RuntimeRegistry) {
     const ok = await ekspedisi.simpanHasil(rt.id, b.data);
     registry.drop(rt.id);
     if (!ok) return res.status(409).json({ error: 'Hasil yang tersimpan lebih lengkap daripada kiriman ini, jadi tidak ditimpa.' });
+    res.json({ ok: true });
+  }));
+
+  r.post('/sessions/:id/refleksi', wrap(async (req, res) => {
+    const rt = await ownedRuntime(req, res);
+    if (!rt) return;
+    if (!gameOffline(rt.settings.game)) return res.status(409).json({ error: 'Ini bukan tugas refleksi.' });
+    const b = z.object({ tutup: z.boolean().optional(), tenggat: z.string().datetime().nullable().optional() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Batas waktu belum benar.' });
+    await refleksi.aturTugas(rt.id, b.data);
+    registry.drop(rt.id);
     res.json({ ok: true });
   }));
 

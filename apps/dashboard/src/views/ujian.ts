@@ -1,11 +1,12 @@
-/** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan (EDUVERSE, Ekspedisi Pulau, Jelajah Tata Surya, atau Djawas Racing). Alamat siswa, daftar ujian, dan dialog Buat ujian. */
+/** Ujian: seperti di aplikasi CBT, tetapi satu ujian = satu permainan (EDUVERSE, Ekspedisi Pulau, Jelajah Tata Surya, Djawas Racing, atau Djawas City Explorer). Tugas Refleksi (PR) punya daftarnya sendiri. Alamat siswa, daftar ujian, dan dialog Buat ujian. */
 import QRCode from 'qrcode';
-import { CUPS, ZONA_KOTA, GAME_NAMA, gameTablet, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
+import { CUPS, ZONA_KOTA, GAME_NAMA, gameOffline, gameTablet, MISI_MAX, WORLDS, type GameId, type WorldId } from '@eduverse/shared';
 import { h, api, btn, formDialog, field, input, toast } from '../lib.js';
 import { ikon, type NamaIkon } from '../ikon.js';
 import { me } from '../sesi.js';
 import { listSiswa } from './peserta.js';
 import { listPaket, paketIds, paketName, type Paket, type PaketKey } from './questions.js';
+import { bagikanTugas, buatTugas, hariJam } from './tugas.js';
 
 interface UjianItem {
   id: string;
@@ -22,10 +23,11 @@ interface UjianItem {
   pemilik: string | null;
   game: GameId;
   mode: string | null;
+  tenggat: string | null;
 }
 export const STATUS: Record<string, string> = { menunggu: 'Belum dimulai', hitung: 'Hitung mundur', berjalan: 'Sedang dimainkan', jeda: 'Dijeda', selesai: 'Selesai' };
-/** Halaman Pantau: EDUVERSE di dashboard ini, game lain di halamannya sendiri (tablet guru menjadi pengatur permainannya). */
-export const linkPantau = (id: string, game?: string) => (gameTablet(game) ? `/${game}/guru.html?ujian=${id}` : `#/sesi/${id}`);
+/** Halaman Pantau: EDUVERSE di dashboard ini, Tugas Refleksi langsung ke hasilnya, game lain di halamannya sendiri (tablet guru menjadi pengatur permainannya). */
+export const linkPantau = (id: string, game?: string) => (gameTablet(game) ? `/${game}/guru.html?ujian=${id}` : gameOffline(game) ? `#/sesi/${id}/hasil` : `#/sesi/${id}`);
 export const namaKelas = (k: string) => (/^(kelas|semua)\b/i.test(k) ? k : `Kelas ${k}`);
 
 /** Buka lagi permainan yang sudah diakhiri, dengan waktu tambahan. */
@@ -57,11 +59,36 @@ const gambar = (nama: string) => `${import.meta.env.BASE_URL}tampilan/${nama}.we
 export async function ujianView(): Promise<HTMLElement> {
   const daftar = h('section', { class: 'card' });
   const pilah = h('div', { class: 'pilah', role: 'group', 'aria-label': 'Saring ujian' });
+  const jumlahTugas = h('small');
   const jumlahGame = new Map(GAME.map((g) => [g.id, h('small')]));
   const jumlah = { ujian: h('dd', null, '…'), siswa: h('dd', null, '…'), soal: h('dd', null, '…') };
+  const daftarTugas = h('div');
   async function muat() {
-    const { items: semua } = await api<{ items: UjianItem[] }>('/sessions');
+    const { items: isi } = await api<{ items: UjianItem[] }>('/sessions');
+    const semua = isi.filter((u) => !gameOffline(u.game));
+    const tugas = isi.filter((u) => gameOffline(u.game));
+    daftarTugas.replaceChildren(
+      ...(tugas.length
+        ? tugas.map((u) => {
+            const telat = u.status !== 'selesai' && !!u.tenggat && new Date(u.tenggat).getTime() < Date.now();
+            return h(
+              'div',
+              { class: 'baris berujian', 'data-tugas': u.id },
+              h('img', { class: 'cuplik', src: gambar('refleksi'), alt: '', width: 480, height: 270 }),
+              h(
+                'div',
+                null,
+                h('h2', null, h('a', { href: `#/sesi/${u.id}/hasil` }, u.title)),
+                h('p', { class: 'samar' }, `${u.subject ? `${u.subject}, ` : ''}${u.soal ?? 0} soal. ${namaKelas(u.class_name)}. ${u.students} dari ${u.peserta} siswa sudah mengumpulkan.${u.pemilik ? ` Milik ${u.pemilik}.` : ''}`),
+                h('p', null, h('span', { class: `status ${u.status === 'selesai' ? 'selesai' : 'berjalan'}` }, u.status === 'selesai' ? 'Ditutup' : telat ? 'Lewat batas waktu, masih dibuka' : 'Dibuka'), u.tenggat ? h('span', { class: 'samar' }, ` Batas ${hariJam(u.tenggat)}`) : null),
+              ),
+              h('div', { class: 'aksi' }, u.status === 'selesai' ? null : btn('Bagikan', '', () => bagikanTugas({ id: u.id, judul: u.title, kelas: u.class_name, kode: u.code, tenggat: u.tenggat })), h('a', { class: 'btn utama', href: `#/sesi/${u.id}/hasil` }, 'Lihat hasil')),
+            );
+          })
+        : [h('p', { style: 'margin:0' }, 'Belum ada tugas. Tekan Buat tugas untuk memberi PR yang dimainkan di rumah tanpa internet.')]),
+    );
     jumlah.ujian.textContent = String(semua.length);
+    jumlahTugas.textContent = `${tugas.length} tugas`;
     for (const [g, el] of jumlahGame) el.textContent = `${semua.filter((u) => u.game === g).length} ujian`;
     const items = semua.filter((u) => KELOMPOK.find(([k]) => k === saring)![3](u.status));
     pilah.hidden = !semua.length;
@@ -135,14 +162,22 @@ export async function ujianView(): Promise<HTMLElement> {
   return h(
     'main',
     { class: 'beranda' },
-    h('section', { class: 'spanduk' }, h('div', null, h('p', null, 'Djawas EduPlay'), h('h2', null, 'Bermain sambil Belajar'), buat), h('img', { src: gambar('tokoh'), alt: '', width: 964, height: 721 })),
+    h('section', { class: 'spanduk' }, h('div', null, h('p', null, 'Djawas EduPlay'), h('h2', null, 'Bermain sambil Belajar'), h('div', { class: 'aksi' }, buat, btn('Buat tugas rumah', 'besar', () => buatTugas(muat)))), h('img', { src: gambar('tokoh'), alt: '', width: 964, height: 721 })),
     h(
       'section',
       { class: 'para-game' },
       h('h2', null, 'Game'),
-      h('div', null, ...GAME.map((g) => h('a', { class: 'kartu-game', href: g.href }, h('img', { src: gambar(g.id), alt: '', width: 480, height: 270 }), h('span', null, h('strong', null, GAME_NAMA[g.id]), h('span', null, g.ket), jumlahGame.get(g.id)!)))),
+      h('div', null, ...GAME.map((g) => h('a', { class: 'kartu-game', href: g.href }, h('img', { src: gambar(g.id), alt: '', width: 480, height: 270 }), h('span', null, h('strong', null, GAME_NAMA[g.id]), h('span', null, g.ket), jumlahGame.get(g.id)!))), h('a', { class: 'kartu-game', href: '/refleksi/?contoh' }, h('img', { src: gambar('refleksi'), alt: '', width: 480, height: 270 }), h('span', null, h('strong', null, 'Game Offline'), h('span', null, 'Tiga game untuk PR dan refleksi di rumah, tanpa internet'), jumlahTugas))),
     ),
-    h('section', { class: 'semua-ujian' }, h('h1', null, 'Ujian'), pilah, daftar),
+    h(
+      'section',
+      { class: 'semua-ujian' },
+      h('h1', null, 'Ujian'),
+      pilah,
+      daftar,
+      h('div', { class: 'judul', id: 'tugas' }, h('div', null, h('h1', null, 'Tugas Refleksi'), h('p', null, 'PR dengan Game Offline. Nilainya terpisah dari nilai ujian.')), h('div', { class: 'aksi' }, btn('Buat tugas', 'utama', () => buatTugas(muat)))),
+      h('section', { class: 'card' }, daftarTugas),
+    ),
     h(
       'section',
       { class: 'card alamat' },
@@ -157,7 +192,7 @@ export async function ujianView(): Promise<HTMLElement> {
   );
 }
 
-const acak = <T,>(list: T[]) => {
+export const acak = <T,>(list: T[]) => {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

@@ -46,7 +46,7 @@ await Promise.all(Object.entries(ukuran).map(async ([n, [w, h]]) => {
   const p = await buka(w, h);
   await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
   await p.waitForTimeout(400);
-  cek(`${n}: lima game tampil, tidak ada geser ke samping`, (await p.locator('.game').count()) === 5 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
+  cek(`${n}: delapan game tampil, tidak ada geser ke samping`, (await p.locator('.game').count()) === 8 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/katalog-${n}.png`, fullPage: true });
   await p.close();
 }));
@@ -59,7 +59,10 @@ await rek.click();
 cek('rekomendasi tampil di banner', (await p.locator('.banner strong').textContent()) === namaRek);
 await p.getByRole('button', { name: 'Kendaraan' }).click();
 cek('saringan Kendaraan: dua game', (await p.locator('.game').count()) === 2);
+await p.getByRole('button', { name: 'Offline', exact: true }).click();
+cek('saringan Game Offline: tiga game, semuanya ke /refleksi/', (await p.locator('.game').count()) === 3 && (await p.locator('.game a[href^="/refleksi/?main="]').count()) === 3);
 await p.getByRole('button', { name: 'Semua' }).click();
+cek('dua kelompok: Game Offline dan Game Online', (await p.locator('.kelompok h3').allTextContents()).map((x) => /^Game (Offline|Online)/.exec(x)?.[0]).join() === 'Game Offline,Game Online');
 await p.locator('.game').getByRole('button', { name: 'Favoritkan Djawas Racing' }).click();
 await p.reload();
 await p.getByRole('button', { name: 'Favorit', exact: true }).click();
@@ -103,7 +106,11 @@ await p.getByRole('button', { name: 'MASUK', exact: true }).waitFor();
 cek('kartu Ekspedisi Pulau membuka gamenya', true);
 await p.goto(`${WEB}/`);
 cek('riwayat: tiga game terakhir, yang terbaru di atas', (await p.locator('.terakhir a b').allTextContents()).join() === 'Ekspedisi Pulau,EDUVERSE,Djawas City Explorer');
-for (const [alamat, siap] of [['/', 'link'], ['/eduverse', 'button'], ['/tata-surya/', 'button'], ['/racing/', 'button'], ['/city/', 'button'], ['/ekspedisi/', 'button'], ['/ekspedisi/?kode=ZZZZZZ', 'button']]) {
+await p.locator('.game').getByRole('link', { name: /Jaga Benteng/ }).click();
+await p.getByRole('button', { name: 'Coba dengan soal contoh' }).click();
+await p.getByRole('button', { name: /Jawab soal/ }).waitFor({ timeout: 60_000 });
+cek('kartu Jaga Benteng: soal contoh langsung membuka gamenya', new URL(p.url()).pathname === '/refleksi/');
+for (const [alamat, siap] of [['/refleksi/', 'button'], ['/', 'link'], ['/eduverse', 'button'], ['/tata-surya/', 'button'], ['/racing/', 'button'], ['/city/', 'button'], ['/ekspedisi/', 'button'], ['/ekspedisi/?kode=ZZZZZZ', 'button']]) {
   await p.goto(`${WEB}${alamat}`);
   await p.getByRole(siap).first().waitFor();
   cek(`${alamat} tidak memberi siswa jalan ke Dashboard Guru`, !(await p.locator('a[href*="guru"]').count()) && !(await p.getByText(/sebagai guru/i).count()));

@@ -47,6 +47,7 @@ jobs:
             apps/tata-surya/dist
             apps/racing/dist
             apps/city/dist
+            apps/refleksi/dist
           retention-days: 7
 
   e2e:
@@ -104,6 +105,11 @@ jobs:
         run: node tests/e2e/katalog.mjs
         env:
           SHOTS: e2e-shots
+      - name: Tugas Refleksi (dibuat guru, dimainkan tanpa internet, nilai dikirim belakangan)
+        run: node tests/refleksi/tugas.mjs
+        env:
+          WEB_URL: http://localhost:4173
+          FOTO: e2e-shots
       - name: Ekspedisi Pulau (unggah soal, sesi kelompok, kuis, podium di Mode Demo)
         run: node tests/ekspedisi/demo.mjs && node tests/ekspedisi/jelajah.mjs && node tests/ekspedisi/kelompok.mjs
         env:

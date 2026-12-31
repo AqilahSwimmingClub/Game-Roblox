@@ -204,6 +204,73 @@ run('server EDUVERSE (Postgres + Socket.IO)', () => {
     await api('/questions/delete', { method: 'POST', body: JSON.stringify({ ids }) });
   });
 
+  it('Tugas Refleksi: soal diambil dengan kode kartu, hanya jawaban pertama yang dinilai, dan tidak mengganggu ujian', async () => {
+    const post = (jalur: string, isi: unknown) => api(jalur, { method: 'POST', body: JSON.stringify(isi) });
+    const buat = (n: number, points: number) => post('/questions', { subject: 'Uji Refleksi', grade: 5, topic: 'PR', type: 'pg', prompt: `Uji PR nomor ${n}`, options: ['1', '2', '3', '4'], key: { type: 'pg', index: 1 }, points, explanation: `Bahasan ${n}` }).then((r) => r.body.id as string);
+    const ids = [await buat(1, 10), await buat(2, 30), await buat(3, 10)];
+    const isian = (await post('/questions', { subject: 'Uji Refleksi', grade: 5, topic: 'PR', type: 'isian', prompt: 'Isian PR', options: [], key: { type: 'isian', accepted: ['x'] }, points: 10 })).body.id as string;
+    await post('/siswa/impor', { baris: [{ nama: 'Rara Refleksi', kelas: '6R', absen: 1 }, { nama: 'Doni Refleksi', kelas: '6R', absen: 2 }] });
+    const murid = (await api('/siswa')).body.items.filter((x: any) => x.nama.endsWith('Refleksi'));
+    const [rara, doni] = ['Rara', 'Doni'].map((n) => murid.find((x: any) => x.nama.startsWith(n)));
+    const set = (o = {}) => ({ durationMinutes: 10, game: 'refleksi', mode: 'kelompok', secondChance: true, tenggat: new Date(Date.now() + 86_400_000).toISOString(), ...o });
+    expect((await post('/sessions', { title: 'PR tanpa kelas', className: '6R', settings: set(), questionIds: ids })).status).toBe(400);
+    const pr = await post('/sessions', { title: 'PR Uji', kelas: ['6R'], className: '6R', settings: set(), questionIds: [...ids, isian] });
+    expect([pr.status, pr.body.questionCount, pr.body.dilewati]).toEqual([200, 3, 1]);
+    const id = pr.body.id as string;
+    expect((await api(`/public/masuk/${rara.code}`)).body.game).toBe('refleksi');
+    // begitu guru membuka ujian untuk kelas yang sama, kode kartu masuk ke ujian itu
+    const ujian = await post('/sessions', { title: 'Ujian Uji', kelas: ['6R'], className: '6R', settings: { durationMinutes: 10, game: 'racing', cup: 'nature', mode: 'individu' }, questionIds: ids });
+    expect(ujian.status).toBe(200);
+    expect((await api(`/public/masuk/${rara.code}`)).body.game).toBe('racing');
+    expect((await api(`/sessions/${ujian.body.id}`, { method: 'DELETE' })).status).toBe(200);
+    // sesi EDUVERSE maupun halaman game lain menolak kode tugas
+    expect((await post(`/sessions/${id}/start`, {})).status).toBe(409);
+    expect((await api(`/sessions/${id}`, { method: 'PATCH', body: JSON.stringify({ settings: { durationMinutes: 5 } }) })).status).toBe(409);
+    expect((await api(`/sessions/${id}/ekspedisi`)).status).toBe(409);
+
+    expect((await post('/public/refleksi/ambil', { kode: 'ZZZZZZ' })).status).toBe(404);
+    expect((await post('/public/refleksi/ambil', { kode: pr.body.code })).body.judul).toBe('PR Uji');
+    const ambil = (await post('/public/refleksi/ambil', { kode: rara.code.toLowerCase() })).body;
+    expect(ambil.siswa).toMatchObject({ nama: 'Rara Refleksi', absen: 1 });
+    expect(ambil.tugas).toHaveLength(1);
+    expect(ambil.tugas[0].soal.map((q: any) => [q.id, q.explanation])).toEqual(ids.map((x, i) => [x, `Bahasan ${i + 1}`]));
+    expect(ambil.tugas[0].terkirim).toBeNull();
+
+    const kirim = (kode: string, isi: object) => post('/public/refleksi/kirim', { kode, tugas: id, ...isi });
+    const [q1, q2, q3] = ids as [string, string, string];
+    expect((await kirim(rara.code, { jawab: { [q1]: { p: 'B', t: 5 }, [q2]: { p: 'A', t: 6 } }, belajar: 'Pecahan', belum: 'Desimal', ms: 60_000, skor: { lari: 900 } })).body).toMatchObject({ nilai: 20, benar: 1, dijawab: 2, total: 3, telat: false });
+    // dikirim lagi: yang sudah tersimpan tidak berubah, yang baru ditambahkan, catatan kosong tidak menghapus yang lama
+    expect((await kirim(rara.code, { jawab: { [q1]: { p: 'C' }, [q2]: { p: 'B' }, [q3]: { p: 'B' }, [isian]: { p: 'A' } }, belajar: '', belum: 'Persen', ms: 50_000, skor: { lari: 300, labirin: 70 } })).body).toMatchObject({ nilai: 40, benar: 2, dijawab: 3 });
+    expect((await kirim(rara.code, { jawab: { [q3]: { p: 'Z' } }, skor: { curang: 1 } })).status).toBe(400);
+    const lagi = (await post('/public/refleksi/ambil', { kode: rara.code })).body.tugas[0].terkirim;
+    expect([lagi.nilai, lagi.belajar, lagi.belum, lagi.skor, lagi.jawab[q2].p]).toEqual([40, 'Pecahan', 'Persen', { lari: 900, labirin: 70 }, 'A']);
+    // dua HP mengirim bersamaan: tidak ada jawaban atau catatan yang saling menimpa
+    await Promise.all([kirim(doni.code, { jawab: { [q1]: { p: 'B' } }, belajar: 'A' }), kirim(doni.code, { jawab: { [q1]: { p: 'A' }, [q2]: { p: 'B' } }, belajar: 'A' }), kirim(rara.code, { jawab: {}, belajar: 'Pecahan senilai' })]);
+    const h = (await api(`/sessions/${id}/hasil`)).body;
+    const baris = (n: string) => h.baris.find((b: any) => b.nama.startsWith(n));
+    expect([baris('Rara').dijawab, baris('Rara').nilai, baris('Rara').refleksi.belajar]).toEqual([3, 40, 'Pecahan senilai']);
+    expect([baris('Doni').dijawab, baris('Doni').refleksi.belajar]).toEqual([2, 'A']);
+    expect([60, 80]).toContain(baris('Doni').nilai);
+
+    // lewat batas tetap diterima dengan tanda; ditutup = tidak diterima; dibuka lagi = diterima
+    await post('/siswa', { className: '6R', siswa: [{ nama: 'Susul Refleksi', absen: 3 }] });
+    const susul = (await api('/siswa')).body.items.find((x: any) => x.nama === 'Susul Refleksi');
+    expect((await post(`/sessions/${id}/refleksi`, { tenggat: new Date(Date.now() - 1000).toISOString() })).status).toBe(200);
+    expect((await api(`/sessions/${id}`, { method: 'DELETE' })).status).toBe(409);
+    expect((await post(`/sessions/${id}/refleksi`, { tutup: true })).status).toBe(200);
+    expect((await kirim(susul.code, { jawab: { [q1]: { p: 'B' } } })).status).toBe(409);
+    expect((await post('/public/refleksi/ambil', { kode: susul.code })).body.tugas).toEqual([]);
+    await post(`/sessions/${id}/refleksi`, { tutup: false });
+    expect((await kirim(susul.code, { jawab: { [q1]: { p: 'B' } } })).body).toMatchObject({ nilai: 20, telat: true });
+    expect((await kirim(rara.code, { jawab: {} })).body.telat).toBe(false);
+    await post(`/sessions/${id}/refleksi`, { tutup: true });
+    expect((await api('/arsip')).body.ujian.some((u: any) => u.id === id)).toBe(false);
+    for (const f of ['export.xlsx', 'export.pdf']) expect((await api(`/sessions/${id}/${f}`)).status).toBe(200);
+    expect((await api(`/sessions/${id}`, { method: 'DELETE' })).status).toBe(200);
+    await post('/siswa/hapus', { ids: [rara.id, doni.id, susul.id] });
+    await post('/questions/delete', { ids: [...ids, isian] });
+  });
+
   it('membuat sesi dengan kode kelas & link', async () => {
     const r = await api('/sessions', { method: 'POST', body: JSON.stringify({ title: 'Petualangan Kota', className: '5A', settings: { durationMinutes: 10, subjects: ['Matematika'] } }) });
     expect(r.status).toBe(200);

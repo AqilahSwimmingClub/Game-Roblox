@@ -1,0 +1,16 @@
+{
+  "id": "/refleksi/",
+  "name": "Djawas EduPlay Offline",
+  "short_name": "EduPlay Offline",
+  "description": "Game belajar untuk tugas rumah. Bisa dimainkan tanpa internet.",
+  "lang": "id",
+  "start_url": "/refleksi/",
+  "scope": "/refleksi/",
+  "display": "standalone",
+  "background_color": "#0b5d4a",
+  "theme_color": "#0b5d4a",
+  "icons": [
+    { "src": "/refleksi/merek/ikon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/refleksi/merek/ikon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

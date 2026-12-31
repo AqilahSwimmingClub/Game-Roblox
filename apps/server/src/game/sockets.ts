@@ -1,7 +1,7 @@
 /** Handler Socket.IO: namespace /play (siswa) dan /teacher (dashboard guru, wajib login). */
 import { sessionFor, studentByCode } from '../classStudents.js';
 import type { Server, Socket } from 'socket.io';
-import { EV, GAME_NAMA, gameTablet, isWorldId, type SceneId } from '@eduverse/shared';
+import { EV, GAME_NAMA, isWorldId, type SceneId } from '@eduverse/shared';
 import { COOKIE, canManage, parseCookie, teacherFromToken } from '../auth.js';
 import type { RuntimeRegistry, SessionRuntime } from './runtime.js';
 import { config } from '../config.js';
@@ -69,7 +69,7 @@ export function attachSockets(io: Server, registry: RuntimeRegistry, opts: { tru
           if (!found) return done({ ok: false, error: `Halo ${pemilik.nama}! Gurumu belum membuka permainan. Tunggu sebentar, lalu tekan MASUK lagi.` });
         }
         if (!found) return done({ ok: false, error: 'Kode tidak ditemukan. Periksa lagi kodenya.' });
-        if (gameTablet(found.settings.game)) return done({ ok: false, game: found.settings.game, error: `Kode ini untuk ${GAME_NAMA[found.settings.game]}.` });
+        if (found.settings.game !== 'eduverse') return done({ ok: false, game: found.settings.game, error: `Kode ini untuk ${GAME_NAMA[found.settings.game]}.` });
         // Kelas dengan kode pribadi: kode sesi hanya untuk sambung ulang perangkat yang sudah masuk
         if (!pemilik && found.settings.kodeKelas && !found.knowsToken(claimToken)) return done({ ok: false, error: 'Kelas ini memakai kode pribadi. Ketik kode yang ada di kartumu.' });
         rt = found;

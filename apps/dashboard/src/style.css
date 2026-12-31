@@ -446,3 +446,8 @@ th small { font-weight: 400; }
 .aturan-kunci p { margin: 0; flex: 1 1 16rem; }
 .pantau input[type='checkbox'] { width: 1.35rem; height: 1.35rem; accent-color: var(--biru-muda); }
 .game-tag { display: inline-block; margin-right: .5rem; padding: .1rem .6rem; border-radius: 6px; background: #ece4fb; color: #4b2b8a; font-weight: 600; font-size: .85rem; }
+
+/* ---------- tugas refleksi ---------- */
+.daftar-belum { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .35rem 1rem; }
+.bagikan textarea { resize: vertical; line-height: 1.5; }
+.bagikan canvas { justify-self: center; align-self: center; }

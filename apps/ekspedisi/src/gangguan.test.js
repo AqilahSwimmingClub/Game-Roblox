@@ -6,7 +6,7 @@ import { Wasit, simpananTitipan } from './data/wasit.js';
 import { SOAL_CONTOH } from './soal/contoh.js';
 
 vi.mock('../../dashboard/src/lib.ts', () => ({ api: async () => ({}), getToken: () => 'x' }));
-vi.mock('./guru/soal.js', () => ({ dariBank: () => null }));
+vi.mock('./soal/bank.js', () => ({ dariBank: () => null }));
 const { Penyimpan } = await import('./guru/dashboard.js');
 const tunggu = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const simpanan = () => {

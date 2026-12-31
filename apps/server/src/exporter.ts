@@ -192,6 +192,13 @@ export async function resultsXlsx(sessionId: string): Promise<Buffer> {
   }
   rapikan(wl, 1, [28, 10, ...hasil.analisis.map(() => 10)]);
 
+  if (hasil.ujian.game === 'refleksi') {
+    const wr = wb.addWorksheet('Catatan Refleksi');
+    wr.addRow(['Nama', 'Kelas', 'Dikirim', 'Terlambat', 'Hari ini saya belajar', 'Yang belum saya pahami']);
+    for (const b of hasil.baris) wr.addRow([b.nama, b.kelas, b.refleksi ? tulisWaktu(new Date(b.refleksi.kirim)) : 'Belum mengirim', b.refleksi?.telat ? 'Ya' : '', b.refleksi?.belajar ?? '', b.refleksi?.belum ?? '']);
+    rapikan(wr, 1, [28, 10, 20, 10, 60, 60]);
+  }
+
   const wa = wb.addWorksheet('Detail Jawaban');
   wa.addRow(['Waktu', 'No Absen', 'Nama', 'Mapel', 'Materi', 'Soal', 'Benar', 'Poin', 'Percobaan', 'Zona']);
   for (const a of answers) wa.addRow([tulisWaktu(a.created_at), a.absen, a.nickname, a.subject ?? '', a.topic ?? '', plainText(a.prompt ?? ''), a.correct ? 'Ya' : 'Tidak', a.points / (hasil.ujian.game === 'city' ? KALI_KOTA : 1), a.attempt, a.zone ?? '']);
