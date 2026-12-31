@@ -20,7 +20,9 @@ export function pelana(l, t, p, warna, bahan = lapis('papan')) {
     }),
   ];
 }
-const jendela = (x, y, z, r = 0, l = 0.9, t = 1) => [b(kotak(l + 0.2, t + 0.2, 0.1), '#fdf7ea', 'plastik', { p: [x, y, z], r: [0, r, 0] }), b(kotak(l, t, 0.14), '#31536b', 'kaca', { p: [x, y, z], r: [0, r, 0] })];
+/** Jendela dan etalase menyala: rumah terlihat berpenghuni saat senja. */
+const NYALA = [0, 0.4, 1.7, -1];
+const jendela = (x, y, z, r = 0, l = 0.9, t = 1) => [b(kotak(l + 0.2, t + 0.2, 0.1), '#d8c8ac', 'kayu', { p: [x, y, z], r: [0, r, 0] }), b(kotak(l, t, 0.14), '#ffb45c', NYALA, { p: [x, y, z], r: [0, r, 0] })];
 /** Rumah kampung menghadap +x. */
 export const rumah = (dinding, atap, { l = 5.4, p = 7, t = 2.7 } = {}) => [
   b(kotak(l + 0.6, 0.4, p + 0.6), '#a79a88', lapis('batu'), { p: [0, 0.2, 0] }),
@@ -48,7 +50,7 @@ export const peti = (s, w = '#b9783c') => [
   b(kotak(s, s, s), w, 'kayu'),
   ...[-1, 1].flatMap((a) => [-1, 1].flatMap((c) => [b(kotak(s * 1.06, s * 0.13, s * 0.13), terang(w, 0.68), 'kayu', { p: [0, (a * s) / 2, (c * s) / 2] }), b(kotak(s * 0.13, s * 1.06, s * 0.13), terang(w, 0.68), 'kayu', { p: [(a * s) / 2, 0, (c * s) / 2] }), b(kotak(s * 0.13, s * 0.13, s * 1.06), terang(w, 0.68), 'kayu', { p: [(a * s) / 2, (c * s) / 2, 0] })])),
 ];
-export const lampuJalan = () => [b(tabung(0.07, 0.11, 4.6, 8), '#2f3a44', 'baja', { p: [0, 2.3, 0] }), b(kotakHalus(1.1, 0.1, 0.16, 0.04), '#2f3a44', 'baja', { p: [0.5, 4.6, 0] }), b(kotakHalus(0.5, 0.12, 0.22, 0.05), '#fff2c4', 'redup', { p: [0.9, 4.52, 0] })];
+export const lampuJalan = () => [b(tabung(0.07, 0.11, 4.6, 8), '#2f3a44', 'baja', { p: [0, 2.3, 0] }), b(kotakHalus(1.1, 0.1, 0.16, 0.04), '#2f3a44', 'baja', { p: [0.5, 4.6, 0] }), b(kotakHalus(0.5, 0.12, 0.22, 0.05), '#ffd08a', [0, 0.5, 3.4, -1], { p: [0.9, 4.52, 0] })];
 export const payung = (w) => [b(tabung(0.05, 0.05, 2.5, 6), '#f4efe2', 'kayu', { p: [0, 1.25, 0] }), b(new THREE.ConeGeometry(1.6, 0.7, 10), (x, _y, z) => (Math.floor((Math.atan2(z, x) / Math.PI) * 5 + 10) % 2 ? C(w) : C('#fff8ec')), 'kain', { p: [0, 2.5, 0] }), b(kotakHalus(0.7, 0.18, 1.7, 0.06), w, 'kain', { p: [1.3, 0.25, 0] })];
 export const perahu = (w) => [b(kapsul(0.75, 3, 5, 10).rotateX(Math.PI / 2).scale(1, 0.55, 1), (_x, y) => C(y > 0.02 ? '#f6ecd8' : w), 'kayu', { p: [0, 0.35, 0] }), ...[-1, 1].map((s) => b(tabung(0.09, 0.09, 4, 6).rotateX(Math.PI / 2), '#e8dcc0', 'kayu', { p: [s * 1.7, 0.2, 0] })), b(kotak(3.4, 0.08, 0.1), '#cdb88c', 'kayu', { p: [0, 0.6, 0.7] }), b(kotak(3.4, 0.08, 0.1), '#cdb88c', 'kayu', { p: [0, 0.6, -0.7] })];
 export const bonekaSalju = () => [b(bola(0.7, 14, 10), '#f7fbff', 'salju', { p: [0, 0.6, 0] }), b(bola(0.5, 14, 10), '#f7fbff', 'salju', { p: [0, 1.55, 0] }), b(new THREE.ConeGeometry(0.08, 0.4, 8).rotateZ(-Math.PI / 2), '#f08a24', 'plastik', { p: [0.6, 1.58, 0] }), b(tabung(0.3, 0.3, 0.4, 12), '#23303c', 'kain', { p: [0, 2.15, 0] }), b(tabung(0.48, 0.48, 0.06, 12), '#23303c', 'kain', { p: [0, 1.97, 0] }), ...[-1, 1].map((s) => b(bola(0.06, 6, 5), '#1b2229', 'plastik', { p: [0.45, 1.7, s * 0.17] }))];

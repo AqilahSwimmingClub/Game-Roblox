@@ -5,8 +5,10 @@ import { cemaraDaun, palemDaun, pohonDaun, rumputDaun, semakDaun } from '../../.
 import { Panggung, benih, putaran, ringan } from '../dunia/mesin.js';
 import { koin, nyawa, pil, sebut } from '../dunia/hud.js';
 import { pejalanPadat } from '../../../city/src/dunia/orang3d.js';
-import { ayam, batu, bonekaSalju, bukit, burung, kepiting, lampuJalan, lapis, payung, pinguin, perahu, peti, ruko, rumah, taruh, terang } from '../dunia/hias.js';
+import { ayam, batu, bonekaSalju, bukit, burung, kepiting, lampuJalan, lapis, payung, pinguin, perahu, peti, rumah, taruh, terang } from '../dunia/hias.js';
 import { susunBaris, kena } from './baris.js';
+import { deretGedung, fasad, gapura, mFasad, tepiJalan, tugu } from '../dunia/kota.js';
+import { bahanNeon, kerucut, mCahaya, terangTanah } from '../dunia/sinema.js';
 import { h, ikon } from '../../../ekspedisi/src/ui.js';
 
 const { min, max, abs, sin, PI, floor, round } = Math;
@@ -16,18 +18,23 @@ const NAMPAK = ringan ? 4 : 5;
 const PANJANG_DUNIA = 6; // potong jalan sebelum dunianya berganti
 
 const langit = (atas, tengah, bawah, cahaya, awanW, awan, surya) => ({ atas, tengah, bawah, cahaya, warnaAwan: awanW, awan, surya });
+const jalan = { tepi: [] };
 const DUNIA = [
-  { nama: 'Kampung Sawah', a: { langit: langit('#2f86e0', '#8fd0f5', '#e9f6e2', '#fff2cf', '#ffffff', 0.5, [0.5, 0.75, -0.35]), hemi: ['#dcefff', '#a9b07a', 0.7], matahari: 3.4, kabut: ['#d6ecec', 60, 190], jalan: { tepi: [] } } },
-  { nama: 'Pantai Pasir Putih', a: { langit: langit('#1a86e6', '#6cd0f5', '#dff8f5', '#fff6da', '#ffffff', 0.35, [0.5, 0.75, -0.35]), hemi: ['#dcf4ff', '#d8c79a', 0.7], matahari: 3.6, kabut: ['#cdeff4', 60, 200], jalan: { tepi: [] } } },
-  { nama: 'Kota Senja', a: { langit: langit('#46529e', '#ef9a62', '#ffd08c', '#ffb36c', '#ffb894', 0.45, [0.5, 0.75, -0.35]), hemi: ['#ffdcc0', '#7d6a66', 0.7], matahari: 3.1, kabut: ['#f2be94', 55, 180], pajanan: 1.05, jalan: { tepi: [] } } },
-  { nama: 'Puncak Salju', a: { langit: langit('#3a7fd0', '#a9d4f2', '#f0f7fb', '#fffaf0', '#ffffff', 0.6, [0.5, 0.75, -0.35]), hemi: ['#e6f2ff', '#b9c6d6', 0.7], matahari: 2.9, kabut: ['#e2eef6', 45, 165], pajanan: 0.95, jalan: { tepi: [] } } },
+  { nama: 'Kampung Sawah', a: { langit: langit('#2c4a86', '#f08a4e', '#ffc36e', '#ffb765', '#ffb48a', 0.5, [0.1, 0.13, 1]), arah: [0.55, 0.62, 0.1], hemi: ['#cfd6f2', '#8a6a3e', 0.62], matahari: 3.1, kabut: ['#f0a765', 40, 185], pajanan: 0.92, basah: 0.5, cuaca: 'debu', jalan, film: { bloom: 0.55, ambang: 1.1, sinar: 0.85, warnaSinar: '#ffbe70', gelap: '#1a1430', jenuh: 1.12 } } },
+  { nama: 'Pantai Senja', a: { langit: langit('#23366f', '#e4577a', '#ffab62', '#ff9a5c', '#ff8f8a', 0.45, [-0.12, 0.1, 1]), arah: [-0.55, 0.6, 0.1], hemi: ['#d9c9f0', '#a8764e', 0.62], matahari: 2.9, kabut: ['#ec8a68', 45, 190], pajanan: 0.92, basah: 0.62, cuaca: 'debu', jalan, film: { bloom: 0.6, ambang: 1.1, sinar: 0.9, warnaSinar: '#ffa070', gelap: '#1c1238', jenuh: 1.14 } } },
+  { nama: 'Kota Hujan', a: { langit: langit('#080b18', '#1d1a2c', '#5e3a1e', '#ffb45a', '#2a2230', 0.6, [0, 0.055, 1]), arah: [-0.07, 0.8, -0.85], hemi: ['#8da2d4', '#5a4638', 0.95], matahari: 2.7, kabut: ['#5a3818', 22, 165], pajanan: 1.05, basah: 1, cuaca: 'hujan', jalan, pantulNeon: true, malam: true, film: { bloom: 0.72, ambang: 1, sinar: 0.95, warnaSinar: '#ffb055', gelap: '#081a2c', terang: '#ffeccb', jenuh: 1.16, kontras: 1.1, vinyet: 0.45 } } },
+  { nama: 'Puncak Salju', a: { langit: langit('#101c46', '#3f5fa6', '#f2a88a', '#ffc9a0', '#7f90c8', 0.4, [0.05, 0.1, 1]), arah: [0.4, 0.7, -0.35], hemi: ['#b4c6f4', '#8c9cc4', 0.95], matahari: 2.1, kabut: ['#8494c4', 34, 160], pajanan: 0.95, basah: 0.55, cuaca: 'salju', jalan, film: { bloom: 0.7, ambang: 1.05, sinar: 0.6, warnaSinar: '#ffc6a0', gelap: '#0e1a40', terang: '#fff0e4', jenuh: 1.1 } } },
 ];
+/** Urutan dunia yang dilewati: mulai dari kota. */
+const URUT = [2, 0, 1, 3];
+const duniaKe = (n) => URUT[floor(max(0, n) / PANJANG_DUNIA) % URUT.length];
 
-/** Satu potong dunia: [geometri padat, geometri daun]. Titik asal di tengah jalan, awal potongan. */
+/** Satu potong dunia: geometri [padat, daun, fasad, neon, cahaya]. Titik asal di tengah jalan, awal potongan. */
 function potong(d, varian) {
   const r = benih(d * 17 + varian * 101 + 5);
   const padat = [];
   const daun = [];
+  const W = { padat, fasad: [], neon: [], cahaya: [] };
   const datar = (l, x, w, bahan, y = 0, p = PETAK, z = PETAK / 2) => padat.push(b(kotak(l, 0.4, p, 1, 1, 1), w, bahan, { p: [x, y - 0.2, z] }));
   const kiriKanan = (f) => [-1, 1].forEach((s) => f(s));
   const acak = (a, c) => a + r() * (c - a);
@@ -67,17 +74,17 @@ function potong(d, varian) {
     for (let k = 0; k < 4; k++) padat.push(taruh(batu(acak(0.5, 1.1), '#a8a08c', k + varian), k % 2 ? acak(12, 16) : -acak(16, 26), 0.1, acak(1, 39)));
     padat.push(taruh(bukit(26, 15, '#5f9c58', varian + 9), -64, -2, 20));
   } else if (d === 2) {
-    datar(120, 0, '#8d8a88', lapis('beton'), -0.07);
-    datar(8.2, 0, '#4a4d55', lapis('aspal'));
+    datar(60, 0, '#3a3a3e', lapis('beton'), -0.07);
+    datar(8.2, 0, '#3b3d44', lapis('aspal'));
+    for (const x of [-1.2, 1.2]) for (let i = 0; i < 7; i++) padat.push(b(kotak(0.14, 0.02, 2.6), '#d9d4c4', 'plastik', { p: [x, 0.012, i * 5.7 + 2.6] }));
     kiriKanan((s) => {
-      padat.push(b(kotak(3.2, 0.32, PETAK), '#c9bfb2', lapis('beton'), { p: [s * 5.8, 0, PETAK / 2] }));
-      for (let i = 0; i < 7; i++) padat.push(b(kotak(0.14, 0.02, 2.6), '#fff3d0', 'plastik', { p: [s * 1.2, 0.012, i * 5.7 + 2.6] }));
-      const w = ['#e07a5f', '#f2c14e', '#7fb7be', '#d98cb3', '#8fb573', '#c9a0dc'];
-      for (let i = 0; i < 5; i++) pasang(padat, ruko(w[(i * 2 + varian + (s > 0 ? 3 : 0)) % 6], w[(i + varian * 2 + 1) % 6], 2 + ((i + varian + (s > 0 ? 1 : 0)) % 3), 7.4), s * 10.7, i * 8 + 4, hadapJalan(s));
-      for (let i = 0; i < 2; i++) pasang(padat, lampuJalan(), s * 5, i * 20 + 6, s > 0 ? PI : 0);
-      for (let i = 0; i < 2; i++) pasang(daun, pohonDaun(['#6fae3e', '#8cc152', '#579a36'], { t: 3.3, r: 1.5, benih: i + varian + 2, lebat: 0.6 }), s * 6.4, i * 20 + 15, r() * 6, 0.85);
-      padat.push(b(kotak(14, acak(20, 34), 16), terang('#a48aa0', 1), lapis('beton'), { p: [s * 34, 12, acak(8, 32)] }));
+      tepiJalan(W, s, PETAK, r);
+      deretGedung(W, s, PETAK, r, ringan);
+      // menara jauh di belakang deretan
+      for (let i = 0; i < 2; i++) W.fasad.push(fasad(s * acak(24, 30), i * 20 + 10, 13, acak(28, 52), 12, '#3f4250', r(), 0.3));
+      pasang(daun, pohonDaun(['#4f7f3a', '#648f45', '#3d6a30'], { t: 3.3, r: 1.3, benih: varian + 2, lebat: 0.6 }), s * 6.3, 20 + s * 4, r() * 6, 0.8);
     });
+    if (varian) gapura(W, 22);
   } else {
     datar(120, 0, '#f4f8fc', lapis('salju'), -0.05);
     datar(8.2, 0, '#c9d6e2', lapis('batu'));
@@ -91,7 +98,14 @@ function potong(d, varian) {
     pasang(padat, rumah('#9b6b43', '#eef5fb', { l: 5, p: 6.4 }), varian ? -12.5 : 12.5, 27, varian ? 0 : PI);
     padat.push(b(tabung(6, 6, 0.1, 20), '#a8dcf0', 'es', { p: [varian ? 15 : -15, 0.04, 9] }));
   }
-  return [gabung(padat), gabung(daun)];
+  // lampu gantung kecil di dunia selain kota
+  if (d !== 2) kiriKanan((s) => { for (let i = 0; i < 2; i++) {
+    const z = i * 20 + (s > 0 ? 6 : 16);
+    pasang(padat, lampuJalan(), s * 5, z, s > 0 ? PI : 0);
+    W.cahaya.push(kerucut(s * 4.1, 4.45, z, 1.7, '#ffbe78', 0.34), terangTanah(s * 4, z, 2.6, '#ffb060', 0.34, 0.06));
+  } });
+  const isi = (l) => (l.length ? gabung(l.map((g) => (g.index ? g.toNonIndexed() : g))) : new THREE.BufferGeometry());
+  return [gabung(padat), gabung(daun), isi(W.fasad), isi(W.neon), isi(W.cahaya)];
 }
 
 const belang = (l, y, z = 0) => Array.from({ length: 6 }, (_, i) => b(kotak(l / 6, 0.26, 0.09), i % 2 ? '#fff6e8' : '#e0402f', 'plastik', { p: [-l / 2 + (i + 0.5) * (l / 6), y, z] }));
@@ -127,11 +141,11 @@ const tandaTanya = () => {
 
 export async function mulai(K) {
   const D = new Panggung(K.kanvas, { fov: 62, jauh: 240 });
-  D.suasana(DUNIA[0].a);
+  D.suasana(DUNIA[URUT[0]].a);
   const petak = new Map();
   const ambilPetak = (d, v) => petak.get(`${d}${v}`) ?? petak.set(`${d}${v}`, potong(d, v)).get(`${d}${v}`);
-  for (let d = 0; d < 2; d++) for (const v of [0, 1]) ambilPetak(d, v), await new Promise((r) => setTimeout(r));
-  const jalan = Array.from({ length: NAMPAK + 1 }, () => [D.benda(new THREE.BufferGeometry(), BAHAN.serba), D.benda(new THREE.BufferGeometry(), BAHAN.rimbun, { terima: false })]);
+  for (const d of URUT.slice(0, 2)) for (const v of [0, 1]) ambilPetak(d, v), await new Promise((r) => setTimeout(r));
+  const jalan = Array.from({ length: NAMPAK + 1 }, () => [D.benda(new THREE.BufferGeometry(), BAHAN.serba), D.benda(new THREE.BufferGeometry(), BAHAN.rimbun, { terima: false }), D.benda(new THREE.BufferGeometry(), mFasad), ...[bahanNeon(), mCahaya].map((m) => D.benda(new THREE.BufferGeometry(), m, { bayang: false, terima: false }))]);
   jalan.forEach((j) => j.forEach((m) => (m.visible = false)));
   const mesh = Object.fromEntries(Object.entries(RINTANGAN).map(([n, f]) => [n, D.banyak(f(), 26)]));
   const mKoin = D.banyak(gabung(b(tabung(0.36, 0.36, 0.09, 18).rotateX(PI / 2), '#ffc42e', [0.75, 0.28, 0.25, -1]), b(tabung(0.24, 0.24, 0.13, 14).rotateX(PI / 2), '#ffe487', [0.6, 0.3, 0.35, -1])), 150, BAHAN.serba, { terima: false });
@@ -156,7 +170,15 @@ export async function mulai(K) {
   const perisai = new THREE.Mesh(new THREE.SphereGeometry(1.25, 20, 14), new THREE.MeshBasicMaterial({ color: '#7fd8ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
   D.scene.add(perisai);
 
-  const S = { z: 0, x: 0, y: 0, vy: 0, jalur: 0, luncur: 0, laju: 9, nyawa: 3, koin: 0, kebal: 0, kuasa: null, sisaKuasa: 0, soal: 0, benar: 0, bangkit: 0, tamat: false, tunda: 2.4, dunia: 0 };
+  // jalan basah mengikuti pelari; di ujung jalan ada pendar cahaya dan tugu
+  const basah = D.sinema.lapisanBasah(8.1, 170, { genang: 0.5, skala: 0.42 });
+  D.scene.add(basah);
+  const cakra = new THREE.Mesh(new THREE.PlaneGeometry(150, 90), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { w: { value: new THREE.Color('#ff9a3c') }, k: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform vec3 w; uniform float k; void main(){ float d = length(u * vec2(1., 1.)); gl_FragColor = vec4(w * k * (exp(-d * 5.5) * 3.4 + exp(-d * 2.4) * .5) * smoothstep(1., .55, d), 1.); }' }));
+  cakra.rotation.y = PI;
+  const mTugu = D.benda(gabung(tugu()), BAHAN.serba, { bayang: false, terima: false });
+  D.scene.add(cakra);
+
+  const S = { z: 0, x: 0, y: 0, vy: 0, jalur: 0, luncur: 0, laju: 9, nyawa: 3, koin: 0, kebal: 0, kuasa: null, sisaKuasa: 0, soal: 0, benar: 0, bangkit: 0, tamat: false, tunda: 2.4, dunia: URUT[0] };
   let r = benih((Date.now() % 1e6) + 3);
   let benda = [];
   let uang = [];
@@ -181,9 +203,9 @@ export async function mulai(K) {
       const j = jalan[((n % jalan.length) + jalan.length) % jalan.length];
       if (j.n === n) return;
       j.n = n;
-      const d = floor(max(0, n) / PANJANG_DUNIA) % DUNIA.length;
+      const d = duniaKe(n);
       const g = ambilPetak(d, abs(n) % 2);
-      j.forEach((m, k) => ((m.geometry = g[k]), m.position.set(0, 0, n * PETAK), (m.visible = true), m.geometry.computeBoundingSphere()));
+      j.forEach((m, k) => ((m.geometry = g[k]), m.position.set(0, 0, n * PETAK), (m.visible = !!g[k].attributes.position), m.visible && !m.geometry.boundingSphere && m.geometry.computeBoundingSphere()));
     });
   }
   const jalurX = (j) => -j * JARAK;
@@ -233,7 +255,7 @@ export async function mulai(K) {
       const a = sin(i * 91.7) * 4371;
       const k = a - floor(a);
       if (k > 0.72) continue;
-      const d = floor((i * 7) / PETAK / PANJANG_DUNIA) % DUNIA.length;
+      const d = duniaKe(floor((i * 7) / PETAK));
       const s = i % 2 ? 1 : -1;
       const j = i % huni[d].length;
       const m = huni[d][j];
@@ -377,12 +399,13 @@ export async function mulai(K) {
     }
     isiJalan();
     isiRintangan();
-    const d = floor(S.z / PETAK / PANJANG_DUNIA) % DUNIA.length;
+    const d = duniaKe(floor(S.z / PETAK));
     if (d !== S.dunia) {
       S.dunia = d;
       sebut(K.hud, DUNIA[d].nama);
+      D.pindah(DUNIA[d].a);
       // dunia sesudahnya disusun sekarang, jauh sebelum terlihat
-      setTimeout(() => hidup && [0, 1].forEach((x) => ambilPetak((d + 1) % DUNIA.length, x)), 1200);
+      setTimeout(() => hidup && [0, 1].forEach((x) => ambilPetak(duniaKe(floor(S.z / PETAK) + PANJANG_DUNIA), x)), 1200);
     }
     D.warnai(DUNIA[d].a, min(1, dt * 1.2));
     if (main_ && S.z >= gerbangZ - 1) void diGerbang();
@@ -420,6 +443,14 @@ export async function mulai(K) {
     mKoin.count = n;
     mKoin.instanceMatrix.needsUpdate = true;
     penghuni();
+    basah.position.set(0, 0.035, S.z + 78);
+    const kota = S.dunia === 2;
+    const uk = cakra.material.uniforms.k;
+    uk.value += ((kota ? 1 : 0) - uk.value) * min(1, dt * 1.5);
+    cakra.visible = uk.value > 0.02;
+    cakra.position.set(0, 7, S.z + 205);
+    mTugu.visible = kota;
+    mTugu.position.set(0, -2, S.z + 150);
     gerbang.position.z = gerbangZ;
     gerbang.visible = gerbangZ - S.z < 170;
     tanda.position.y = 6.1 + sin(performance.now() / 300) * 0.18;
@@ -452,7 +483,7 @@ export async function mulai(K) {
   await D.siap();
   K.suara.mulai();
   P = putaran(langkah);
-  K.hud.game = { S, aksi, benda: () => benda, ke: (z) => (S.z = z), gerbang: () => gerbangZ };
+  K.hud.game = { D, S, aksi, benda: () => benda, ke: (z) => (S.z = z), gerbang: () => gerbangZ };
   return {
     jeda: (x) => ((jedaMenu = x), atur()),
     henti() {
@@ -460,6 +491,7 @@ export async function mulai(K) {
       P.henti();
       pasang.forEach((f) => f());
       mTanya.map.dispose();
+      cakra.material.dispose();
       D.buang();
     },
   };

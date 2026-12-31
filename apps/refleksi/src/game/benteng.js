@@ -1,18 +1,22 @@
 /** Jaga Benteng: pasang menara di tapak batu, halau monster lumpur. Koin datang dari menjawab soal. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BAHAN, b, bola, gabung, gumpal, kapsul, kotak, kotakHalus, tabung } from '../../../racing/src/dunia/bahan.js';
 import { cemaraDaun, palemDaun, pohonDaun, rumputDaun, semakDaun } from '../../../racing/src/dunia/daun.js';
 import { Panggung, benih, putaran } from '../dunia/mesin.js';
+import { mCahaya, terangTanah } from '../dunia/sinema.js';
 import { koin, nyawa, pil, sebut } from '../dunia/hud.js';
 import { batu, bonekaSalju, bukit, lapis, rumah, taruh, terang } from '../dunia/hias.js';
 import { GELOMBANG, MENARA, MUSUH, PETA, Tempur } from './tempur.js';
 import { h, ikon } from '../../../ekspedisi/src/ui.js';
 
 const { min, max, abs, sin, cos, PI, hypot } = Math;
+const jalan = { tepi: [] };
+/** Senja di lembah, matahari terbenam di gurun, malam bersalju: lampu desa dan obor jadi sumber cahayanya. */
 const SUASANA = [
-  { langit: { atas: '#2f86e0', tengah: '#8fd0f5', bawah: '#e9f6e2', cahaya: '#fff2cf', warnaAwan: '#ffffff', awan: 0.5, surya: [-0.5, 0.8, 0.35] }, hemi: ['#dcefff', '#a9b07a', 0.75], matahari: 3.2, kabut: ['#cfe6ea', 50, 140], jalan: { tepi: [] } },
-  { langit: { atas: '#3a86d8', tengah: '#f3cf9a', bawah: '#ffe7bd', cahaya: '#ffe2b0', warnaAwan: '#fff3df', awan: 0.3, surya: [-0.5, 0.8, 0.35] }, hemi: ['#ffeccd', '#c79f66', 0.75], matahari: 3.2, kabut: ['#f3dcb4', 50, 140], jalan: { tepi: [] } },
-  { langit: { atas: '#3a7fd0', tengah: '#a9d4f2', bawah: '#f0f7fb', cahaya: '#fff3e0', warnaAwan: '#ffffff', awan: 0.6, surya: [-0.5, 0.8, 0.35] }, hemi: ['#dcecff', '#a9b8cc', 0.75], matahari: 2.6, kabut: ['#dfebf4', 50, 140], pajanan: 0.95, jalan: { tepi: [] } },
+  { langit: { atas: '#33508f', tengah: '#f2a765', bawah: '#ffd48a', cahaya: '#ffd08a', warnaAwan: '#ffc9a0', awan: 0.5, surya: [-0.7, 0.42, -0.35] }, hemi: ['#a9b8ee', '#6a6a4a', 0.5], matahari: 2.1, kabut: ['#e9a868', 50, 140], pajanan: 0.95, basah: 0.75, cuaca: 'kunang', jalan, film: { bloom: 0.75, batang: 0.3, sumber: [0.06, 1.12], warnaSinar: '#ffc070', gelap: '#101c34', jenuh: 1.12 } },
+  { langit: { atas: '#3a3f86', tengah: '#f08a55', bawah: '#ffc27a', cahaya: '#ffb070', warnaAwan: '#ff9f7a', awan: 0.3, surya: [-0.7, 0.4, -0.35] }, hemi: ['#c4b0e4', '#8a6448', 0.5], matahari: 2.1, kabut: ['#ea9a62', 50, 140], pajanan: 0.88, basah: 0.55, cuaca: 'debu', jalan, film: { bloom: 0.7, batang: 0.34, sumber: [0.06, 1.12], warnaSinar: '#ff9f58', gelap: '#22123a', jenuh: 1.12 } },
+  { langit: { atas: '#0e1a44', tengah: '#34508c', bawah: '#8f9fd0', cahaya: '#bcd0ff', warnaAwan: '#6f80b8', awan: 0.5, bintang: 1, surya: [-0.6, 0.6, -0.3] }, hemi: ['#a3b8f0', '#6f80ae', 0.85], matahari: 1.7, kabut: ['#5a6ea8', 50, 140], pajanan: 0.95, basah: 0.85, cuaca: 'salju', malam: true, jalan, film: { bloom: 0.9, ambang: 0.95, batang: 0.12, sumber: [0.06, 1.12], warnaSinar: '#a8c4ff', gelap: '#0a1a40', terang: '#fff0dc', jenuh: 1.12 } },
 ];
 const WARNA = [{ tanah: '#7fae4b', bahan: 'rumput', jalan: '#c9a574', tepi: '#9a9482' }, { tanah: '#e2bf80', bahan: 'pasir', jalan: '#b98650', tepi: '#c9a06a' }, { tanah: '#f1f6fb', bahan: 'salju', jalan: '#a9b6c4', tepi: '#8d9bab' }];
 let peta = -1; // main lagi = peta berikutnya
@@ -71,7 +75,31 @@ function lembah(n, P) {
     ...Array.from({ length: 5 }, (_, i) => b(kotak(0.5, 0.45, 0.45), terang(tb, 0.95), lapis('batu'), { p: [bx + 0.2, 2.8, bz - 1.6 + i * 0.8] })), b(kotak(2.4, 1.8, 2.4), terang(tb, 1.05), lapis('batu'), { p: [bx + 2, 3.4, bz] }), b(new THREE.ConeGeometry(2, 1.6, 4).rotateY(PI / 4), at, 'kayu', { p: [bx + 2, 5, bz] }),
     ...menaraKecil(0, -2, 3.2), ...menaraKecil(0, 2, 3.2), ...menaraKecil(3.4, -2, 3.8), ...menaraKecil(3.4, 2, 3.8),
   );
-  return [gabung(padat), gabung(daun)];
+  // lampu taman di tikungan dan obor di gapura benteng; jalan batunya basah
+  const cahaya = [];
+  const [api, api2] = [['#ffb04a', '#ff9a4a', '#ffc070'][n], ['#ffd07a', '#ffb870', '#ffe0a0'][n]];
+  for (let s = 2.5; s < T.panjang - 1; s += 4.6) {
+    const p = T.titik(s);
+    for (const k of [1, -1]) {
+      const [x, z] = [p.x - p.dz * k * 1.85, p.z + p.dx * k * 1.85];
+      if (jarakJalan(x, z) < 1.6 || P.tapak.some(([a, c]) => hypot(a - x, c - z) < 1.7)) continue;
+      padat.push(b(tabung(0.05, 0.08, 1.5, 7), '#2d2a28', 'baja', { p: [x, 0.75, z] }), b(kotakHalus(0.3, 0.36, 0.3, 0.06), api2, [0, 0.5, 1.5, -1], { p: [x, 1.62, z] }), b(new THREE.ConeGeometry(0.3, 0.2, 4).rotateY(PI / 4), '#2d2a28', 'baja', { p: [x, 1.9, z] }));
+      cahaya.push(terangTanah(x, z, 3.2, api, 1, 0.09));
+      break;
+    }
+  }
+  for (const z of [-2, 2]) padat.push(b(new THREE.ConeGeometry(0.17, 0.55, 8), api, [0, 0.5, 1.6, -1], { p: [bx + 0.05, 2.1, bz + z * 0.62] })), cahaya.push(terangTanah(bx - 1, bz + z * 0.8, 3, api, 1, 0.09));
+  const petak = [];
+  P.jalur.forEach(([x, z], i) => {
+    const kotakAir = (l, p, a, c) => petak.push(new THREE.PlaneGeometry(l, p).rotateX(-PI / 2).translate(a, 0.075, c));
+    kotakAir(2, 2, x, z);
+    if (!i) return;
+    const [a, c] = P.jalur[i - 1];
+    kotakAir(x === a ? 2 : abs(x - a) - 2, x === a ? abs(z - c) - 2 : 2, (x + a) / 2, (z + c) / 2);
+  });
+  const air = mergeGeometries(petak);
+  air.attributes.uv.array.fill(0.5);
+  return [gabung(padat), gabung(daun), gabung(cahaya), air];
 }
 
 const kerah = (i) => ['#8c97a3', '#2f8fd8', '#ffb52e'][i - 1];
@@ -100,7 +128,10 @@ export async function mulai(K) {
   const P = PETA[peta];
   const D = new Panggung(K.kanvas, { fov: 46, jauh: 170, luasBayang: 22 });
   D.suasana(SUASANA[peta]);
-  const [padat, daun] = lembah(peta, P);
+  const [padat, daun, cahaya, air] = lembah(peta, P);
+  D.benda(cahaya, mCahaya, { bayang: false, terima: false });
+  D.scene.add(D.sinema.lapisanBasah(0, 0, { geo: air, genang: 0.5, skala: 0.6, kuat: 1.2 }));
+  D.titikCuaca = new THREE.Vector3(1, 5, 0);
   D.benda(padat);
   D.benda(daun, BAHAN.rimbun, { terima: false });
   const orang = D.orang(K.karakter);

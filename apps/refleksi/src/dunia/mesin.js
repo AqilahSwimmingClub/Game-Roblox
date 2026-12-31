@@ -4,17 +4,18 @@ import { Orang3D } from '../../../city/src/dunia/orang3d.js';
 import { BAHAN, angin, b, bola, gabung, jam } from '../../../racing/src/dunia/bahan.js';
 import { kubah, pantulan } from '../../../racing/src/dunia/langit.js';
 import { mutu, siapkanTekstur } from '../../../racing/src/dunia/tekstur.js';
+import { Cuaca, Sinema } from './sinema.js';
 
 const { min, max } = Math;
 const uji = new URLSearchParams(location.search).get('mutu');
-const lemah = uji ? uji === 'rendah' : (navigator.deviceMemory ?? 8) <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4;
+const lemah = uji ? uji !== 'tinggi' : (navigator.deviceMemory ?? 8) <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4;
 export const ringan = lemah;
 mutu.ringan = lemah;
 
 let r;
 const penggambar = (kanvas) => {
   if (r) return r;
-  r = new THREE.WebGLRenderer({ canvas: kanvas, antialias: !lemah, powerPreference: 'high-performance' });
+  r = new THREE.WebGLRenderer({ canvas: kanvas, antialias: false, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.shadowMap.enabled = !lemah;
   r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -46,6 +47,9 @@ export class Panggung {
     s.shadow.bias = -0.0006;
     s.shadow.normalBias = 0.06;
     this.scene.add(this.hemi, s, s.target, this.kamera);
+    // ?mutu= tinggi | rendah | dasar, untuk uji; selain itu menyesuaikan sendiri dengan kecepatan HP
+    this.sinema = new Sinema(this.r, uji === 'dasar' ? 0 : lemah ? 1 : 2);
+    this.cuaca = new Cuaca(this.scene, lemah);
     this.scene.fog = new THREE.Fog('#cfe6f2', 40, jauh * 0.7);
     this.dpr = min(window.devicePixelRatio || 1, lemah ? 1 : 1.75);
     this.skala = 1;
@@ -53,6 +57,7 @@ export class Panggung {
     this.pantau = new ResizeObserver(() => this.ukur());
     this.pantau.observe(kanvas.parentElement);
     this.arah = new THREE.Vector3(0.4, 1, -0.3);
+    this.sumber = new THREE.Vector3(0, 0.2, 1);
     this.ukur();
   }
   ukur() {
@@ -60,13 +65,21 @@ export class Panggung {
     const [l, t] = [p.clientWidth || 2, p.clientHeight || 2];
     this.r.setPixelRatio(this.dpr * this.skala);
     this.r.setSize(l, t, false);
+    this.sinema.ukur(l, t, this.dpr * this.skala);
     this.kamera.aspect = l / t;
     // layar tegak: sudut pandang melebar supaya sisi kiri dan kanan tetap terlihat
     this.kamera.fov = l < t ? min(82, this.fov * 1.28) : this.fov;
     this.kamera.updateProjectionMatrix();
     this.saatUkur?.(l / t);
   }
-  /** a = { langit: {atas, tengah, bawah, cahaya, warnaAwan, awan, surya, bintang}, hemi: [atas, bawah, kuat], matahari: kuat, kabut: [warna, dekat, jauh], pajanan }. */
+  /** Ganti matahari, langit, pantulan, dan cuaca sekaligus; warnanya menyusul lewat warnai(). */
+  pindah(a) {
+    this.pantul?.dispose();
+    this.pantul = pantulan(this.r, a).target;
+    this.scene.environment = this.pantul.texture;
+    this.cuaca.jenis(a.cuaca ?? null);
+  }
+  /** a = { arah: arah cahaya bila berbeda dari letak matahari, film: setelan sinema, basah: 0–1, cuaca, langit: {atas, tengah, bawah, cahaya, warnaAwan, awan, surya, bintang}, hemi: [atas, bawah, kuat], matahari: kuat, kabut: [warna, dekat, jauh], pajanan }. */
   suasana(a) {
     const l = a.langit;
     this.kubah?.removeFromParent();
@@ -76,8 +89,10 @@ export class Panggung {
     this.pantul?.dispose();
     this.pantul = pantulan(this.r, a).target;
     this.scene.environment = this.pantul.texture;
+    this.cuaca.jenis(a.cuaca ?? null);
     this.warnai(a);
-    this.arah.set(...l.surya).normalize();
+    this.arah.set(...(a.arah ?? l.surya)).normalize();
+    this.sumber.set(...l.surya).normalize();
   }
   warnai(a, f = 1) {
     const C = (this.c ??= new THREE.Color());
@@ -93,6 +108,13 @@ export class Panggung {
     this.r.toneMappingExposure += ((a.pajanan ?? 1) - this.r.toneMappingExposure) * f;
     const u = this.kubah.material.uniforms;
     for (const [n, w] of [['atas', a.langit.atas], ['tengah', a.langit.tengah], ['bawah', a.langit.bawah], ['cahaya', a.langit.cahaya], ['awanW', a.langit.warnaAwan]]) u[n].value.lerp(C.set(w), f);
+    this.sinema.setel(a.film, f);
+    const B = this.sinema.uBasah;
+    B.kuat.value += ((a.basah ?? 0) - B.kuat.value) * f;
+    B.hujan.value = a.cuaca === 'hujan' ? 1 : 0;
+    if (f < 1 && a.arah) this.arah.lerp((this.v3 ??= new THREE.Vector3()).set(...a.arah).normalize(), f).normalize();
+    this.sumber.lerp((this.v4 ??= new THREE.Vector3()).set(...a.langit.surya).normalize(), f);
+    u.surya.value.copy(this.sumber).normalize();
     u.awan.value += (a.langit.awan - u.awan.value) * f;
     u.bintang.value += ((a.langit.bintang ?? 0) - u.bintang.value) * f;
   }
@@ -181,7 +203,10 @@ export class Panggung {
       this.surya.position.set(x, 0, z).addScaledVector(this.arah, 70);
     }
     if (this.kubah) this.kubah.position.copy(this.kamera.position);
-    this.r.render(this.scene, this.kamera);
+    // hujan mengikuti arah pandang; di game yang dilihat dari atas, mengelilingi titik pusatnya
+    if (this.titikCuaca) this.cuaca.m.material.uniforms.pusat.value.copy(this.titikCuaca);
+    else if (pusat) this.cuaca.m.material.uniforms.pusat.value.set(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z).addScaledVector(this.kamera.getWorldDirection((this.v5 ??= new THREE.Vector3())), 12);
+    this.sinema.gambar(this.scene, this.kamera, this.sumber, [this.cuaca.m]);
     this.#mutu(dt);
   }
   #mutu(dt) {
@@ -190,13 +215,18 @@ export class Panggung {
     if (this.lama.length < 45) return;
     const rata = [...this.lama].sort((x, y) => x - y)[22];
     this.lama.length = 0;
-    if (rata > 0.027 && this.skala > 0.6) (this.skala = max(0.6, this.skala - 0.13)), this.ukur();
+    // urutan penghematan: pantulan cermin, ketajaman, bayangan, lalu seluruh lapisan film
+    if (rata > 0.025 && this.sinema.tingkat === 2) (this.sinema.tingkat = 1), this.ukur();
+    else if (rata > 0.027 && this.skala > 0.6) (this.skala = max(0.6, this.skala - 0.13)), this.ukur();
     else if (rata > 0.036 && this.surya.castShadow) this.surya.castShadow = false;
+    else if (rata > 0.04 && this.sinema.tingkat) (this.sinema.tingkat = 0), this.ukur();
   }
   buang() {
     this.pantau.disconnect();
+    this.sinema.buang();
     this.pantul?.dispose();
     this.kubah?.material.dispose();
+    this.cuaca.m.material.dispose();
     this.scene.traverse((o) => {
       if (o.isInstancedMesh) o.dispose();
       o.geometry?.dispose();
